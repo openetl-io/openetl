@@ -15,6 +15,12 @@ option go_package = "github.com/openetl-io/openetl/gen/openetl/dataplane/v1;data
 
 // DataPlaneService is what runners call on the control plane, with their data
 // plane's runner token. It serves a token only that data plane's work.
+//
+// A runner may be of another release than the control plane. It ignores a
+// field it doesn't know. It fails the work it runs with CONFIG_INVALID,
+// naming what it doesn't know, on an enum number it doesn't know in what it
+// was sent for the work, as GetSyncSpec's pipeline, and on an entry of
+// Work.requires it doesn't know.
 service DataPlaneService {
   // The pipeline version, and its source and destination, for one sync
   // attempt.
@@ -543,6 +549,9 @@ message ReportRunnerResponse {
   repeated string drain = 2;
   // A launcher's pods to delete: their attempts ended, or were placed again.
   repeated Launch reap = 3;
+  // The control plane's release, as ReportRunnerRequest.release; the
+  // runner logs it.
+  string release = 4;
 }
 
 message PollWorkRequest {
@@ -565,6 +574,8 @@ message PollWorkRequest {
 message PollWorkResponse {
   // Empty when the wait ended with nothing to do; poll again.
   repeated Work work = 1;
+  // As ReportRunnerResponse.release.
+  string release = 2;
 }
 
 // Work is an attempt or a light operation, handed to one runner.
@@ -573,7 +584,9 @@ message Work {
   string id = 1;
   // What to run, such as RunSyncAttempt.
   string kind = 2;
-  // Its input, as JSON.
+  // Its input, as JSON. A runner ignores a member it doesn't know, so a
+  // member whose absence would change what the work does comes with an
+  // entry in requires.
   bytes input = 3;
   // How long it may go unreported before it's replaced, which also bounds
   // how late it may start.
@@ -595,6 +608,11 @@ message Work {
   WorkerTarget join = 10;
   // With workers: what the coordinator's pod is made for.
   Resources coordinator = 11;
+  // Names of behaviors the runner must implement to run the work, for what
+  // a field can't say by being set: a runner that doesn't know one fails
+  // the work with CONFIG_INVALID, not retried, naming those it doesn't know.
+  // Empty today.
+  repeated string requires = 12;
 }
 
 // WorkerTarget is where a worker joins its attempt's coordinator, over the

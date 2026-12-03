@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	attemptv1 "github.com/openetl-io/openetl/gen/openetl/attempt/v1"
@@ -57,8 +58,9 @@ func (e *PeerLost) Error() string { return e.Err.Error() }
 
 func (e *PeerLost) Unwrap() error { return e.Err }
 
-// Options are the protocol's timings. Zero fields take the defaults. Both
-// ends of an attempt run one image, so they share them.
+// Options are the protocol's timings, and where a coordinator logs. Zero
+// fields take the defaults. Both ends of an attempt run one image, so they
+// share them.
 type Options struct {
 	// How often each end sends a heartbeat.
 	Heartbeat time.Duration
@@ -71,6 +73,9 @@ type Options struct {
 	// How long a worker's PeerLost failure waits for another worker's
 	// failure or loss, which says why, before it fails the attempt.
 	PeerLostGrace time.Duration
+	// Where a coordinator logs the release each worker joins with. Nil:
+	// nowhere.
+	Logger *slog.Logger
 }
 
 func (o Options) peerLostGrace() time.Duration {
@@ -243,6 +248,8 @@ type Target struct {
 	// Holds Listen's port, as ExchangeAddresses took it, until the
 	// worker's engine is about to bind it; nil: nothing holds it.
 	Held io.Closer
+	// The worker's release, which its join carries.
+	Release string
 }
 
 func lost(who string, cause error) error {

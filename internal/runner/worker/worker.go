@@ -30,6 +30,7 @@ import (
 	"github.com/openetl-io/openetl/internal/orchestration/contract"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/ints"
+	"github.com/openetl-io/openetl/internal/platform/known"
 	"github.com/openetl-io/openetl/internal/platform/resources"
 	"github.com/openetl-io/openetl/internal/runner/pods"
 )
@@ -116,6 +117,8 @@ type Worker struct {
 	// Held from a launcher's list of its pods until it's added what it's
 	// making: a list can't drop what an older list, still out, missed.
 	listing sync.Mutex
+	// The control plane's release as it last said, under mu.
+	apiRelease string
 }
 
 // making is a placement whose pods a launcher is making, and when it
@@ -279,6 +282,7 @@ func (w *Worker) report(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	w.sawRelease(res.Msg.GetRelease())
 	w.mu.Lock()
 	for _, id := range res.Msg.GetStop() {
 		if wk, ok := w.running[id]; ok {
@@ -293,6 +297,18 @@ func (w *Worker) report(ctx context.Context) error {
 	w.mu.Unlock()
 	w.tend(ctx, launched, res.Msg.GetReap())
 	return nil
+}
+
+// sawRelease logs the control plane's release the first time it says it, and
+// each time it changes.
+func (w *Worker) sawRelease(release string) {
+	w.mu.Lock()
+	changed := release != w.apiRelease
+	w.apiRelease = release
+	w.mu.Unlock()
+	if changed {
+		w.log().Info("the control plane's release", "release", release, "runner_release", w.Release)
+	}
 }
 
 // reportPods adds a launcher's limits and pods to its report, and returns
@@ -465,6 +481,7 @@ func (w *Worker) poll(ctx, base, results context.Context) {
 			continue
 		}
 		backoff = time.Second
+		w.sawRelease(res.Msg.GetRelease())
 		for _, m := range res.Msg.GetWork() {
 			if m.GetPlacement() > 0 && w.Launcher != nil {
 				w.launch(base, results, m)
@@ -570,7 +587,7 @@ func pipelineOf(input []byte) string {
 func (w *Worker) start(base, results context.Context, m *dataplanev1.Work) {
 	wk := newWork(m, w.drain)
 	wk.Runner = w.ID
-	kind, known := w.Kinds[wk.Kind]
+	kind, runs := w.Kinds[wk.Kind]
 	light := m.GetSize() == nil
 	w.mu.Lock()
 	// A pod was made for its attempt.
@@ -610,9 +627,10 @@ func (w *Worker) start(base, results context.Context, m *dataplanev1.Work) {
 
 		release, limitErr := w.limit(wk, cancel, finished)
 		var res any
-		var err error
+		err := known.Requires("the work", m.GetRequires())
 		switch {
-		case !known:
+		case err != nil:
+		case !runs:
 			err = errs.New(errs.Internal, "this runner doesn't run %s", wk.Kind)
 		case limitErr != nil:
 			err = limitErr

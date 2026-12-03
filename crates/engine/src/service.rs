@@ -6,9 +6,8 @@ use std::time::Duration;
 
 use openetl_proto::engine::v1::engine_service_server::EngineService;
 use openetl_proto::engine::v1::{
-    CommitRequest, CommitResponse, EventsRequest, EventsResponse, FrameKind, Hello, RecoverRequest,
-    RecoverResponse, SchemasRequest, SchemasResponse, StartJobRequest, StartJobResponse,
-    StopRequest, StopResponse,
+    EventsRequest, EventsResponse, FrameKind, Hello, SchemasRequest, SchemasResponse,
+    StartJobRequest, StartJobResponse, StopRequest, StopResponse,
 };
 use prost::Message;
 use tokio::io::BufReader;
@@ -76,6 +75,7 @@ impl Engine {
         crate::memory::set_limit(req.limits.as_ref().map_or(0, |l| l.memory_bytes));
         let span = info_span!("job", openetl.pipeline = %req.pipeline, openetl.generation = req.generation);
         let _ = span.set_parent(parent);
+        let runner_release = req.release.clone();
         let plan = Arc::new(Plan::from_request(req)?);
         let (events_tx, events_rx) = mpsc::channel(64);
         let mut job = Job {
@@ -104,6 +104,8 @@ impl Engine {
             streams = plan.streams.len(),
             lanes = plan.inbound.len(),
             writer_lanes = plan.writer_lanes,
+            release = crate::VERSION,
+            runner_release = %runner_release,
             "job started"
         );
         let shutdown = self.shutdown.clone();
@@ -223,10 +225,6 @@ async fn handshake(conn: UnixStream, engine: &Engine) -> Result<(), String> {
 
 pub struct Control(pub Arc<Engine>);
 
-fn no_engine_sink() -> Status {
-    Status::failed_precondition("the job has no engine sink")
-}
-
 #[tonic::async_trait]
 impl EngineService for Control {
     async fn start_job(
@@ -237,14 +235,9 @@ impl EngineService for Control {
         self.0
             .start(req.into_inner(), parent)
             .map_err(|e| e.to_status())?;
-        Ok(Response::new(StartJobResponse {}))
-    }
-
-    async fn recover(
-        &self,
-        _: Request<RecoverRequest>,
-    ) -> Result<Response<RecoverResponse>, Status> {
-        Err(no_engine_sink())
+        Ok(Response::new(StartJobResponse {
+            release: crate::VERSION.to_owned(),
+        }))
     }
 
     type EventsStream = ReceiverStream<Result<EventsResponse, Status>>;
@@ -262,10 +255,6 @@ impl EngineService for Control {
                 Status::failed_precondition("no job, or its events are already being read")
             })?;
         Ok(Response::new(ReceiverStream::new(rx)))
-    }
-
-    async fn commit(&self, _: Request<CommitRequest>) -> Result<Response<CommitResponse>, Status> {
-        Err(no_engine_sink())
     }
 
     async fn stop(&self, _: Request<StopRequest>) -> Result<Response<StopResponse>, Status> {

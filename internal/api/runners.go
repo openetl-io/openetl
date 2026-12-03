@@ -95,7 +95,7 @@ func (s *Server) ReportRunner(ctx context.Context, req *connect.Request[dataplan
 	if err := s.Store.DeleteStaleRunners(ctx, db.DeleteStaleRunnersParams{OrgID: s.Tenant.Org, Before: time.Now().Add(-24 * time.Hour)}); err != nil {
 		s.log().Warn("dropping stale runners failed", "err", err)
 	}
-	res := &dataplanev1.ReportRunnerResponse{Stop: stop, Drain: drain}
+	res := &dataplanev1.ReportRunnerResponse{Stop: stop, Drain: drain, Release: connectorhost.Release()}
 	for _, l := range reap {
 		res.Reap = append(res.Reap, &dataplanev1.Launch{Attempt: l.Attempt, Placement: uint32(max(0, l.Placement))})
 	}
@@ -162,7 +162,7 @@ func (s *Server) PollWork(ctx context.Context, req *connect.Request[dataplanev1.
 	if err != nil {
 		return nil, err
 	}
-	res := &dataplanev1.PollWorkResponse{}
+	res := &dataplanev1.PollWorkResponse{Release: connectorhost.Release()}
 	for _, w := range work {
 		out, err := workOut(w)
 		if err != nil {
@@ -200,14 +200,14 @@ func (s *Server) pollWorker(ctx context.Context, a *dataplanev1.Launch, worker u
 	}
 	w, target, err := s.Dispatch.WorkerAttempt(ctx, s.Tenant.Org, callerOf(ctx).dataPlane, a.GetAttempt(), placementOf(a.GetPlacement()), int32(worker))
 	if err != nil || w == nil {
-		return connect.NewResponse(&dataplanev1.PollWorkResponse{}), err
+		return connect.NewResponse(&dataplanev1.PollWorkResponse{Release: connectorhost.Release()}), err
 	}
 	out, err := workOut(*w)
 	if err != nil {
 		return nil, err
 	}
 	out.Placement, out.Join = 0, target
-	return connect.NewResponse(&dataplanev1.PollWorkResponse{Work: []*dataplanev1.Work{out}}), nil
+	return connect.NewResponse(&dataplanev1.PollWorkResponse{Work: []*dataplanev1.Work{out}, Release: connectorhost.Release()}), nil
 }
 
 // OpenWorkers records where an attempt's workers join its coordinator.

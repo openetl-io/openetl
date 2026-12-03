@@ -208,6 +208,26 @@ func TestResultsReachTheAPI(t *testing.T) {
 	}
 }
 
+func TestWorkThatRequiresWhatTheRunnerDoesntKnowFails(t *testing.T) {
+	ran := make(chan struct{}, 1)
+	api, _, _ := start(t, map[string]Kind{
+		"run": {Handler: Handle(func(context.Context, struct{}) (struct{}, error) { ran <- struct{}{}; return struct{}{}, nil })},
+	}, resources.XL)
+	wk := work("a", "run", small, struct{}{})
+	wk.Requires = []string{"x"}
+	api.give(wk)
+	eventually(t, "a result", func() bool { return api.result("a") != nil })
+	r := api.result("a")
+	if r.GetCode() != "CONFIG_INVALID" || !r.GetNonRetryable() || !strings.Contains(r.GetMessage(), `the work requires "x"`) || !strings.Contains(r.GetMessage(), "newer version") {
+		t.Errorf("result: %v", r)
+	}
+	select {
+	case <-ran:
+		t.Error("the work ran")
+	default:
+	}
+}
+
 func TestReportsListWhatRuns(t *testing.T) {
 	release := make(chan struct{})
 	api, w, _ := start(t, map[string]Kind{"wait": {Handler: Handle(func(ctx context.Context, _ struct{}) (struct{}, error) {

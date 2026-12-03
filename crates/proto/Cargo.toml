@@ -17,6 +17,7 @@ tonic.workspace = true
 tonic-prost = "0.14.9"
 
 [build-dependencies]
+prost.workspace = true
 protox = "0.10.0"
 tonic-prost-build = "0.14.9"
 

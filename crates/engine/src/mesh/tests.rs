@@ -938,7 +938,7 @@ async fn exchange_throughput() {
                 req.mesh = None;
             }
             req.edges
-                .retain(|e| e.direction() == EdgeDirection::ToEngine);
+                .retain(|e| e.direction == EdgeDirection::ToEngine as i32);
             req.sink = Some(SinkPlan {
                 sink: Some(sink_plan::Sink::Discard(DiscardSink {})),
             });
@@ -1359,7 +1359,7 @@ mod windows {
         let mut req = window_request(state, sql, lanes, generation, first_epoch);
         req.writer_lanes = writers;
         req.edges
-            .retain(|e| e.direction() == EdgeDirection::ToEngine || e.lane < writers);
+            .retain(|e| e.direction == EdgeDirection::ToEngine as i32 || e.lane < writers);
         let mesh = request(parts, me, addrs);
         req.first_lane = mesh.first_lane;
         req.first_writer_lane = mesh.first_writer_lane;

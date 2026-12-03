@@ -187,6 +187,9 @@
         "DataPlane": "DataPlane",
         "OrgID": "OrgID",
         "Request": {
+          "requires": [
+            "Request.requires[]"
+          ],
           "sql": "Request.sql",
           "streams": [
             {
