@@ -249,7 +249,6 @@ func (s *Server) ListSyncs(ctx context.Context, req *connect.Request[apiv1.ListS
 }
 
 // ReadSyncLog asks a runner of the sync's data plane for a page of its log.
-// Syncs from before logs, whose IDs aren't UUIDv7s, have none.
 func (s *Server) ReadSyncLog(ctx context.Context, req *connect.Request[apiv1.ReadSyncLogRequest]) (*connect.Response[apiv1.ReadSyncLogResponse], error) {
 	_, r, err := s.getSync(ctx, req.Msg.GetName())
 	if err != nil {
@@ -263,9 +262,6 @@ func (s *Server) ReadSyncLog(ctx context.Context, req *connect.Request[apiv1.Rea
 		}
 	}
 	res := &apiv1.ReadSyncLogResponse{}
-	if r.ID.Version() != 7 {
-		return connect.NewResponse(res), nil
-	}
 	if s.Logs == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this server can't read logs"))
 	}

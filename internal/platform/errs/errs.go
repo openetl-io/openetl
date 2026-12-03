@@ -34,10 +34,13 @@ const (
 	Draining               = Code(protocolv1.ErrorCode_ERROR_CODE_DRAINING)
 	PositionLost           = Code(protocolv1.ErrorCode_ERROR_CODE_POSITION_LOST)
 	CheckpointCorrupt      = Code(protocolv1.ErrorCode_ERROR_CODE_CHECKPOINT_CORRUPT)
+	NewerVersion           = Code(protocolv1.ErrorCode_ERROR_CODE_NEWER_VERSION)
 )
 
 // SCHEMA_DRIFT comes only from a schema policy pausing a stream, which no
-// retry changes until approvals exist. DATA_INVALID is retried: some pass on
+// retry changes until approvals exist. NEWER_VERSION is retried: the retry
+// may land on a runner of the version that wrote the checkpoint, as during
+// a rolling upgrade. DATA_INVALID is retried: some pass on
 // a retry, such as the engine's batch failures whose rows pass one at a
 // time, or a staging file that failed to write on the runner's own disk, and
 // a retry picks up a fix made outside OpenETL, such as a raised limit or a
@@ -61,6 +64,7 @@ var retryable = map[Code]bool{
 	Draining:               true,
 	PositionLost:           false,
 	CheckpointCorrupt:      false,
+	NewerVersion:           true,
 }
 
 // Retryable reports whether an attempt that failed with c is retried.
@@ -68,7 +72,8 @@ func (c Code) Retryable() bool { return retryable[c] }
 
 // recurs are the codes of failures that last as long as something outside
 // the job does, such as an outage, a rate limit, expiring credentials, a
-// runner that drains or an attempt that started late, and pass once it ends.
+// runner that drains, an attempt that started late or a runner older than
+// the checkpoint's writer, and pass once it ends.
 // Any other code, DATA_INVALID and INTERNAL among them and any code added
 // later, can mean a failure that a retry repeats unchanged.
 var recurs = map[Code]bool{
@@ -79,6 +84,7 @@ var recurs = map[Code]bool{
 	ResourceExhausted:      true,
 	Draining:               true,
 	Fenced:                 true,
+	NewerVersion:           true,
 }
 
 // Recurs reports whether a continuous pipeline's job that keeps failing with

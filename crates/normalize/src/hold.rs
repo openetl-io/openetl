@@ -45,7 +45,7 @@ impl Show {
 /// Why a column is held whole.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Why {
-    /// Not recorded, as by an older record.
+    /// Not recorded, as for a column a release's replay held again.
     #[default]
     Unknown,
     /// The schema policy, by name, doesn't take the change.

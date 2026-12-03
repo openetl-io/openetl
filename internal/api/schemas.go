@@ -191,10 +191,6 @@ func (s *Server) ListStreamSchemas(ctx context.Context, req *connect.Request[api
 	params := db.ListStreamSchemasParams{OrgID: s.Tenant.Org, PipelineID: p.ID, Stream: req.Msg.GetStream(), MaxRows: n}
 	if after != "" {
 		parts := strings.Split(after, "\x00")
-		if len(parts) == 2 {
-			// A token from before outputs: an input's.
-			parts = append([]string{"i"}, parts...)
-		}
 		version, err := strconv.ParseInt(parts[len(parts)-1], 10, 32)
 		if len(parts) != 3 || (parts[0] != "i" && parts[0] != "o") || err != nil {
 			return nil, invalid("bad page_token")

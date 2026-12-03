@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 
 	"github.com/openetl-io/openetl/internal/checkpoint"
@@ -21,8 +22,8 @@ type Context struct {
 	Sync        string      `json:"sync"`
 	Destination Destination `json:"destination"`
 	// The records the sync committed: those after After, through Through,
-	// in (epoch, generation) order. Equal if it committed none. After is
-	// nil when the log doesn't say, in records from before it did.
+	// in (epoch, generation) order. Equal if it committed none; the zero
+	// ref for before the log's first.
 	After   *checkpoint.RecordRef `json:"after"`
 	Through *checkpoint.RecordRef `json:"through"`
 	Streams []Stream              `json:"streams"`
@@ -59,6 +60,9 @@ func BuildContext(ctx context.Context, log *checkpoint.Log, pipeline, sync, run 
 	if head.Sync != run {
 		c.After = &ref
 		return c, nil
+	}
+	if head.SyncStart == nil {
+		return nil, fmt.Errorf("spark: checkpoint %d-g%d of sync %s doesn't say where the sync started", head.Epoch, head.Generation, sync)
 	}
 	c.After = head.SyncStart
 	for name, rows := range head.SyncRows {

@@ -77,17 +77,15 @@ pub fn cast_type(f: &Field) -> Option<String> {
 }
 
 /// A column's name as a statement writes it: as it is where it's a plain
-/// lower-case identifier that isn't a keyword, and otherwise in double
-/// quotes, with each one inside doubled.
+/// lower-case identifier that isn't one of the words in `quoted.txt`, and
+/// otherwise in double quotes, with each one inside doubled.
 pub fn ident(name: &str) -> String {
     let mut chars = name.chars();
     let plain = chars
         .next()
         .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-        && datafusion_sql::sqlparser::keywords::ALL_KEYWORDS
-            .binary_search(&name.to_ascii_uppercase().as_str())
-            .is_err();
+        && !crate::reserved::quoted(name);
     match plain {
         true => name.to_owned(),
         false => format!("\"{}\"", name.replace('"', "\"\"")),

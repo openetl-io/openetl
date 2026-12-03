@@ -105,3 +105,98 @@ func TestSQLFunctions(t *testing.T) {
 		}
 	}
 }
+
+// The words SQL transforms need quoted to use as a name, as the engine
+// records them, and the reference page that lists them.
+const (
+	reservedFile = "../../crates/sql/reserved.txt"
+	namesPage    = "reference/sql.md"
+)
+
+// recordedReserved reads reserved.txt: the parser's keywords, each with the
+// places it needs quotes, then, after a comment line that starts "# Names of
+// our own", names with a meaning unquoted.
+func recordedReserved(t *testing.T) (asName, withoutAS, special []string) {
+	b, err := os.ReadFile(reservedFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours := false
+	for l := range strings.Lines(string(b)) {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "# Names of our own") {
+			ours = true
+		}
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		word, places, _ := strings.Cut(l, "\t")
+		switch {
+		case ours:
+			special = append(special, word)
+		case slices.ContainsFunc(strings.Split(places, ", "), func(p string) bool {
+			return !strings.HasSuffix(p, "without AS")
+		}):
+			asName = append(asName, word)
+		default:
+			withoutAS = append(withoutAS, word)
+		}
+	}
+	return asName, withoutAS, special
+}
+
+// TestSQLReservedWords checks that the SQL reference lists the words
+// reserved.txt records: those that need quotes as a name, those that need
+// them only as an alias without AS, and our own names with a meaning.
+func TestSQLReservedWords(t *testing.T) {
+	asName, withoutAS, special := recordedReserved(t)
+	if len(asName) == 0 || len(special) == 0 {
+		t.Fatalf("%s lists no reserved words", reservedFile)
+	}
+	b, err := os.ReadFile(filepath.Join(root, namesPage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(b), "\n### Reserved words\n")
+	if !ok {
+		t.Fatalf("%s has no section Reserved words", namesPage)
+	}
+	section, _, _ = strings.Cut(section, "\n#")
+	const (
+		nameLine  = "These words need double quotes as a name:"
+		aliasLine = "Without `AS`, these words need double quotes as an alias too:"
+	)
+	spans := func(s string) []string {
+		var out []string
+		for _, m := range codeSpan.FindAllStringSubmatch(s, -1) {
+			out = append(out, m[1])
+		}
+		return out
+	}
+	var gotName, gotAlias, gotSpecial []string
+	for l := range strings.Lines(section) {
+		l = strings.TrimSpace(l)
+		if rest, ok := strings.CutPrefix(l, nameLine); ok {
+			gotName = append(gotName, spans(rest)...)
+		} else if rest, ok := strings.CutPrefix(l, aliasLine); ok {
+			gotAlias = append(gotAlias, spans(rest)...)
+		} else if rest, ok := strings.CutPrefix(l, "| `"); ok {
+			first, _, _ := strings.Cut("`"+rest, " |")
+			gotSpecial = append(gotSpecial, spans(first)...)
+		}
+	}
+	for _, c := range []struct {
+		what      string
+		got, want []string
+	}{
+		{"words that need quotes as a name", gotName, asName},
+		{"words that need quotes as an alias without AS", gotAlias, withoutAS},
+		{"names with a meaning of their own", gotSpecial, special},
+	} {
+		got := slices.Sorted(slices.Values(c.got))
+		want := slices.Sorted(slices.Values(c.want))
+		if !slices.Equal(got, want) {
+			t.Errorf("%s lists these %s:\n%v\nwant, as %s records:\n%v", namesPage, c.what, got, reservedFile, want)
+		}
+	}
+}

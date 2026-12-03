@@ -18,7 +18,8 @@ const versionsPrefix = "versions."
 // own (Plan.Versions).
 func VersionsOperator(stream string) string { return versionsPrefix + stream }
 
-func isVersions(op string) bool { return strings.HasPrefix(op, versionsPrefix) }
+// IsVersions says op is a VersionsOperator.
+func IsVersions(op string) bool { return strings.HasPrefix(op, versionsPrefix) }
 
 // versions are the operators that keep the versions of the destination's
 // streams' records, by stream: those with a primary key read with a
@@ -53,9 +54,9 @@ func (j *Job) versions() map[string]string {
 // the versions' state of streams not in versions, which is for no operator
 // of the attempt, and with that of those in versions from from.
 func versionsState(snapshots []checkpoint.Snapshot, versions map[string]string, from []checkpoint.Snapshot) []checkpoint.Snapshot {
-	out := slices.DeleteFunc(slices.Clone(snapshots), func(s checkpoint.Snapshot) bool { return isVersions(s.Operator) })
+	out := slices.DeleteFunc(slices.Clone(snapshots), func(s checkpoint.Snapshot) bool { return IsVersions(s.Operator) })
 	for _, s := range from {
-		if isVersions(s.Operator) && versions[strings.TrimPrefix(s.Operator, versionsPrefix)] == s.Operator {
+		if IsVersions(s.Operator) && versions[strings.TrimPrefix(s.Operator, versionsPrefix)] == s.Operator {
 			out = append(out, s)
 		}
 	}

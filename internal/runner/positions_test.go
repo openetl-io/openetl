@@ -151,7 +151,7 @@ func TestRewindAfterAnUnreadableRecord(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if want := string(prev.Streams["s"].State); start != want {
+				if want := string(wholeState(prev, "s")); start != want {
 					t.Fatalf("the read started from %q, want the record before's %q", start, want)
 				}
 				if len(rewound) != 1 || rewound[0].Unreadable != unreadable || rewound[0].Restored == nil || *rewound[0].Restored != before ||

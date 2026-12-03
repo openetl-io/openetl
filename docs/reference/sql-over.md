@@ -38,7 +38,7 @@ FROM orders;
 
 - `mean` is another name for `avg`.
 - `FILTER (WHERE …)` after an aggregate counts only the frame's rows where its condition is true, and evaluates the aggregate's argument only on those rows. A row it leaves out still takes its place in a `ROWS` frame.
-- `DISTINCT` in `count`, `sum` or `avg`, `IGNORE NULLS`, and `FILTER` on `lag` or `first_value` are refused.
+- `DISTINCT` in `count`, `sum` or `avg`, `IGNORE NULLS` and `RESPECT NULLS`, `NULLS FIRST` and `NULLS LAST`, and `FILTER` on `lag` or `first_value` are refused.
 - If a function's value does not fit its type, such as a sum past the range of `BIGINT`, the engine quarantines the row instead of writing it, with the code `aggregate`. The row still counts in its partition's frames.
 - A row that a function cannot evaluate is quarantined, with the code `statement`, and has no place in any frame.
 
