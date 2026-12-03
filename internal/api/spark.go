@@ -17,6 +17,7 @@ import (
 	dataplanev1 "github.com/openetl-io/openetl/gen/openetl/dataplane/v1"
 	"github.com/openetl-io/openetl/internal/spec"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // applySparkCluster stores a Spark cluster's settings as a new version, as
@@ -76,7 +77,7 @@ func pinSparkCluster(ctx context.Context, q *db.Queries, org, wsID uuid.UUID, wo
 		return "", false, err
 	}
 	var cs apiv1.SparkClusterSpec
-	if err := protojson.Unmarshal(c.Spec, &cs); err != nil {
+	if err := stored.Unmarshal(c.Spec, &cs); err != nil {
 		return "", false, err
 	}
 	if strings.HasPrefix(cs.GetSubmit().GetMaster(), "spark://") && code.GetPython() != "" {
@@ -104,7 +105,7 @@ func toSparkCluster(ws string, r db.SparkCluster, usedBy []string) (*apiv1.Spark
 		Name: resourceName(ws, "sparkClusters", r.Name), Spec: &apiv1.SparkClusterSpec{}, Version: r.Version, Etag: etag(r.Revision),
 		CreateTime: timestamppb.New(r.CreateTime), UpdateTime: timestamppb.New(r.UpdateTime), UsedBy: usedBy,
 	}
-	return c, protojson.Unmarshal(r.Spec, c.Spec)
+	return c, stored.Unmarshal(r.Spec, c.Spec)
 }
 
 func (s *Server) GetSparkCluster(ctx context.Context, req *connect.Request[apiv1.GetSparkClusterRequest]) (*connect.Response[apiv1.GetSparkClusterResponse], error) {
@@ -216,7 +217,7 @@ func (s *Server) pinnedSparkClusters(ctx context.Context, wsID, pipeline uuid.UU
 	out := make(map[string]*dataplanev1.PinnedSparkCluster, len(rows))
 	for _, r := range rows {
 		p := &dataplanev1.PinnedSparkCluster{Version: r.Version, Spec: &apiv1.SparkClusterSpec{}}
-		if err := protojson.Unmarshal(r.Spec, p.Spec); err != nil {
+		if err := stored.Unmarshal(r.Spec, p.Spec); err != nil {
 			return nil, err
 		}
 		if sub := p.Spec.GetSubmit(); sub != nil {

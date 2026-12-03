@@ -37,12 +37,12 @@ func Publish(ctx context.Context, c *oci.Client, ns oci.Ref, descriptor string) 
 	if err != nil {
 		return nil, err
 	}
-	doc, err := spec.Parse(b)
+	doc, err := spec.ParseStrict(b)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", descriptor, err)
 	}
-	if doc.Kind != spec.KindConnector || doc.APIVersion != spec.APIVersionConnector {
-		return nil, fmt.Errorf("%s isn't a v1alpha2 Connector descriptor", descriptor)
+	if doc.Kind != spec.KindConnector {
+		return nil, fmt.Errorf("%s isn't a Connector descriptor", descriptor)
 	}
 	_, short := spec.SplitName(doc.Name)
 	repo := ns.Child(short)

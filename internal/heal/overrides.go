@@ -21,6 +21,7 @@ import (
 	"github.com/openetl-io/openetl/internal/declarative"
 	"github.com/openetl-io/openetl/internal/events"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // The spec fields heal overrides.
@@ -47,7 +48,7 @@ func everyValue(d time.Duration) ([]byte, error) { return protojson.Marshal(dura
 // ParseEvery reads an every override's value.
 func ParseEvery(v []byte) (time.Duration, error) {
 	var d durationpb.Duration
-	if err := protojson.Unmarshal(v, &d); err != nil {
+	if err := stored.Unmarshal(v, &d); err != nil {
 		return 0, fmt.Errorf("heal: an every override of %s: %w", v, err)
 	}
 	return d.AsDuration(), nil

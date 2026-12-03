@@ -209,17 +209,26 @@ func (f *runFlags) document(ctx context.Context, t *runTarget, content []byte, o
 		return fmt.Errorf("%s: %w", origin, err)
 	}
 	if role == "" {
-		if len(v.Roles) != 1 {
+		_, src := v.Roles[spec.RoleSource]
+		_, dst := v.Roles[spec.RoleDestination]
+		switch {
+		case src && dst:
 			return fmt.Errorf("%s has a source and a destination; give --role", v.Name)
-		}
-		for r := range v.Roles {
-			role = r
+		case src:
+			role = spec.RoleSource
+		case dst:
+			role = spec.RoleDestination
+		default:
+			return fmt.Errorf("%s has no source or destination role", v.Name)
 		}
 		opts.Role = role
 	}
 	r := v.Roles[role]
 	if r == nil {
 		return fmt.Errorf("%s has no %s role", v.Name, role)
+	}
+	if err := v.Usable(role); err != nil {
+		return err
 	}
 	t.name = fmt.Sprintf("%s %s's %s", v.Name, v.Version, role)
 	bin, hasBin := r.Binaries[connectorhost.Platform()]

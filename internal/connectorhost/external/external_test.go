@@ -27,6 +27,7 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -1067,6 +1068,17 @@ func TestDescriptorSpec(t *testing.T) {
 	same := NewDestination(exe("destination-files"), []byte(`{"dir": "x"}`), Options{Spec: spec})
 	if err := same.Start(t.Context()); err != nil {
 		t.Fatalf("the connector's own spec: %v", err)
+	}
+	_ = same.Close()
+
+	// What this version doesn't know of a spec, as a later SDK or descriptor
+	// says it, isn't compared.
+	later := proto.Clone(spec).(*protocolv1.SpecResponse)
+	later.ProtoReflect().SetUnknown(protowire.AppendString(protowire.AppendTag(nil, 999, protowire.BytesType), "later"))
+	later.Destination.WriteModes = append(later.Destination.WriteModes, protocolv1.WriteMode(99))
+	same = NewDestination(exe("destination-files"), []byte(`{"dir": "x"}`), Options{Spec: later})
+	if err := same.Start(t.Context()); err != nil {
+		t.Fatalf("a later spec: %v", err)
 	}
 	_ = same.Close()
 

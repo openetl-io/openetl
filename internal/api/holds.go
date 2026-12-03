@@ -19,6 +19,7 @@ import (
 	"github.com/openetl-io/openetl/internal/plan"
 	"github.com/openetl-io/openetl/internal/platform/ints"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // A held incident turns critical once its oldest hold is this old.
@@ -61,7 +62,7 @@ func hold(r db.ListHoldsRow) (*apiv1.Hold, error) {
 	}
 	if len(r.Cause) > 0 {
 		h.Cause = &apiv1.HoldCause{}
-		if err := protojson.Unmarshal(r.Cause, h.Cause); err != nil {
+		if err := stored.Unmarshal(r.Cause, h.Cause); err != nil {
 			return nil, fmt.Errorf("hold on %s.%s: %w", r.Stream, r.ColumnName, err)
 		}
 	}

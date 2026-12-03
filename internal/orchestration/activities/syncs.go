@@ -15,10 +15,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
-
 	"github.com/openetl-io/openetl/internal/events"
 	"github.com/openetl-io/openetl/internal/heal"
 	"github.com/openetl-io/openetl/internal/orchestration"
@@ -29,6 +27,7 @@ import (
 	"github.com/openetl-io/openetl/internal/secrets"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 type Activities struct {
@@ -121,7 +120,7 @@ func (a *Activities) StartSync(ctx context.Context, in contract.SyncInput) (cont
 		return res, err
 	}
 	var spec apiv1.PipelineSpec
-	if err := protojson.Unmarshal(v.PipelineSpec, &spec); err != nil {
+	if err := stored.Unmarshal(v.PipelineSpec, &spec); err != nil {
 		return res, err
 	}
 	// A schedule a mode change left behind mustn't fence the stream job.
@@ -256,7 +255,7 @@ func connectorNames(v db.GetSyncSpecRow) ([]string, error) {
 	var names []string
 	for _, spec := range [][]byte{v.SourceSpec, v.DestinationSpec} {
 		var c apiv1.ConnectorConfig
-		if err := protojson.Unmarshal(spec, &c); err != nil {
+		if err := stored.Unmarshal(spec, &c); err != nil {
 			return nil, err
 		}
 		names = append(names, c.GetConnector())
@@ -396,7 +395,7 @@ func (a *Activities) GetStreamState(ctx context.Context, in contract.StreamInput
 		return st, err
 	}
 	var spec apiv1.PipelineSpec
-	if err := protojson.Unmarshal(v.PipelineSpec, &spec); err != nil {
+	if err := stored.Unmarshal(v.PipelineSpec, &spec); err != nil {
 		return st, err
 	}
 	connectors, err := connectorNames(v)

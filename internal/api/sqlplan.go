@@ -19,6 +19,7 @@ import (
 	"github.com/openetl-io/openetl/internal/plan"
 	"github.com/openetl-io/openetl/internal/sqlplan"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 	"github.com/openetl-io/openetl/internal/streamschema"
 )
 
@@ -240,5 +241,5 @@ func sqlPlanOf(raw []byte) (*apiv1.SqlPlan, error) {
 		return nil, nil
 	}
 	out := &apiv1.SqlPlan{}
-	return out, protojson.Unmarshal(raw, out)
+	return out, stored.Unmarshal(raw, out)
 }

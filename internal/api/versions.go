@@ -9,11 +9,11 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 func pinnedConfig(ws, collection string, name *string, version string, spec []byte, connector *string) (*apiv1.PinnedConfig, error) {
@@ -28,7 +28,7 @@ func pinnedConfig(ws, collection string, name *string, version string, spec []by
 		return out, nil
 	}
 	out.Spec = &apiv1.ConnectorConfig{}
-	return out, protojson.Unmarshal(spec, out.Spec)
+	return out, stored.Unmarshal(spec, out.Spec)
 }
 
 func pipelineVersion(ws string, p db.Pipeline, r db.ListPipelineVersionsRow) (*apiv1.PipelineVersion, error) {
@@ -40,7 +40,7 @@ func pipelineVersion(ws string, p db.Pipeline, r db.ListPipelineVersionsRow) (*a
 		CreateTime: timestamppb.New(r.CreateTime),
 		Current:    r.Version == p.Version,
 	}
-	if err := protojson.Unmarshal(r.Spec, out.Spec); err != nil {
+	if err := stored.Unmarshal(r.Spec, out.Spec); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(r.Dbt, &out.Dbt); err != nil {

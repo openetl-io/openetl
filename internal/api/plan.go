@@ -19,6 +19,7 @@ import (
 	"github.com/openetl-io/openetl/internal/plan"
 	"github.com/openetl-io/openetl/internal/sqlplan"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 	"github.com/openetl-io/openetl/sdk/go/destination"
 	"github.com/openetl-io/openetl/sdk/go/source"
 )
@@ -36,6 +37,9 @@ type bound struct {
 func (s *Server) bind(kind, name string, v *connectorhost.Version, config *structpb.Struct) (*bound, error) {
 	env := s.Connectors
 	if v != nil {
+		if err := v.Usable(kind); err != nil {
+			return nil, invalid("%v", err)
+		}
 		env = env.With(v, kind)
 	}
 	props, known, err := connectorhost.SecretProperties(kind, name, env)
@@ -67,7 +71,7 @@ func (s *Server) bind(kind, name string, v *connectorhost.Version, config *struc
 // tell, as for a connector only runners have.
 func (s *Server) capabilities(ctx context.Context, q *db.Queries, dst db.Destination) (caps destination.Capabilities, known, engine bool, err error) {
 	var c apiv1.ConnectorConfig
-	if err := protojson.Unmarshal(dst.Spec, &c); err != nil {
+	if err := stored.Unmarshal(dst.Spec, &c); err != nil {
 		return destination.Capabilities{}, false, false, err
 	}
 	name, _ := connectorhost.SplitRef(c.GetConnector())
@@ -131,7 +135,7 @@ func pinsOf(r db.GetSyncSpecRow) (plan.Version, error) {
 		Spec: &apiv1.PipelineSpec{}, Source: r.SourceVersion, Destination: r.DestinationVersion,
 		SourceConnector: r.SourceConnector, DestinationConnector: r.DestinationConnector,
 	}
-	if err := protojson.Unmarshal(r.PipelineSpec, v.Spec); err != nil {
+	if err := stored.Unmarshal(r.PipelineSpec, v.Spec); err != nil {
 		return v, err
 	}
 	if err := json.Unmarshal(r.Dbt, &v.Dbt); err != nil {
@@ -183,7 +187,7 @@ func (s *Server) planVersion(ctx context.Context, q *db.Queries, p *planned) (*a
 		return nil, err
 	default:
 		cat = &apiv1.Catalog{}
-		if err := protojson.Unmarshal(row.Catalog, cat); err != nil {
+		if err := stored.Unmarshal(row.Catalog, cat); err != nil {
 			return nil, err
 		}
 	}
@@ -204,7 +208,7 @@ func (s *Server) planVersion(ctx context.Context, q *db.Queries, p *planned) (*a
 		spec              []byte
 	}{{"source", p.v.spec.GetSource().GetRef(), p.v.src.ConnectorDigest, p.v.src.Spec}, {"destination", p.v.spec.GetDestination().GetRef(), p.v.dst.ConnectorDigest, p.v.dst.Spec}} {
 		var cfg apiv1.ConnectorConfig
-		if c.digest == "" || protojson.Unmarshal(c.spec, &cfg) != nil {
+		if c.digest == "" || stored.Unmarshal(c.spec, &cfg) != nil {
 			continue
 		}
 		if name, ref := connectorhost.SplitRef(cfg.GetConnector()); ref == "" {

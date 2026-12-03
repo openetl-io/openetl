@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
@@ -22,6 +21,7 @@ import (
 	"github.com/openetl-io/openetl/internal/plan"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 func etag(revision int64) string { return strconv.FormatInt(revision, 10) }
@@ -57,7 +57,7 @@ func (s *Server) pipeline(ctx context.Context, ws string, p db.Pipeline) (*apiv1
 		UpdateTime: timestamppb.New(p.UpdateTime),
 		Paused:     p.Paused,
 	}
-	if err := protojson.Unmarshal(v.Spec, out.Spec); err != nil {
+	if err := stored.Unmarshal(v.Spec, out.Spec); err != nil {
 		return nil, err
 	}
 	if err := s.runtime(ctx, out, p.ID); err != nil {
@@ -292,7 +292,7 @@ func (s *Server) SyncPipeline(ctx context.Context, req *connect.Request[apiv1.Sy
 		return nil, err
 	}
 	var spec apiv1.PipelineSpec
-	if err := protojson.Unmarshal(v.Spec, &spec); err != nil {
+	if err := stored.Unmarshal(v.Spec, &spec); err != nil {
 		return nil, err
 	}
 	if plan.Continuous(&spec) {
@@ -337,7 +337,7 @@ func fromDestination(r db.Destination) connection {
 
 func (c connection) config() (*apiv1.ConnectorConfig, error) {
 	cfg := &apiv1.ConnectorConfig{}
-	return cfg, protojson.Unmarshal(c.spec, cfg)
+	return cfg, stored.Unmarshal(c.spec, cfg)
 }
 
 func (c connection) source(ws string, versions map[string]*apiv1.ConnectorVersion) (*apiv1.Source, error) {
@@ -609,16 +609,16 @@ func (s *Server) GetSyncSpec(ctx context.Context, req *connect.Request[dataplane
 		SourceName:      row.Source,
 		DestinationName: row.Destination,
 	}
-	if err := protojson.Unmarshal(row.PipelineSpec, res.Pipeline); err != nil {
+	if err := stored.Unmarshal(row.PipelineSpec, res.Pipeline); err != nil {
 		return nil, err
 	}
 	if res.SqlPlan, err = sqlPlanOf(row.SqlPlan); err != nil {
 		return nil, err
 	}
-	if err := protojson.Unmarshal(row.SourceSpec, res.Source); err != nil {
+	if err := stored.Unmarshal(row.SourceSpec, res.Source); err != nil {
 		return nil, err
 	}
-	if err := protojson.Unmarshal(row.DestinationSpec, res.Destination); err != nil {
+	if err := stored.Unmarshal(row.DestinationSpec, res.Destination); err != nil {
 		return nil, err
 	}
 	if res.SourceSecrets, err = s.resolveSecrets(ctx, "the source", row.WorkspaceID, res.Source, row.SourceSecrets); err != nil {

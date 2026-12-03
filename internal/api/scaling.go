@@ -9,7 +9,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
@@ -19,6 +18,7 @@ import (
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/resources"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // RescalePipeline sets the size of the pipeline's jobs until its next
@@ -96,7 +96,7 @@ func (s *Server) checkRescale(ctx context.Context, p db.Pipeline, size resources
 		return err
 	}
 	var spec apiv1.PipelineSpec
-	if err := protojson.Unmarshal(v.Spec, &spec); err != nil {
+	if err := stored.Unmarshal(v.Spec, &spec); err != nil {
 		return err
 	}
 	pool := sizing.SpecOf(spec.GetResources()).Pool

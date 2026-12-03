@@ -25,6 +25,8 @@ The protocol is defined in [`proto/openetl/connector/v1`](../../proto/openetl/co
 
 The runner provides `HostService` to each connector it starts. This service supplies HTTP requests with retries, rate limits and authentication, plus secrets, logs and a key-value store.
 
+When the runner starts a role of a package, it compares what `Spec` returns with the role in the package's descriptor. It refuses the connector if they differ. The runner compares only the fields and enum values that its own release knows. A connector built with a later SDK therefore runs on an earlier OpenETL release if everything that release knows is the same.
+
 The runner sets these environment variables before starting the connector. It then waits up to 10 seconds for an exact `ready` line on standard output. Earlier output goes to the connector's log:
 
 | Variable | What it holds |

@@ -73,6 +73,9 @@ type Document struct {
 	ConnectorSource *apiv1.ConnectorSourceSpec
 	SparkCluster    *apiv1.SparkClusterSpec
 	FlinkCluster    *apiv1.FlinkClusterSpec
+	// A Connector's whole document as read, keys this version doesn't know
+	// included, for EncodeVersion.
+	raw map[string]any
 }
 
 type envelope struct {
@@ -107,7 +110,7 @@ type releaseYAML struct {
 }
 
 // Info describes a connector version for people and the UI. Only
-// Repository is required, and only of a v1alpha2 descriptor.
+// Repository is required, and only of a Connector descriptor.
 type Info struct {
 	// A display name, such as PostgreSQL; empty: the name.
 	Title       string
@@ -180,20 +183,33 @@ var namePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 // digits and hyphens, at most 63 characters.
 func ValidName(name string) bool { return namePattern.MatchString(name) }
 
-// Parse parses one YAML or JSON document.
-func Parse(content []byte) (*Document, error) {
+// Parse parses one YAML or JSON document. It reads a Connector descriptor as
+// the platform runs and lists packages: a key this version doesn't know is
+// skipped, and a role it can't use is kept with Role.Unsupported saying why,
+// so a package made for a later release still loads. Every other kind, and
+// every key of one, must be known.
+func Parse(content []byte) (*Document, error) { return parse(content, true) }
+
+// ParseStrict parses one document as Parse does, but refuses a Connector
+// descriptor's keys, roles and values that this version doesn't know, as the
+// tools that build and publish packages do.
+func ParseStrict(content []byte) (*Document, error) { return parse(content, false) }
+
+func parse(content []byte, lenient bool) (*Document, error) {
+	var head struct {
+		Kind string `yaml:"kind"`
+	}
+	lenient = lenient && yaml.Unmarshal(content, &head) == nil && head.Kind == KindConnector
 	var env envelope
-	if err := strict(content, &env); err != nil {
+	if err := decode(content, &env, !lenient); err != nil {
 		return nil, err
 	}
 	versioned := env.Kind == KindConnector || env.Kind == KindDeclarativeSource
 	switch {
-	case env.APIVersion != APIVersion && (env.Kind != KindConnector || env.APIVersion != APIVersionConnector):
-		want := APIVersion
-		if env.Kind == KindConnector {
-			want = APIVersionConnector
-		}
-		return nil, fmt.Errorf("apiVersion is %q, want %q", env.APIVersion, want)
+	case env.Kind == KindConnector && env.APIVersion != APIVersionConnector:
+		return nil, fmt.Errorf("apiVersion is %q, want %q", env.APIVersion, APIVersionConnector)
+	case env.Kind != KindConnector && env.APIVersion != APIVersion:
+		return nil, fmt.Errorf("apiVersion is %q, want %q", env.APIVersion, APIVersion)
 	case versioned && !ValidPackageName(env.Metadata.Name):
 		return nil, fmt.Errorf("metadata.name %q must be owner/name or name, each lowercase letters, digits and hyphens, at most 63 characters", env.Metadata.Name)
 	case !versioned && !ValidName(env.Metadata.Name):
@@ -218,7 +234,7 @@ func Parse(content []byte) (*Document, error) {
 		return nil, fmt.Errorf("metadata.version: a %s has no version", env.Kind)
 	case !versioned && env.Metadata.hasInfo():
 		return nil, fmt.Errorf("metadata: author, logo, release and the like are a connector version's, not a %s's", env.Kind)
-	case env.APIVersion == APIVersionConnector && env.Metadata.Repository == "":
+	case env.Kind == KindConnector && env.Metadata.Repository == "":
 		return nil, errors.New("metadata.repository, the package's source repository, is missing")
 	}
 	var err error
@@ -235,10 +251,8 @@ func Parse(content []byte) (*Document, error) {
 	case KindPipeline:
 		doc.Pipeline, err = parsePipeline(spec)
 	case KindConnector:
-		if env.APIVersion == APIVersionConnector {
-			doc.Descriptor, err = parseDescriptor(spec)
-		} else {
-			doc.Descriptor, err = parseV1alpha1Descriptor(spec)
+		if doc.Descriptor, err = parseDescriptor(spec, lenient); err == nil {
+			doc.raw, err = rawDocument(content)
 		}
 	case KindDeclarativeSource:
 		// declarative.Load checks the rest.
@@ -265,12 +279,16 @@ func Parse(content []byte) (*Document, error) {
 	return doc, nil
 }
 
-func strict(content []byte, v any) error {
+func strict(content []byte, v any) error { return decode(content, v, true) }
+
+// decode decodes one document into v; known refuses keys v has no field
+// for.
+func decode(content []byte, v any, known bool) error {
 	if err := CheckIntegers(content, v); err != nil {
 		return err
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(content))
-	dec.KnownFields(true)
+	dec.KnownFields(known)
 	if err := dec.Decode(v); err != nil {
 		return err
 	}
