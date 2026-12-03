@@ -350,7 +350,14 @@ pub(super) async fn rows(
             }
             parts[lane_of(&plan.attempt_lanes, g)].push(r as u32);
         }
-        let met = plan.state.steps.get(id);
+        // A redo of an epoch that an engine of another release wrote has
+        // its steps under the ID that engine gave the operator: its alias.
+        let met = plan.state.steps.get(id).or_else(|| {
+            t.sql
+                .aliases(id)
+                .iter()
+                .find_map(|a| plan.state.steps.get(a))
+        });
         if let Some((split, before)) = at.filter(|_| met.is_some() || plan.state.record_steps)
             && placed.is_none()
         {
