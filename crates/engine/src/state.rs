@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bytes::Bytes;
+use object_store::ObjectStoreExt;
 use openetl_proto::connector::v1::ErrorCode;
 use openetl_proto::engine::v1::{KeyGroupRange as ProtoRange, StateSnapshot};
 use openetl_state::runs::{MergeConfig, ObjectStorage, RunConfig, RunStores, runs};
@@ -341,6 +342,57 @@ impl JobState {
     pub fn url(&self, operator: &str, run: &str) -> String {
         let base = self.location.base.trim_end_matches('/');
         format!("{base}/{}/{run}", dir(operator))
+    }
+
+    /// Copies each run that `snapshots`, of the state kept under operator
+    /// `from`, name into the directory of operator `to`, which adopts that
+    /// state, where it isn't there yet: runs are never written twice, so a
+    /// copy another lane or an attempt before made is the same run. The
+    /// snapshots then read as `to`'s, as the runs they name are relative to
+    /// the operator's directory.
+    pub async fn adopt(
+        &self,
+        from: &str,
+        to: &str,
+        snapshots: &[Snapshot],
+    ) -> Result<(), JobError> {
+        let mut names = std::collections::BTreeSet::new();
+        for s in snapshots {
+            let refs = runs(s).map_err(|e| {
+                state_error(&format!("operator {from}'s state, which {to} adopts"), &e)
+            })?;
+            names.extend(refs.into_iter().map(|r| r.name));
+        }
+        let path = |operator: &str, name: &str| {
+            name.split('/').fold(
+                self.location.prefix.clone().join(dir(operator)),
+                |p, part| p.join(part),
+            )
+        };
+        let failed = |e: object_store::Error, name: &str| {
+            let code = match e {
+                object_store::Error::NotFound { .. } => ErrorCode::CheckpointCorrupt,
+                _ => ErrorCode::Transient,
+            };
+            JobError::new(
+                code,
+                format!(
+                    "operator {to} adopting the state of {from}: copying run {}: {e}",
+                    self.url(from, name)
+                ),
+            )
+        };
+        let store = &self.location.store;
+        for name in names {
+            let (src, dst) = (path(from, &name), path(to, &name));
+            match store.head(&dst).await {
+                Ok(_) => continue,
+                Err(object_store::Error::NotFound { .. }) => {}
+                Err(e) => return Err(failed(e, &name)),
+            }
+            store.copy(&src, &dst).await.map_err(|e| failed(e, &name))?;
+        }
+        Ok(())
     }
 
     fn is_pooled(&self, operator: &str) -> bool {

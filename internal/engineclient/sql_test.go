@@ -276,3 +276,16 @@ func TestAGroupWindowTakesARowReadAgainOnce(t *testing.T) {
 		})
 	}
 }
+
+// The engine gets each operator's aliases, by operator.
+func TestTransformCarriesAliases(t *testing.T) {
+	out, err := transform(&runner.SQLTransform{SQL: "…", Operators: []string{"window-a", "window-b"},
+		Aliases: map[string][]string{"window-b": {"window-y", "window-x"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := out.GetOperatorAliases()
+	if len(as) != 1 || as[0].GetOperator() != "window-b" || !slices.Equal(as[0].GetAliases(), []string{"window-y", "window-x"}) {
+		t.Errorf("%v", as)
+	}
+}

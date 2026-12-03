@@ -148,6 +148,35 @@ func TestSQLPlanDropsWhatTheVersionBeforeKept(t *testing.T) {
 	}
 }
 
+// An operator whose ID another version of the rules names otherwise keeps
+// the state of the earlier ID it has as an alias: the version doesn't drop
+// it, and the operator is kept, holding the state the checkpoint names under
+// the alias. The version keeps the operator's description and aliases, and
+// a later version that keeps neither ID drops both.
+func TestAnAliasKeepsItsState(t *testing.T) {
+	applied := &apiv1.SqlPlan{Outputs: []*apiv1.SqlOutput{{Name: "out", Operator: "window-old"}}, Operators: []string{"window-old"}}
+	st := window(1, "out", "orders", "window-new")
+	st.OperatorCanon, st.OperatorDescription, st.OperatorAliases = 2, "openetl canon 2\ngroup_window\n", []string{"window-old"}
+	a := &sqlplan.Answer{Statements: []sqlplan.Statement{st}}
+	ops, warnings, notes := Operators(windowSpec(0), windowCatalog, a, applied, map[string]bool{"orders": true}, map[string]bool{"window-old": true})
+	if len(ops) != 1 || ops[0].GetChange() != apiv1.OperatorChange_OPERATOR_CHANGE_KEPT || !ops[0].GetHeld() || len(ops[0].GetBackfill()) != 0 {
+		t.Errorf("operators: %v", ops)
+	}
+	if len(warnings) != 0 || len(notes) != 0 {
+		t.Errorf("warnings %v, notes %v", warnings, notes)
+	}
+	p := SQLPlan(a, applied)
+	o := p.GetOutputs()[0]
+	if len(p.GetDropped()) != 0 || o.GetOperatorCanon() != 2 || o.GetOperatorDescription() != st.OperatorDescription ||
+		!slices.Equal(o.GetOperatorAliases(), []string{"window-old"}) {
+		t.Errorf("%v", p)
+	}
+	later := SQLPlan(&sqlplan.Answer{Statements: []sqlplan.Statement{window(1, "out", "orders", "window-other")}}, p)
+	if !slices.Equal(later.GetDropped(), []string{"window-new", "window-old"}) {
+		t.Errorf("later: %v", later)
+	}
+}
+
 // Where the pipeline's last checkpoint says which operators' state it
 // holds, each operator says so, an earlier operator restores only state
 // that's there, and a dropped one with nothing held has nothing to drop.

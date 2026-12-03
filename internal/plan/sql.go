@@ -350,22 +350,49 @@ func landingSettings(ps *apiv1.PipelineStream) []string {
 
 // SQLPlan is what a pipeline version keeps of the answer. prev is what the
 // version before it keeps, nil for none: the operators it keeps, or dropped,
-// that the answer doesn't, the new version drops.
+// with their aliases, that the answer doesn't keep as an operator or an
+// alias, the new version drops.
 func SQLPlan(a *sqlplan.Answer, prev *apiv1.SqlPlan) *apiv1.SqlPlan {
 	out := &apiv1.SqlPlan{}
+	var kept []string
 	for _, st := range a.Statements {
-		out.Outputs = append(out.Outputs, &apiv1.SqlOutput{Name: st.Output, Columns: schemaColumns(st.Columns), PrimaryKey: st.Key, ArrowSchema: st.ArrowSchema, Operator: st.Operator})
+		out.Outputs = append(out.Outputs, &apiv1.SqlOutput{
+			Name: st.Output, Columns: schemaColumns(st.Columns), PrimaryKey: st.Key, ArrowSchema: st.ArrowSchema, Operator: st.Operator,
+			OperatorCanon: st.OperatorCanon, OperatorDescription: st.OperatorDescription, OperatorAliases: st.OperatorAliases,
+		})
 		if st.Operator != "" {
 			out.Operators = append(out.Operators, st.Operator)
+			kept = append(append(kept, st.Operator), st.OperatorAliases...)
 		}
 	}
-	for _, id := range slices.Concat(prev.GetOperators(), prev.GetDropped()) {
-		if !slices.Contains(out.Operators, id) && !slices.Contains(out.Dropped, id) {
+	for _, id := range slices.Concat(prev.GetOperators(), aliases(prev), prev.GetDropped()) {
+		if !slices.Contains(kept, id) && !slices.Contains(out.Dropped, id) {
 			out.Dropped = append(out.Dropped, id)
 		}
 	}
 	slices.Sort(out.Dropped)
 	return out
+}
+
+// aliases are the aliases of the operators p keeps.
+func aliases(p *apiv1.SqlPlan) []string {
+	var out []string
+	for _, o := range p.GetOutputs() {
+		out = append(out, o.GetOperatorAliases()...)
+	}
+	return out
+}
+
+// adopted is which of applied's operators the statement's operator keeps
+// the state of: its own ID, or else the first of its aliases that applied
+// keeps; empty for none.
+func adopted(st sqlplan.Statement, applied *apiv1.SqlPlan) string {
+	for _, id := range append([]string{st.Operator}, st.OperatorAliases...) {
+		if slices.Contains(applied.GetOperators(), id) {
+			return id
+		}
+	}
+	return ""
 }
 
 func schemaColumns(fs []sqlplan.Field) []*apiv1.SchemaColumn {

@@ -7132,6 +7132,116 @@ pub(crate) mod tests {
         assert!(ready[1].snapshots.is_empty(), "{:?}", ready[1].snapshots);
     }
 
+    /// An operator adopts the state a record names under one of its
+    /// aliases, an ID another version of the rules gave it: the runs are
+    /// copied to its own directory, its snapshots from then on are its own,
+    /// and its windows go on as they would have under the old ID. Without
+    /// the alias, that state is no operator's, and the job fails.
+    #[tokio::test]
+    async fn an_operator_adopts_the_state_of_its_alias() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let quarantine = format!("file://{}", dir.path().display());
+        let mut req = with_runs(window_request(&state, MINUTES, 2, 1, 1));
+        req.quarantine_url = quarantine.clone();
+        let id = req.transform.as_ref().unwrap().operators[0].clone();
+        let mut h = start_lanes(req);
+        for (l, w) in h.ins.iter_mut().enumerate() {
+            put(w, FrameKind::Split, 0, split(&format!("s{l}"), None)).await;
+            let later = match l {
+                0 => minute_row(2, "y", 70),
+                _ => minute_row(3, "z", 75),
+            };
+            put(
+                w,
+                FrameKind::Rows,
+                0,
+                rows(&[&minute_row(1, "x", 10), &later]),
+            )
+            .await;
+            barriers(w, 1, 1).await;
+        }
+        h.end_all(2).await;
+        let (_, first) = h.finish().await;
+        let marks = split_marks(&first[0], "a");
+
+        // The same state, as an earlier ID of the operator named it.
+        let alias = "window-00000000000000a1";
+        let own = state.join(crate::state::dir(&id));
+        std::fs::rename(&own, state.join(crate::state::dir(alias))).unwrap();
+        let snapshots: Vec<_> = first[0]
+            .snapshots
+            .iter()
+            .cloned()
+            .map(|mut s| {
+                s.operator = alias.into();
+                s.runs = s.runs.iter().map(|r| r.replacen(&id, alias, 1)).collect();
+                s
+            })
+            .collect();
+        assert!(snapshots.iter().any(|s| !s.runs.is_empty()));
+        let second = |aliases: Vec<String>| {
+            let mut req = with_runs(window_request(&state, MINUTES, 3, 2, 2));
+            req.quarantine_url = quarantine.clone();
+            req.restored_snapshots = snapshots.clone();
+            event_time(&mut req).floor = Some(70 * SEC);
+            req.transform.as_mut().unwrap().operator_aliases =
+                vec![openetl_proto::engine::v1::OperatorAliases {
+                    operator: id.clone(),
+                    aliases,
+                }];
+            req
+        };
+        let Err(e) = Plan::from_request(second(vec!["window-00000000000000b2".into()])) else {
+            panic!("a job restored state no operator keeps");
+        };
+        assert_eq!(
+            e.code,
+            openetl_proto::connector::v1::ErrorCode::ConfigInvalid,
+            "{}",
+            e.message
+        );
+        assert!(e.message.contains(alias), "{}", e.message);
+
+        let mut h = start_lanes(second(vec!["window-00000000000000b2".into(), alias.into()]));
+        for (l, w) in h.ins.iter_mut().enumerate() {
+            let rs = match l {
+                0 => vec![minute_row(4, "x", 30), minute_row(5, "y", 80)],
+                1 => vec![minute_row(6, "z", 90)],
+                _ => vec![],
+            };
+            if let Some((split_id, wm)) = marks.get(l) {
+                put(w, FrameKind::Split, 0, split(split_id, Some(*wm))).await;
+                let refs: Vec<&str> = rs.iter().map(String::as_str).collect();
+                put(w, FrameKind::Rows, 0, rows(&refs)).await;
+            }
+            barriers(w, 2, 2).await;
+            if let Some((split_id, _)) = marks.get(l) {
+                put(
+                    w,
+                    FrameKind::Split,
+                    0,
+                    split(split_id, Some(watermark::END)),
+                )
+                .await;
+            }
+            barriers(w, 2, 3).await;
+        }
+        h.end_all(2).await;
+        let (outs, ready) = h.finish().await;
+        assert_eq!(all_rows(&outs, 2), [row(60, "y", 2, 3), row(60, "z", 2, 3)]);
+        assert_eq!(quarantined(&ready, "minutes"), 1, "x at 30 is late");
+        let prefix = format!("{}/", crate::state::dir(&id));
+        assert!(!ready[0].snapshots.is_empty());
+        for s in &ready[0].snapshots {
+            assert_eq!(s.operator, id);
+            for r in &s.runs {
+                assert!(r.starts_with(&prefix), "{r}");
+                assert!(state.join(r).exists(), "{r}");
+            }
+        }
+    }
+
     /// A stream read whole closes every window at the end of its read,
     /// and the record keeps none of their state: the next read of it, as
     /// a scheduled pipeline's next sync of a stream read with

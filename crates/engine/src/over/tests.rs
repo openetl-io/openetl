@@ -58,7 +58,7 @@ fn planned(sql: &str, extra: bool) -> (Arc<openetl_sql::Over>, Operator) {
         panic!("{sql}: not OVER");
     };
     let o = Arc::new(*o);
-    let op = Operator::new(&o.id, st.at, o.clone(), &st.output, GROUPS).unwrap();
+    let op = Operator::new(st.at, o.clone(), &st.output, GROUPS).unwrap();
     (o, op)
 }
 
@@ -436,7 +436,7 @@ async fn rows_written_before_a_column_was_added_leave_with_it() {
     op.rows(&mut layer, &b, &i, None).await.unwrap();
     let snaps = layer.barrier(1).await.unwrap();
     let (after, mut op) = planned(sql, true);
-    assert_eq!(before.id, after.id);
+    assert_eq!(before.identity, after.identity);
     assert_ne!(before.rows, after.rows);
     let mut layer = Layer::open(&bucket, 2, 2, range, &snaps).await.unwrap();
     let (out, more) = op.advance(&mut layer, i64::MAX).await.unwrap();

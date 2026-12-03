@@ -454,6 +454,11 @@ func streamPlan(plan runner.Plan, s runner.Stream, restored []byte, sink bool) *
 
 func transform(t *runner.SQLTransform) (*enginev1.Transform, error) {
 	out := &enginev1.Transform{Sql: t.SQL, Operators: t.Operators}
+	for _, id := range t.Operators {
+		if as := t.Aliases[id]; len(as) > 0 {
+			out.OperatorAliases = append(out.OperatorAliases, &enginev1.OperatorAliases{Operator: id, Aliases: as})
+		}
+	}
 	for _, e := range t.Expected {
 		schema, err := encodeSchema(e.Schema)
 		if err != nil {

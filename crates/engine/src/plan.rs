@@ -406,14 +406,13 @@ impl Plan {
         let mut restored_state = Vec::with_capacity(req.restored_snapshots.len());
         for s in &req.restored_snapshots {
             let known = versioned.contains(s.operator.as_str())
-                || transform
-                    .as_ref()
-                    .is_some_and(|t| t.operators().any(|o| o == s.operator));
+                || transform.as_ref().is_some_and(|t| t.keeps(&s.operator));
             if !known {
                 return Err(JobError::config(format!(
                     "the checkpoint names state of operator {:?}, which no statement of transform.sql computes, and which the pipeline's version didn't drop: \
-                     what a group window or OVER keeps changed since the version was applied, as when the source changed the type of a column it groups by or aggregates. \
-                     Reset the streams the window reads to drop that state and build it again from a new read: openetl reset --stream STREAM NAME",
+                     the operator's ID changed without a new version of the pipeline, as when the source changes the type of a column a group window, OVER or a dedupe keeps, \
+                     or when an engine of another release describes the operator otherwise and names no alias that keeps its state. \
+                     Reset the streams the statement reads to drop that state and build it again from a new read: openetl reset --stream STREAM NAME",
                     s.operator
                 )));
             }
@@ -1093,8 +1092,9 @@ fn check_transform(req: &StartJobRequest) -> Result<Option<Transform>, JobError>
         .iter()
         .map(Input::of)
         .collect::<Result<Vec<_>, _>>()?;
-    let planned = Transform::plan(&t.sql, inputs)?;
+    let mut planned = Transform::plan(&t.sql, inputs)?;
     planned.check(t, &req.outputs)?;
+    planned.adopt(t)?;
     Ok(Some(planned))
 }
 
@@ -1511,6 +1511,7 @@ pub(crate) mod tests {
                 },
             ],
             operators: Vec::new(),
+            operator_aliases: Vec::new(),
         });
         req
     }
@@ -1608,8 +1609,18 @@ pub(crate) mod tests {
                 }),
             ),
             (
-                "has stateful operators op-1, and its statements plan none now",
+                "the runner planned stateful operators op-1, and this engine plans none",
                 Box::new(|r| r.transform.as_mut().unwrap().operators = vec!["op-1".into()]),
+            ),
+            (
+                "it isn't one of the operators the statements plan",
+                Box::new(|r| {
+                    r.transform.as_mut().unwrap().operator_aliases =
+                        vec![openetl_proto::engine::v1::OperatorAliases {
+                            operator: "window-1".into(),
+                            aliases: vec!["window-0".into()],
+                        }];
+                }),
             ),
             (
                 "writes outputs a, and its statements write a, c now",

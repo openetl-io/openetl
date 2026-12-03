@@ -98,9 +98,10 @@ struct State {
     accs: Vec<Acc>,
 }
 
-/// The layout of a window's state, and of a key's sessions, which the
-/// operator's ID covers: a change of it is a new operator, with no state.
-const LAYOUT: u8 = openetl_sql::WINDOW_STATE;
+/// The layout of a window's state, and of a key's sessions, which each
+/// value carries. The operator's ID doesn't cover it, so an engine may write
+/// another and read both.
+const LAYOUT: u8 = 2;
 /// A key's sessions as LAYOUT has them, each followed by its rows' record
 /// IDs and values' hashes: where the operator drops repeats.
 const SESSIONS_SEEN: u8 = 0x80 | LAYOUT;
@@ -268,11 +269,9 @@ pub struct Operator {
 }
 
 impl Operator {
-    /// `id` is the statement's operator's, `at` where it is, `schema` its
-    /// output's, `lateness` in microseconds and `key_groups` the
-    /// pipeline's.
+    /// `at` is where the statement is, `schema` its output's, `lateness`
+    /// in microseconds and `key_groups` the pipeline's.
     pub fn new(
-        id: &str,
         at: openetl_sql::Position,
         plan: Arc<GroupWindow>,
         output: &str,
@@ -294,10 +293,9 @@ impl Operator {
                 out: a.data_type.clone(),
             })
             .collect();
-        let op = operator(id);
         Ok(Self {
-            id: op,
-            floor: OperatorId(op.0 ^ 1),
+            id: STATE,
+            floor: OperatorId(STATE.0 ^ 1),
             at: at.to_string(),
             output: output.to_owned(),
             schema,
@@ -1517,11 +1515,11 @@ pub(crate) fn canonical_json(a: &ArrayRef) -> ArrayRef {
     Arc::new(out)
 }
 
-/// The state layer's operator for a plan's operator ID.
-pub fn operator(id: &str) -> OperatorId {
-    let h = twox_hash::XxHash3_64::oneshot(id.as_bytes());
-    OperatorId(u32::try_from(h >> 32).unwrap_or_default())
-}
+/// A group window's operator in its own state layer, and with its lowest
+/// bit flipped, its floor's. The plan's operator ID, which names the layer's
+/// directory and snapshots, doesn't enter it, so state kept under one ID
+/// reads the same under another that adopts it.
+const STATE: OperatorId = OperatorId(2);
 
 fn state_error(e: &openetl_state::Error) -> JobError {
     crate::state::state_error("a group window's state", e)
