@@ -19,6 +19,7 @@ import (
 
 	"connectrpc.com/connect"
 	"go.yaml.in/yaml/v3"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/gen/openetl/api/v1/apiv1connect"
@@ -108,9 +109,23 @@ func main() {
 	err := run(ctx, os.Args[1:], os.Stdout)
 	stop()
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, "openetl:", err)
+		fmt.Fprintln(os.Stderr, "openetl:", errorText(err))
 		os.Exit(exitStatus(err))
 	}
+}
+
+// errorText is err as the CLI prints it: an API error's ends with its
+// reason, such as (RESOURCE_IN_USE).
+func errorText(err error) string {
+	if ce, ok := errors.AsType[*connect.Error](err); ok {
+		for _, d := range ce.Details() {
+			v, derr := d.Value()
+			if info, ok := v.(*errdetails.ErrorInfo); derr == nil && ok && info.GetDomain() == "openetl.io" && info.GetReason() != "" {
+				return err.Error() + " (" + info.GetReason() + ")"
+			}
+		}
+	}
+	return err.Error()
 }
 
 type files []string
@@ -201,6 +216,28 @@ func client[T any](a *api, newClient func(connect.HTTPClient, string, ...connect
 		}
 	}
 	return newClient(http.DefaultClient, *a.url, auth.WithBearer(key)), nil
+}
+
+// listPageSize is the page size of lists the CLI reads whole: the most the
+// API gives.
+const listPageSize = 500
+
+// allPages reads every page of a list: page reads the one token names, ""
+// for the first, and returns its items and the next page's token.
+func allPages[T any](page func(token string) ([]T, string, error)) ([]T, error) {
+	var all []T
+	token := ""
+	for {
+		items, next, err := page(token)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		if next == "" {
+			return all, nil
+		}
+		token = next
+	}
 }
 
 type applyMode int
@@ -424,7 +461,7 @@ func printPlan(out io.Writer, p *apiv1.PipelinePlan) {
 		tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 		for _, st := range p.GetStreams() {
 			reason := st.GetReason()
-			if st.GetTypeChanges() {
+			if st.GetTypeChanges() == apiv1.TypeChanges_TYPE_CHANGES_ALLOW {
 				reason += "; columns' types change in place"
 			}
 			if st.GetPaused() {
@@ -775,8 +812,8 @@ func runCheck(ctx context.Context, args []string, out io.Writer) error {
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "usage: openetl check [flags] source|destination NAME")
 		fmt.Fprint(fs.Output(), "\nChecks that a source's or destination's connection works, on a runner, and\n"+
-			"prints what its connector checked, item by item. openetl check pipeline NAME\n"+
-			"is a deprecated name for openetl preflight NAME, which takes its flags.\n"+exitStatusUsage+"\n")
+			"prints what its connector checked, item by item. openetl preflight NAME checks\n"+
+			"a pipeline.\n"+exitStatusUsage+"\n")
 		fs.PrintDefaults()
 	}
 	format := formatFlag(fs)
@@ -784,18 +821,6 @@ func runCheck(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	kind := fs.Arg(0)
-	if kind == "pipeline" {
-		fmt.Fprintln(stderr, "openetl: check pipeline is deprecated; use openetl preflight NAME")
-		// It took --data-plane before preflight replaced it; a preflight
-		// runs on the pipeline's own data plane, so it drops the flag.
-		var flags []string
-		fs.Visit(func(f *flag.Flag) {
-			if f.Name != "data-plane" {
-				flags = append(flags, "-"+f.Name+"="+f.Value.String())
-			}
-		})
-		return runPreflight(ctx, slices.Concat(flags, fs.Args()[1:]), out)
-	}
 	if err := checkFormat(*format); err != nil {
 		return err
 	}

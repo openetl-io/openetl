@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/otelconnect"
 	"connectrpc.com/vanguard"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -201,33 +201,25 @@ func (s *Server) connectError(procedure string, err error) error {
 	// Postgres rolled the transaction back for a deadlock or a serialization
 	// failure, so the request changed nothing.
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && (pe.Code == "40P01" || pe.Code == "40001") {
-		return connect.NewError(connect.CodeAborted, errors.New("the request conflicted with another one and changed nothing; try again"))
+		return fail(apiv1.ErrorReason_CONCURRENT_CHANGE, "the request conflicted with another one and changed nothing; try again")
 	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return connect.NewError(connect.CodeNotFound, err)
+		return apiError(apiv1.ErrorReason_RESOURCE_NOT_FOUND, nil, err)
 	case errs.CodeOf(err) == errs.ConfigInvalid:
-		return connect.NewError(connect.CodeInvalidArgument, err)
+		return apiError(apiv1.ErrorReason_INVALID_DOCUMENT, nil, err)
 	case errors.Is(err, context.Canceled):
-		return connect.NewError(connect.CodeCanceled, err)
+		return apiError(apiv1.ErrorReason_CANCELED, nil, err)
 	}
 	s.log().Error("request failed", "procedure", procedure, "err", err)
-	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
-}
-
-func invalid(format string, args ...any) error {
-	return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(format, args...))
-}
-
-func notFound(format string, args ...any) error {
-	return connect.NewError(connect.CodeNotFound, fmt.Errorf(format, args...))
+	return internalError()
 }
 
 // parseName splits workspaces/{workspace}/{collection}/{id}.
 func parseName(name, collection string) (workspace, id string, err error) {
 	parts := strings.Split(name, "/")
 	if len(parts) != 4 || parts[0] != "workspaces" || parts[2] != collection || parts[1] == "" || parts[3] == "" {
-		return "", "", invalid("name %q isn't workspaces/{workspace}/%s/{id}", name, collection)
+		return "", "", fail(apiv1.ErrorReason_INVALID_NAME, "name %q isn't workspaces/{workspace}/%s/{id}", name, collection)
 	}
 	return parts[1], parts[3], nil
 }
@@ -236,7 +228,7 @@ func parseName(name, collection string) (workspace, id string, err error) {
 func parseParent(parent string) (string, error) {
 	ws, ok := strings.CutPrefix(parent, "workspaces/")
 	if !ok || ws == "" || strings.Contains(ws, "/") {
-		return "", invalid("%q isn't workspaces/{workspace}", parent)
+		return "", fail(apiv1.ErrorReason_INVALID_NAME, "%q isn't workspaces/{workspace}", parent)
 	}
 	return ws, nil
 }
@@ -256,7 +248,7 @@ func page(size int32, token string) (after string, rows int32, err error) {
 	if token != "" {
 		b, err := base64.RawURLEncoding.DecodeString(token)
 		if err != nil {
-			return "", 0, invalid("bad page_token")
+			return "", 0, badPageToken()
 		}
 		after = string(b)
 	}
@@ -272,3 +264,23 @@ func page(size int32, token string) (after string, rows int32, err error) {
 }
 
 func nextToken(last string) string { return base64.RawURLEncoding.EncodeToString([]byte(last)) }
+
+// timeToken is the place after a row of a list ordered by time, then ID:
+// what timeCursor reads.
+func timeToken(t time.Time, id uuid.UUID) string {
+	return t.Format(time.RFC3339Nano) + " " + id.String()
+}
+
+// timeCursor reads timeToken's place from page's after; nil for the start.
+func timeCursor(after string) (*time.Time, uuid.UUID, error) {
+	if after == "" {
+		return nil, uuid.Nil, nil
+	}
+	at, id, _ := strings.Cut(after, " ")
+	t, err1 := time.Parse(time.RFC3339Nano, at)
+	u, err2 := uuid.Parse(id)
+	if err1 != nil || err2 != nil {
+		return nil, uuid.Nil, badPageToken()
+	}
+	return &t, u, nil
+}

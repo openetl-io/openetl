@@ -240,12 +240,21 @@ LEFT JOIN hold_releases r ON r.org_id = h.org_id AND r.pipeline_id = h.pipeline_
     AND r.column_name = h.column_name AND r.whole = h.whole
     AND r.since_generation = h.since_generation AND r.since_epoch = h.since_epoch
 WHERE h.org_id = $1 AND h.pipeline_id = $2
-ORDER BY h.stream, h.column_name, h.whole DESC
+  AND ($3::text IS NULL OR h.stream = $3 AND h.column_name = $4::text)
+  AND (h.stream, h.column_name, NOT h.whole) > ($5::text, $6::text, $7::boolean)
+ORDER BY h.stream, h.column_name, NOT h.whole
+LIMIT $8
 `
 
 type ListHoldsParams struct {
-	OrgID      uuid.UUID
-	PipelineID uuid.UUID
+	OrgID       uuid.UUID
+	PipelineID  uuid.UUID
+	Stream      *string
+	ColumnName  *string
+	AfterStream string
+	AfterColumn string
+	AfterCells  bool
+	MaxRows     int32
 }
 
 type ListHoldsRow struct {
@@ -268,9 +277,21 @@ type ListHoldsRow struct {
 }
 
 // With the hold's release, if any: one that waits for the next run, one
-// being patched in, or the one the hold refused.
+// being patched in, or the one the hold refused. By stream and column, the
+// column held whole first, after (after_stream, after_column, after_cells),
+// where after_cells is whether the last was a cell hold; only the holds of
+// one column if stream and column_name are set.
 func (q *Queries) ListHolds(ctx context.Context, arg ListHoldsParams) ([]ListHoldsRow, error) {
-	rows, err := q.db.Query(ctx, listHolds, arg.OrgID, arg.PipelineID)
+	rows, err := q.db.Query(ctx, listHolds,
+		arg.OrgID,
+		arg.PipelineID,
+		arg.Stream,
+		arg.ColumnName,
+		arg.AfterStream,
+		arg.AfterColumn,
+		arg.AfterCells,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}

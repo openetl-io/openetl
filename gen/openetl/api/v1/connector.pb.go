@@ -192,6 +192,8 @@ func (x *ConnectorSource) GetPackages() int32 {
 
 type ListConnectorSourcesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	PageSize      int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string                 `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -226,9 +228,24 @@ func (*ListConnectorSourcesRequest) Descriptor() ([]byte, []int) {
 	return file_openetl_api_v1_connector_proto_rawDescGZIP(), []int{2}
 }
 
+func (x *ListConnectorSourcesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListConnectorSourcesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListConnectorSourcesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sources       []*ConnectorSource     `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -268,6 +285,13 @@ func (x *ListConnectorSourcesResponse) GetSources() []*ConnectorSource {
 		return x.Sources
 	}
 	return nil
+}
+
+func (x *ListConnectorSourcesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 type DeleteConnectorSourceRequest struct {
@@ -1016,6 +1040,8 @@ func (x *CatalogRole) GetGroups() []*ConfigGroup {
 
 type ListCatalogRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	PageSize      int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string                 `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1050,9 +1076,24 @@ func (*ListCatalogRequest) Descriptor() ([]byte, []int) {
 	return file_openetl_api_v1_connector_proto_rawDescGZIP(), []int{12}
 }
 
+func (x *ListCatalogRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListCatalogRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListCatalogResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Packages      []*CatalogPackage      `protobuf:"bytes,1,rep,name=packages,proto3" json:"packages,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1092,6 +1133,13 @@ func (x *ListCatalogResponse) GetPackages() []*CatalogPackage {
 		return x.Packages
 	}
 	return nil
+}
+
+func (x *ListCatalogResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 type GetCatalogPackageRequest struct {
@@ -1287,10 +1335,14 @@ const file_openetl_api_v1_connector_proto_rawDesc = "" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x129\n" +
 	"\n" +
 	"error_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\terrorTime\x12\x1a\n" +
-	"\bpackages\x18\a \x01(\x05R\bpackages\"\x1d\n" +
-	"\x1bListConnectorSourcesRequest\"Y\n" +
+	"\bpackages\x18\a \x01(\x05R\bpackages\"Y\n" +
+	"\x1bListConnectorSourcesRequest\x12\x1b\n" +
+	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\"\x81\x01\n" +
 	"\x1cListConnectorSourcesResponse\x129\n" +
-	"\asources\x18\x01 \x03(\v2\x1f.openetl.api.v1.ConnectorSourceR\asources\"2\n" +
+	"\asources\x18\x01 \x03(\v2\x1f.openetl.api.v1.ConnectorSourceR\asources\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"2\n" +
 	"\x1cDeleteConnectorSourceRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x1f\n" +
 	"\x1dDeleteConnectorSourceResponse\"\x8e\x04\n" +
@@ -1359,10 +1411,14 @@ const file_openetl_api_v1_connector_proto_rawDesc = "" +
 	"\vCatalogRole\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x123\n" +
 	"\x06config\x18\x02 \x03(\v2\x1b.openetl.api.v1.ConfigFieldR\x06config\x123\n" +
-	"\x06groups\x18\x03 \x03(\v2\x1b.openetl.api.v1.ConfigGroupR\x06groups\"\x14\n" +
-	"\x12ListCatalogRequest\"Q\n" +
+	"\x06groups\x18\x03 \x03(\v2\x1b.openetl.api.v1.ConfigGroupR\x06groups\"P\n" +
+	"\x12ListCatalogRequest\x12\x1b\n" +
+	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\"y\n" +
 	"\x13ListCatalogResponse\x12:\n" +
-	"\bpackages\x18\x01 \x03(\v2\x1e.openetl.api.v1.CatalogPackageR\bpackages\".\n" +
+	"\bpackages\x18\x01 \x03(\v2\x1e.openetl.api.v1.CatalogPackageR\bpackages\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\".\n" +
 	"\x18GetCatalogPackageRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x88\x01\n" +
 	"\x19GetCatalogPackageResponse\x128\n" +

@@ -177,7 +177,7 @@ func (s *Server) runOp(ctx context.Context, dp string, c connection, in contract
 func (s *Server) runOpAs(ctx context.Context, dp string, c connection, in contract.ConnectorOpInput, lead string) (contract.ConnectorOpResult, error) {
 	dp = cmp.Or(dp, s.DefaultDataPlane)
 	if _, err := s.Store.GetDataPlane(ctx, db.GetDataPlaneParams{OrgID: s.Tenant.Org, ID: dp}); errors.Is(err, pgx.ErrNoRows) {
-		return contract.ConnectorOpResult{}, invalid("data plane %q doesn't exist", dp)
+		return contract.ConnectorOpResult{}, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "data plane %q doesn't exist", dp)
 	} else if err != nil {
 		return contract.ConnectorOpResult{}, err
 	}
@@ -210,22 +210,23 @@ func (s *Server) runOpAs(ctx context.Context, dp string, c connection, in contra
 func (s *Server) opError(lead string, in contract.ConnectorOpInput, err error) error {
 	if f, ok := errors.AsType[*orchestration.Failure](err); ok {
 		if f.Code == contract.NoRunner {
-			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s: no runner of data plane %q took it within %s", lead, in.DataPlane, contract.OpPickup))
+			return apiError(apiv1.ErrorReason_NO_RUNNER, map[string]string{"data_plane": in.DataPlane},
+				fmt.Errorf("%s: no runner of data plane %q took it within %s", lead, in.DataPlane, contract.OpPickup))
 		}
-		code := connect.CodeFailedPrecondition
+		reason := apiv1.ErrorReason_CONNECTOR_FAILED
 		switch f.Code {
 		case errs.ConfigInvalid.String():
-			code = connect.CodeInvalidArgument
+			reason = apiv1.ErrorReason_CONNECTOR_CONFIG_INVALID
 		case errs.Transient.String(), errs.RateLimited.String(), errs.DestinationUnavailable.String(), errs.Internal.String():
-			code = connect.CodeUnavailable
+			reason = apiv1.ErrorReason_CONNECTOR_UNAVAILABLE
 		}
-		return connect.NewError(code, fmt.Errorf("%s: %s", lead, f.Error()))
+		return apiError(reason, map[string]string{"code": f.Code}, fmt.Errorf("%s: %s", lead, f.Error()))
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
 	s.log().Error("connector operation failed", "op", in.Op, "err", err)
-	return connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s: %w", lead, err))
+	return fail(apiv1.ErrorReason_DATA_PLANE_UNAVAILABLE, "%s: %w", lead, err)
 }
 
 // sendOp records the operation, so the data plane's runners may read the
@@ -265,7 +266,7 @@ func parseUUID(s string) (*uuid.UUID, error) {
 // API sent to the caller's data plane.
 func (s *Server) sentOp(ctx context.Context, op string, source, destination uuid.UUID) error {
 	dp := callerOf(ctx).dataPlane
-	denied := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the API sent no operation %q on it to data plane %q", op, dp))
+	denied := fail(apiv1.ErrorReason_WRONG_DATA_PLANE, "the API sent no operation %q on it to data plane %q", op, dp)
 	id, err := uuid.Parse(op)
 	if err != nil {
 		return denied
@@ -292,7 +293,7 @@ func (s *Server) GetConnectorConfig(ctx context.Context, req *connect.Request[da
 		audit(ctx).set("sourceId", id.SourceId)
 		u, err := uuid.Parse(id.SourceId)
 		if err != nil {
-			return nil, invalid("source_id: %v", err)
+			return nil, fail(apiv1.ErrorReason_INVALID_NAME, "source_id: %v", err)
 		}
 		kept, ok, err := s.teardownOf(ctx, req.Msg.GetOperationId(), u, uuid.Nil)
 		if err != nil {
@@ -314,7 +315,7 @@ func (s *Server) GetConnectorConfig(ctx context.Context, req *connect.Request[da
 		audit(ctx).set("destinationId", id.DestinationId)
 		u, err := uuid.Parse(id.DestinationId)
 		if err != nil {
-			return nil, invalid("destination_id: %v", err)
+			return nil, fail(apiv1.ErrorReason_INVALID_NAME, "destination_id: %v", err)
 		}
 		what = "destination "
 		kept, ok, err := s.teardownOf(ctx, req.Msg.GetOperationId(), uuid.Nil, u)
@@ -361,7 +362,7 @@ func catalogDigest(cat *apiv1.Catalog) (string, error) {
 func (s *Server) ReportCatalog(ctx context.Context, req *connect.Request[dataplanev1.ReportCatalogRequest]) (*connect.Response[dataplanev1.ReportCatalogResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetSourceId())
 	if err != nil {
-		return nil, invalid("source_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "source_id: %v", err)
 	}
 	if err := s.sentOp(ctx, req.Msg.GetOperationId(), id, uuid.Nil); err != nil {
 		return nil, err

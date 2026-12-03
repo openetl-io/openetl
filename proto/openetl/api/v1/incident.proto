@@ -113,6 +113,18 @@ enum HealActionKind {
   // Pause the pipeline, so its schedule stops starting syncs that would
   // fail the same way.
   HEAL_ACTION_KIND_PAUSE = 1;
+  // Pause the incident's stream, so it quarantines no more rows while the
+  // pipeline's other streams carry on.
+  HEAL_ACTION_KIND_PAUSE_STREAM = 2;
+  // Lower the source's rate limit, through heal's override of
+  // source.rate_limit_scale, so it sends fewer requests.
+  HEAL_ACTION_KIND_LOWER_RATE_LIMIT = 3;
+  // Start syncs less often, through heal's override of schedule.every, so
+  // the source gets fewer requests.
+  HEAL_ACTION_KIND_WIDEN_SCHEDULE = 4;
+  // Restart from the checkpoint before the one that can't be read, which
+  // delivers that checkpoint's epoch again.
+  HEAL_ACTION_KIND_REWIND = 5;
 }
 
 enum HealActionState {
@@ -124,6 +136,8 @@ enum HealActionState {
 
 // HealAction is what a playbook did about an incident, or proposes.
 message HealAction {
+  // Unique among the incident's actions, and never changes.
+  string id = 5;
   HealActionKind kind = 1;
   HealActionState state = 2;
   string description = 3;

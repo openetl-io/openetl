@@ -90,11 +90,18 @@ func listHolds(ctx context.Context, conn *api, workspace, pipeline string, out i
 	if err != nil {
 		return err
 	}
-	res, err := c.ListHolds(ctx, connect.NewRequest(&apiv1.ListHoldsRequest{Parent: "workspaces/" + workspace + "/pipelines/" + pipeline}))
+	holds, err := allPages(func(token string) ([]*apiv1.Hold, string, error) {
+		res, err := c.ListHolds(ctx, connect.NewRequest(&apiv1.ListHoldsRequest{
+			Parent: "workspaces/" + workspace + "/pipelines/" + pipeline, PageSize: listPageSize, PageToken: token,
+		}))
+		if err != nil {
+			return nil, "", err
+		}
+		return res.Msg.GetHolds(), res.Msg.GetNextPageToken(), nil
+	})
 	if err != nil {
 		return err
 	}
-	holds := res.Msg.GetHolds()
 	if len(holds) == 0 {
 		fmt.Fprintln(out, "nothing held")
 		return nil
@@ -162,14 +169,14 @@ func listHolds(ctx context.Context, conn *api, workspace, pipeline string, out i
 	return nil
 }
 
-func holdCommand(a apiv1.HoldWayOut_Action, ws, pipeline string, h *apiv1.Hold) string {
+func holdCommand(a apiv1.HoldWayOutAction, ws, pipeline string, h *apiv1.Hold) string {
 	var sub string
 	switch a {
-	case apiv1.HoldWayOut_ACTION_RELEASE:
+	case apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE:
 		sub = "release"
-	case apiv1.HoldWayOut_ACTION_RELEASE_NEW_VERSION:
+	case apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION:
 		sub = "release --new-version"
-	case apiv1.HoldWayOut_ACTION_DISCARD:
+	case apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_DISCARD:
 		sub = "discard"
 	default:
 		return ""

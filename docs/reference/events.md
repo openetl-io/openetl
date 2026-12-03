@@ -7,13 +7,26 @@ The body of a webhook's delivery of one platform event, laid out as Standard Web
 
 [Webhooks](../integrate/index.md#events-and-webhooks) deliver the events you choose, each as one `POST` with this JSON body. `type` says which section below applies to `data`.
 
+Every event's JSON follows these rules:
+
+- Field names are in lowerCamelCase. A field that is not required is left out when it is empty, false or zero.
+- Resources are named by their API resource names, such as `workspaces/default/pipelines/shop`.
+- Times are RFC 3339 strings, in fields whose names end in `Time`. The top-level `timestamp` is the only other time, named as Standard Webhooks names it.
+- Durations are numbers of seconds, in fields whose names end in `Seconds`.
+- Counts, sizes and other integers are JSON numbers, such as `rows` and `memoryBytes`.
+- A value from a fixed list is a lowercase word, or lowercase words joined by `_`, such as `warning` or `crash_loop`. An error's taxonomy code is in uppercase, such as `SCHEMA_DRIFT`.
+- `details` maps names to strings.
+
+OpenETL adds event types, fields and values to these lists. A receiver must ignore fields it does not know. It must also accept an event whose `type`, or a field's value, it does not know, such as a new `severity`. Answer such an event with a `2xx` status, or its delivery fails and is retried.
+
 This page is generated from [`internal/events/event.schema.json`](../../internal/events/event.schema.json). The schema allows fields it doesn't list, so ignore any you don't know.
 
 ## Top-level fields
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `type` | string | Yes | What happened. Is one of `sync.started`, `sync.succeeded`, `sync.failed`, `sync.stopped`, `pipeline.created`, `pipeline.updated`, `pipeline.deleted`, `pipeline.teardown_failed`, `pipeline.paused`, `pipeline.resumed`, `pipeline.lagging`, `pipeline.recovered`, `pipeline.rescaled`, `pipeline.overridden`, `stream.paused`, `stream.resumed`, `stream.quarantined`, `pipeline.reset`, `schema.changed`, `schema.blocked`, `incident.opened`, `incident.escalated`, `incident.resolved` or `webhook.test`. |
+| `id` | string | Yes | The event's ID, unique among events, which the delivery's `webhook-id` header carries too. Every delivery of the event, retries included, has the same ID. |
+| `type` | string | Yes | What happened: one of the types the sections below describe. Accept an event whose type you don't know. |
 | `timestamp` | string | Yes | When the event was recorded, in RFC 3339. |
 | `data` | object | Yes | The event's details. What it holds depends on `type`, as the sections below say. |
 
@@ -79,7 +92,7 @@ What a deleted pipeline's connector or Flink cluster kept for it couldn't be rem
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `data` | [`pipeline`](#pipeline) | Yes | The pipeline, by its name alone, with `connector` and `error`. |
+| `data` | [`pipeline`](#pipeline) | Yes | The pipeline, with `connector` and `error`. |
 
 ### When `type` is `pipeline.paused`
 
@@ -234,16 +247,16 @@ A pipeline, and what changed about it.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `pipeline` | string | Yes | The pipeline's resource name. In `pipeline.teardown_failed`, its name alone, as the pipeline no longer exists. |
+| `pipeline` | string | Yes | The pipeline's resource name. In `pipeline.teardown_failed`, the deleted pipeline's. |
 | `version` | string | No | The pipeline's version. |
 | `previousVersion` | string | No | The version this one replaces. |
 | `provenance` | string | No | Where the version came from, such as `cli:shop.yaml#3`. |
 | `incident` | string | No | The resource name of the incident a playbook paused the pipeline or stream, or overrode its spec, for. |
 | `stream` | string | No | The stream paused or resumed. |
-| `connector` | string | No | The source, destination or Flink cluster a failed teardown was for. |
+| `connector` | string | No | The resource name of the source, destination or Flink cluster a failed teardown was for. |
 | `error` | string | No | What the teardown last failed with. |
 | `field` | string | No | The field of the spec that's overridden. |
-| `value` | string | No | The override's value, as JSON. Left out once it's removed. |
+| `value` | any JSON value | No | The override's value, as the spec would write it: a number for `source.rate_limit_scale`, and a duration string, such as `"2h"`, for `schedule.every`. Left out once it's removed. |
 | `streams` | array of string | No | The streams a reset reads again. Left out for every stream. |
 
 ### `lag`
@@ -256,7 +269,7 @@ How far a continuous pipeline's read is behind its source.
 | `sync` | string | Yes | The run's resource name. |
 | `lagSeconds` | number | Yes | How far behind the read is, in seconds. |
 | `thresholdSeconds` | number | Yes | How far behind counts as lagging, in seconds. |
-| `since` | string | Yes | When it started lagging, in RFC 3339. |
+| `sinceTime` | string | Yes | When it started lagging, in RFC 3339. |
 | `stream` | string | No | The stream furthest behind. Left out for the whole read. |
 
 ### `rescale`
@@ -267,10 +280,20 @@ A pipeline's jobs rescaled.
 |---|---|---|---|
 | `pipeline` | string | Yes | The pipeline's resource name. |
 | `version` | string | Yes | The pipeline's version. |
-| `by` | string | Yes | What rescaled it. Is one of `api` or `autoscaler`. |
-| `size` | string | No | The size the API set, such as `l` or `3 vCPU, 6 GiB`. Left out when the job loop rescaled it, or the API gave the spec back its say. |
+| `by` | string | Yes | What rescaled it: `api` or `autoscaler`. |
+| `size` | [object](#rescalesize) | No | The size the API set. Left out when the job loop rescaled it, or the API gave the spec back its say. The CPU and memory a job gets, as the API's `JobSize` has them. |
 | `lanes` | integer | No | The lanes the job loop set. |
 | `fromLanes` | integer | No | The lanes of the job it rescaled. |
+
+### `rescale.size`
+
+The size the API set. Left out when the job loop rescaled it, or the API gave the spec back its say. The CPU and memory a job gets, as the API's `JobSize` has them.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `preset` | string | No | The preset the size is: `xs`, `s`, `m`, `l` or `xl`. Left out for a size that isn't one. |
+| `cpuMillis` | integer | Yes | CPU, in thousandths of a vCPU. |
+| `memoryBytes` | integer | Yes | Memory, in bytes. |
 
 ### `quarantine`
 
@@ -346,7 +369,7 @@ An incident.
 | `stream` | string | No | The stream it's about. Left out for the whole pipeline. |
 | `class` | string | Yes | What kind of incident it is, such as `auth` or `crash_loop`. |
 | `code` | string | No | The error's code, if it came from one. |
-| `severity` | string | Yes | How serious it is. Is one of `warning` or `critical`. |
+| `severity` | string | Yes | How serious it is: `warning` or `critical`. |
 | `summary` | string | Yes | One line about it. |
 | `message` | string | Yes | What happened. |
 | `nextSteps` | string | No | What to do about it. |

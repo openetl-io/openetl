@@ -94,7 +94,7 @@ func pauseStream(ctx context.Context, q *db.Queries, org uuid.UUID, t target, in
 	if t.mode == apiv1.HealMode_HEAL_MODE_OFF {
 		return false, nil
 	}
-	a := Action{Kind: "pause_stream", State: "proposed", Time: time.Now().UTC(),
+	a := Action{Kind: ActionPauseStream, State: "proposed", Time: time.Now().UTC(),
 		Description: "Pause the stream, so it quarantines no more rows while the pipeline's other streams carry on; heal mode suggest doesn't."}
 	applied := false
 	if t.mode != apiv1.HealMode_HEAL_MODE_SUGGEST {

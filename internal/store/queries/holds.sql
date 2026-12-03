@@ -16,7 +16,10 @@ ON CONFLICT DO NOTHING;
 
 -- name: ListHolds :many
 -- With the hold's release, if any: one that waits for the next run, one
--- being patched in, or the one the hold refused.
+-- being patched in, or the one the hold refused. By stream and column, the
+-- column held whole first, after (after_stream, after_column, after_cells),
+-- where after_cells is whether the last was a cell hold; only the holds of
+-- one column if stream and column_name are set.
 SELECT h.stream, h.column_name, h.whole, h.reason, h.since_generation, h.since_epoch, h.start_time, h.cells,
     h.discarded, h.releasing, h.cause, h.refused_release, h.refusal, r.id AS release_id, r.discard AS release_discards,
     r.ends AS release_ends
@@ -25,7 +28,10 @@ LEFT JOIN hold_releases r ON r.org_id = h.org_id AND r.pipeline_id = h.pipeline_
     AND r.column_name = h.column_name AND r.whole = h.whole
     AND r.since_generation = h.since_generation AND r.since_epoch = h.since_epoch
 WHERE h.org_id = @org_id AND h.pipeline_id = @pipeline_id
-ORDER BY h.stream, h.column_name, h.whole DESC;
+  AND (sqlc.narg('stream')::text IS NULL OR h.stream = sqlc.narg('stream') AND h.column_name = sqlc.narg('column_name')::text)
+  AND (h.stream, h.column_name, NOT h.whole) > (@after_stream::text, @after_column::text, @after_cells::boolean)
+ORDER BY h.stream, h.column_name, NOT h.whole
+LIMIT @max_rows;
 
 -- name: InsertHoldRelease :one
 INSERT INTO hold_releases (org_id, id, pipeline_id, stream, column_name, whole, since_generation, since_epoch, discard, new_version, principal)

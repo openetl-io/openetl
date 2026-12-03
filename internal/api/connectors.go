@@ -39,7 +39,7 @@ func (s *Server) resolveReferences(ctx context.Context, docs []*apiv1.Document) 
 			continue
 		}
 		if len(d.GetContent()) > 0 {
-			return nil, invalid("%s: a document has content or a reference, not both", d.GetReference())
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s: a document has content or a reference, not both", d.GetReference())
 		}
 		c, err := s.catalog(s.Store.Queries)
 		if err != nil {
@@ -47,7 +47,7 @@ func (s *Server) resolveReferences(ctx context.Context, docs []*apiv1.Document) 
 		}
 		res, err := c.Resolve(ctx, d.GetReference())
 		if err != nil {
-			return nil, invalid("%s: %v", d.GetReference(), err)
+			return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "%s: %v", d.GetReference(), err)
 		}
 		out[i] = &apiv1.Document{Origin: res.Provenance, Content: res.Content}
 	}
@@ -96,10 +96,10 @@ func (s *Server) pinBinaries(ctx context.Context, docs []*spec.Document, origins
 			continue
 		}
 		if s.Downloads == nil {
-			return invalid("%s: this server doesn't download binaries, so each needs its digest", origins[i])
+			return fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s: this server doesn't download binaries, so each needs its digest", origins[i])
 		}
 		if err := connectorhost.PinBinaries(ctx, s.Downloads, doc.Descriptor); err != nil {
-			return invalid("%s: %v", origins[i], err)
+			return fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s: %v", origins[i], err)
 		}
 	}
 	return nil
@@ -114,13 +114,13 @@ func (s *Server) applyConnectorVersion(ctx context.Context, q *db.Queries, doc *
 	if doc.Kind == spec.KindConnector {
 		var err error
 		if content, err = spec.EncodeVersion(doc); err != nil {
-			return nil, invalid("%v", err)
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%v", err)
 		}
 		media = connectorhost.MediaTypeDescriptor
 	}
 	v, err := connectorhost.ParseVersion(content)
 	if err != nil {
-		return nil, invalid("%v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%v", err)
 	}
 	res := &apiv1.AppliedResource{Kind: doc.Kind, Name: connectorName(v.Name, v.Version), Version: v.Digest}
 	cur, err := q.GetConnectorVersion(ctx, db.GetConnectorVersionParams{OrgID: s.Tenant.Org, Name: v.Name, Version: v.Version})
@@ -148,7 +148,7 @@ func (s *Server) applyConnectorVersion(ctx context.Context, q *db.Queries, doc *
 		case !ok:
 			missing = append(missing, role)
 		case d != v.Digest:
-			return nil, invalid("%s %s's %s was applied with other content; versions don't change, so give this one a new version", v.Name, v.Version, role)
+			return nil, fail(apiv1.ErrorReason_VERSION_EXISTS, "%s %s's %s was applied with other content; versions don't change, so give this one a new version", v.Name, v.Version, role)
 		}
 	}
 	slices.Sort(missing)
@@ -159,9 +159,9 @@ func (s *Server) applyConnectorVersion(ctx context.Context, q *db.Queries, doc *
 		res.Action = apiv1.ApplyAction_APPLY_ACTION_UNCHANGED
 		return res, nil
 	case len(have) > 0 && !v.OneRole:
-		return nil, invalid("%s %s was applied without the %s role; versions don't change, so give this one a new version", v.Name, v.Version, strings.Join(missing, " and "))
+		return nil, fail(apiv1.ErrorReason_VERSION_EXISTS, "%s %s was applied without the %s role; versions don't change, so give this one a new version", v.Name, v.Version, strings.Join(missing, " and "))
 	case len(have) > 0 && !sameInfo(cur, v.Info):
-		return nil, invalid("%s %s was applied with other metadata; versions don't change, so give this one a new version", v.Name, v.Version)
+		return nil, fail(apiv1.ErrorReason_VERSION_EXISTS, "%s %s was applied with other metadata; versions don't change, so give this one a new version", v.Name, v.Version)
 	}
 	if len(have) == 0 {
 		if err := s.checkRepository(ctx, q, v, transfer); err != nil {
@@ -212,9 +212,9 @@ func (s *Server) checkRepository(ctx context.Context, q *db.Queries, v *connecto
 	case repo == v.Info.Repository || transfer[v.Name]:
 		return nil
 	case v.Info.Repository == "":
-		return invalid("%s's versions come from %s, and %s names no repository; apply it with --transfer %s to take the name over", v.Name, repo, v.Version, v.Name)
+		return fail(apiv1.ErrorReason_REPOSITORY_MISMATCH, "%s's versions come from %s, and %s names no repository; apply it with --transfer %s to take the name over", v.Name, repo, v.Version, v.Name)
 	}
-	return invalid("%s's versions come from %s, not %s; apply it with --transfer %s to move the name", v.Name, repo, v.Info.Repository, v.Name)
+	return fail(apiv1.ErrorReason_REPOSITORY_MISMATCH, "%s's versions come from %s, not %s; apply it with --transfer %s to move the name", v.Name, repo, v.Info.Repository, v.Name)
 }
 
 func sameInfo(cur db.ConnectorVersion, i spec.Info) bool {
@@ -236,12 +236,12 @@ func connectorName(name, version string) string {
 func (s *Server) resolveConnector(ctx context.Context, q *db.Queries, role, name, ref string) (*connectorhost.Version, error) {
 	if connectorhost.Builtin(role, name) {
 		if ref != "" {
-			return nil, invalid("%s connector %s is built in, so it has no versions", role, name)
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s connector %s is built in, so it has no versions", role, name)
 		}
 		return nil, nil
 	}
 	if !spec.ValidPackageName(name) {
-		return nil, invalid("connector %q isn't owner/name or name", name)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "connector %q isn't owner/name or name", name)
 	}
 	full := spec.FullName(name)
 	rows, err := q.ListConnectorRoles(ctx, db.ListConnectorRolesParams{OrgID: s.Tenant.Org, Name: full, Role: role})
@@ -261,14 +261,14 @@ func (s *Server) resolveConnector(ctx context.Context, q *db.Queries, role, name
 			return nil, nil
 		}
 		if len(rows) == 0 && len(versions) > 0 {
-			return nil, invalid("connector %s has no %s role", name, role)
+			return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "connector %s has no %s role", name, role)
 		}
 		applied := make([]string, len(rows))
 		for i, r := range rows {
 			applied[i] = r.Version
 		}
 		slices.SortFunc(applied, spec.CompareVersions)
-		return nil, invalid("%s connector %s has no version %s; applied: %s", role, name, ref, strings.Join(applied, ", "))
+		return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "%s connector %s has no version %s; applied: %s", role, name, ref, strings.Join(applied, ", "))
 	}
 	a, err := q.GetArtifact(ctx, db.GetArtifactParams{OrgID: s.Tenant.Org, Digest: pick.Digest})
 	if err != nil {
@@ -287,7 +287,7 @@ func pickVersion(rows []db.ListConnectorRolesRow, ref string) (*db.ListConnector
 	case len(parts) <= 2 && spec.ValidVersion(ref+strings.Repeat(".0", 3-len(parts))):
 		prefix = ref + "."
 	default:
-		return nil, invalid("connector version %q isn't a version (1.2.0), a major or minor version (1 or 1.2), or a digest (sha256:…)", ref)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "connector version %q isn't a version (1.2.0), a major or minor version (1 or 1.2), or a digest (sha256:…)", ref)
 	}
 	var pick *db.ListConnectorRolesRow
 	for i, r := range rows {

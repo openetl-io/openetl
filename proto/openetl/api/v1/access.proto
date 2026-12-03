@@ -277,10 +277,13 @@ message CreateKeyResponse {
 message ListKeysRequest {
   // principals/{principal}
   string parent = 1;
+  int32 page_size = 2;
+  string page_token = 3;
 }
 
 message ListKeysResponse {
   repeated Key keys = 1;
+  string next_page_token = 2;
 }
 
 message DeleteKeyRequest {
@@ -295,10 +298,14 @@ message DataPlane {
   google.protobuf.Timestamp create_time = 2;
 }
 
-message ListDataPlanesRequest {}
+message ListDataPlanesRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
 
 message ListDataPlanesResponse {
   repeated DataPlane data_planes = 1;
+  string next_page_token = 2;
 }
 
 // A data plane's runners call DataPlaneService with it, as
@@ -326,10 +333,13 @@ message CreateRunnerTokenResponse {
 message ListRunnerTokensRequest {
   // dataPlanes/{data_plane}
   string parent = 1;
+  int32 page_size = 2;
+  string page_token = 3;
 }
 
 message ListRunnerTokensResponse {
   repeated RunnerToken tokens = 1;
+  string next_page_token = 2;
 }
 
 message DeleteRunnerTokenRequest {

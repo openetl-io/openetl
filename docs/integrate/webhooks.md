@@ -48,7 +48,7 @@ openetl webhook test ops-alerts
   | `incident.opened`, `incident.escalated`, `incident.resolved` | An incident opens, gets worse, or is resolved |
   | `webhook.test` | `openetl webhook test` sends one |
 
-- **Payload.** OpenETL sends a `POST` with a JSON body containing `type`, `timestamp` and `data`, following [Standard Webhooks](https://www.standardwebhooks.com). Resource names use the API format, such as `workspaces/default/pipelines/faker-to-postgres`. [Platform events](../reference/events.md) lists the fields in each event's `data`.
+- **Payload.** OpenETL sends a `POST` with a JSON body containing `id`, `type`, `timestamp` and `data`, following [Standard Webhooks](https://www.standardwebhooks.com). Resource names use the API format, such as `workspaces/default/pipelines/faker-to-postgres`. [Platform events](../reference/events.md) lists the fields in each event's `data`.
 - **Signatures.** Deliveries include `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. `webhook-id` identifies the event. `webhook-signature` contains an HMAC-SHA256 signature for each configured key. Verify deliveries with a Standard Webhooks library. To rotate a key, configure both secrets before removing the old one.
 - **Retries.** A `2xx` response within 15 seconds completes delivery. Missing responses, `408`, `429` and `5xx` responses trigger retries for about a day, honoring `Retry-After`. Other statuses fail delivery. Redirects are not followed. Use `webhook-id` to remove duplicate deliveries.
 - **Automatic disabling.** A `410 Gone` response disables the webhook. Repeated failures for 3 days also disable it. A successful delivery or a gap of at least 24 hours between failures resets this period. After correcting the receiver, use `openetl webhook enable` to enable it again.
@@ -71,7 +71,7 @@ Read the raw request body before JSON parsing. Preserve its bytes. The request h
 | `webhook-timestamp` | The delivery attempt time as Unix seconds. A retry has a new timestamp. |
 | `webhook-signature` | One or more space-separated signatures. Each has the form `v1,BASE64_SIGNATURE`. |
 
-The JSON body has `type`, `timestamp` and `data`. The body's `timestamp` is the event time. It can be older than the delivery attempt time. [Platform events](../reference/events.md) defines the data fields for each event type.
+The JSON body has `id`, `type`, `timestamp` and `data`. The body's `id` is the event ID that `webhook-id` carries. The body's `timestamp` is the event time. It can be older than the delivery attempt time. [Platform events](../reference/events.md) defines the data fields for each event type.
 
 ## Verify the signature
 
@@ -114,7 +114,7 @@ Call the function before you parse or process the event. Treat missing headers, 
 
 After verification:
 
-1. Parse the JSON and check its event type.
+1. Parse the JSON and check its event type. Ignore fields you do not know, and accept an event type you do not know: OpenETL adds them. [Platform events](../reference/events.md) has the rules every event's JSON follows.
 2. Save the event to a durable queue or store. Use `webhook-id` as a unique key to prevent duplicate processing.
 3. Return a `2xx` status within 15 seconds. Return a `2xx` status for an event already saved.
 4. Process the saved event separately. Keep the event ID through downstream work so a retry cannot repeat its effects.

@@ -124,6 +124,16 @@ paths:
                  source last listed it, and each package the org applied that no source
                  lists, at its highest applied version.
             operationId: ConnectorService_ListCatalog
+            parameters:
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -203,6 +213,16 @@ paths:
             tags:
                 - ConnectorService
             operationId: ConnectorService_ListConnectorSources
+            parameters:
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -247,6 +267,16 @@ paths:
             tags:
                 - AccessService
             operationId: AccessService_ListDataPlanes
+            parameters:
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -270,6 +300,15 @@ paths:
                   in: path
                   description: The dataPlane id.
                   required: true
+                  schema:
+                    type: string
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
                   schema:
                     type: string
             responses:
@@ -469,6 +508,15 @@ paths:
                   in: path
                   description: The principal id.
                   required: true
+                  schema:
+                    type: string
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
                   schema:
                     type: string
             responses:
@@ -1252,6 +1300,15 @@ paths:
                   required: true
                   schema:
                     type: string
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -1779,6 +1836,14 @@ paths:
                   description: From the last page; unset for the start.
                   schema:
                     type: string
+                - name: pageSize
+                  in: query
+                  description: |-
+                    At most this many entries. 0: as many as fit; a page holds at most
+                     256 KiB of the log, and at least one entry.
+                  schema:
+                    type: integer
+                    format: int32
             responses:
                 "200":
                     description: OK
@@ -3413,9 +3478,9 @@ components:
                     enum:
                         - DELIVERY_LEVEL_UNSPECIFIED
                         - DELIVERY_LEVEL_AT_LEAST_ONCE
+                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                         - DELIVERY_LEVEL_EFFECTIVELY_ONCE
                         - DELIVERY_LEVEL_EXACTLY_ONCE
-                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                     type: string
                     description: |-
                         Set where the epoch got less than the stream's planned level: the level
@@ -3427,9 +3492,9 @@ components:
                     enum:
                         - DELIVERY_LEVEL_UNSPECIFIED
                         - DELIVERY_LEVEL_AT_LEAST_ONCE
+                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                         - DELIVERY_LEVEL_EFFECTIVELY_ONCE
                         - DELIVERY_LEVEL_EXACTLY_ONCE
-                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                     type: string
                     format: enum
         ColumnGroup:
@@ -3852,9 +3917,9 @@ components:
                     enum:
                         - DELIVERY_LEVEL_UNSPECIFIED
                         - DELIVERY_LEVEL_AT_LEAST_ONCE
+                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                         - DELIVERY_LEVEL_EFFECTIVELY_ONCE
                         - DELIVERY_LEVEL_EXACTLY_ONCE
-                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                     type: string
                     description: 'The plan fails if any stream''s guarantee is lower. Unset: exactly once.'
                     format: enum
@@ -4304,10 +4369,17 @@ components:
         HealAction:
             type: object
             properties:
+                id:
+                    type: string
+                    description: Unique among the incident's actions, and never changes.
                 kind:
                     enum:
                         - HEAL_ACTION_KIND_UNSPECIFIED
                         - HEAL_ACTION_KIND_PAUSE
+                        - HEAL_ACTION_KIND_PAUSE_STREAM
+                        - HEAL_ACTION_KIND_LOWER_RATE_LIMIT
+                        - HEAL_ACTION_KIND_WIDEN_SCHEDULE
+                        - HEAL_ACTION_KIND_REWIND
                     type: string
                     format: enum
                 state:
@@ -4394,13 +4466,13 @@ components:
             properties:
                 kind:
                     enum:
-                        - KIND_UNSPECIFIED
-                        - KIND_POLICY
-                        - KIND_REFUSED
-                        - KIND_FIXED
-                        - KIND_COLUMN_LIMIT
-                        - KIND_GROUP
-                        - KIND_VALUE
+                        - HOLD_CAUSE_KIND_UNSPECIFIED
+                        - HOLD_CAUSE_KIND_POLICY
+                        - HOLD_CAUSE_KIND_REFUSED
+                        - HOLD_CAUSE_KIND_FIXED
+                        - HOLD_CAUSE_KIND_COLUMN_LIMIT
+                        - HOLD_CAUSE_KIND_GROUP
+                        - HOLD_CAUSE_KIND_VALUE
                     type: string
                     format: enum
                 sourceColumn:
@@ -4415,15 +4487,16 @@ components:
                     type: string
                 policy:
                     type: string
-                    description: KIND_POLICY's schema policy.
+                    description: HOLD_CAUSE_KIND_POLICY's schema policy.
                 with:
                     type: string
-                    description: KIND_GROUP's column.
+                    description: HOLD_CAUSE_KIND_GROUP's column.
                 refusal:
                     type: string
                     description: |-
-                        KIND_REFUSED's: what the destination can't do, the change in its type
-                         names, and a statement that makes it take the change, if it gave one.
+                        HOLD_CAUSE_KIND_REFUSED's: what the destination can't do, the change
+                         in its type names, and a statement that makes it take the change, if
+                         it gave one.
                 fromType:
                     type: string
                 toType:
@@ -4432,7 +4505,7 @@ components:
                     type: string
                 value:
                     type: string
-                    description: 'KIND_VALUE''s: why the first held value doesn''t fit.'
+                    description: 'HOLD_CAUSE_KIND_VALUE''s: why the first held value doesn''t fit.'
             description: HoldCause is why a column, or its cells, are held.
         HoldRefusal:
             type: object
@@ -4444,10 +4517,10 @@ components:
             properties:
                 action:
                     enum:
-                        - ACTION_UNSPECIFIED
-                        - ACTION_RELEASE
-                        - ACTION_RELEASE_NEW_VERSION
-                        - ACTION_DISCARD
+                        - HOLD_WAY_OUT_ACTION_UNSPECIFIED
+                        - HOLD_WAY_OUT_ACTION_RELEASE
+                        - HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION
+                        - HOLD_WAY_OUT_ACTION_DISCARD
                     type: string
                     format: enum
                 first:
@@ -4708,6 +4781,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/CatalogPackage'
+                nextPageToken:
+                    type: string
         ListCheckpointsResponse:
             type: object
             properties:
@@ -4724,6 +4799,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/ConnectorSource'
+                nextPageToken:
+                    type: string
         ListDataPlanesResponse:
             type: object
             properties:
@@ -4731,6 +4808,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/DataPlane'
+                nextPageToken:
+                    type: string
         ListDbtProjectsResponse:
             type: object
             properties:
@@ -4765,6 +4844,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/Hold'
+                nextPageToken:
+                    type: string
         ListIncidentsResponse:
             type: object
             properties:
@@ -4781,6 +4862,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/Key'
+                nextPageToken:
+                    type: string
         ListPipelineVersionsResponse:
             type: object
             properties:
@@ -4824,6 +4907,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/RunnerToken'
+                nextPageToken:
+                    type: string
         ListSecretsResponse:
             type: object
             properties:
@@ -5517,9 +5602,9 @@ components:
                     enum:
                         - DELIVERY_LEVEL_UNSPECIFIED
                         - DELIVERY_LEVEL_AT_LEAST_ONCE
+                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                         - DELIVERY_LEVEL_EFFECTIVELY_ONCE
                         - DELIVERY_LEVEL_EXACTLY_ONCE
-                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                     type: string
                     description: Overrides delivery.require for this stream.
                     format: enum
@@ -6490,14 +6575,20 @@ components:
                     enum:
                         - DELIVERY_LEVEL_UNSPECIFIED
                         - DELIVERY_LEVEL_AT_LEAST_ONCE
+                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                         - DELIVERY_LEVEL_EFFECTIVELY_ONCE
                         - DELIVERY_LEVEL_EXACTLY_ONCE
-                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                     type: string
                     format: enum
                 dedupe:
-                    type: boolean
-                    description: Deduped on _openetl_id at apply.
+                    enum:
+                        - APPLY_DEDUPE_UNSPECIFIED
+                        - APPLY_DEDUPE_NONE
+                        - APPLY_DEDUPE_EPOCH
+                        - APPLY_DEDUPE_TARGET
+                    type: string
+                    description: Which of its rows the destination's apply skips by _openetl_id.
+                    format: enum
                 reason:
                     type: string
                     description: What sets the level.
@@ -6518,10 +6609,16 @@ components:
                          destination that has it, and append otherwise.
                     format: enum
                 typeChanges:
-                    type: boolean
+                    enum:
+                        - TYPE_CHANGES_UNSPECIFIED
+                        - TYPE_CHANGES_REFUSE
+                        - TYPE_CHANGES_ALLOW
+                    type: string
                     description: |-
-                        The destination changes a column's type itself when the stream's
-                         widens, rather than refusing it.
+                        What the destination does when a column's type widens in the stream:
+                         the stream's type_changes, or else destination.type_changes, or else
+                         refuse. Never unspecified.
+                    format: enum
                 paused:
                     type: boolean
                     description: Paused on its own, so syncs skip it.
@@ -6647,6 +6744,12 @@ components:
                     items:
                         $ref: '#/components/schemas/SyncAttempt'
                     description: Its attempts in order, with what each was sized at and used.
+                code:
+                    type: string
+                    description: |-
+                        The taxonomy code it failed with, such as SCHEMA_DRIFT: its last
+                         attempt's, as its runner reported it. Empty unless it failed, and where
+                         its last attempt didn't fail, as when a post-sync step did.
         SyncAttempt:
             type: object
             properties:
@@ -6771,9 +6874,9 @@ components:
                     enum:
                         - DELIVERY_LEVEL_UNSPECIFIED
                         - DELIVERY_LEVEL_AT_LEAST_ONCE
+                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                         - DELIVERY_LEVEL_EFFECTIVELY_ONCE
                         - DELIVERY_LEVEL_EXACTLY_ONCE
-                        - DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN
                     type: string
                     format: enum
             description: |-

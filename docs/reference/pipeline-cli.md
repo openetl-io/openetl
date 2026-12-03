@@ -172,17 +172,14 @@ A cause is a code, the column if one column caused it, and why OpenETL did not h
 | `openetl check source SOURCE` | Ask a runner to check a source's connection, and print the check's items. |
 | `openetl check destination DESTINATION` | Ask a runner to check a destination's connection, and print the check's items. |
 | `openetl preflight PIPELINE` | Ask a runner of the pipeline's data plane to run its preflight, print each part and its items, then print the pipeline's plan. |
-| `openetl check pipeline PIPELINE` | Deprecated. The same as `openetl preflight PIPELINE`. |
 | `openetl discover SOURCE` | Ask a runner to list a source's streams and columns. |
 
 | Flag | Commands | Type | Required | Default | Meaning |
 |---|---|---|---|---|---|
-| `--data-plane` | `check`, `discover` | string | No | The server's default data plane | The data plane whose runner performs the operation. `check pipeline` accepts it and ignores it. |
+| `--data-plane` | `check`, `discover` | string | No | The server's default data plane | The data plane whose runner performs the operation. |
 | `--format` | `check`, `preflight` | `text` or `json` | No | `text` | `text` prints a checklist. `json` prints the API's result as one JSON document. See [JSON output](#json-output). |
 
 Put flags before `source` or `destination` for `check`, and before the pipeline for `preflight`. These commands use connections and pipelines already applied to the API. To test a connector locally with a config file, use `openetl connector check`, in the [connector CLI](./index.md#the-openetl-cli).
-
-`openetl check pipeline PIPELINE` takes the flags of `preflight`. It also accepts `--data-plane` before `pipeline`, and ignores it, because a preflight runs on the pipeline's own data plane. It prints `openetl: check pipeline is deprecated; use openetl preflight NAME` on standard error, then runs the preflight.
 
 A [check](../get-started/concepts.md#checks-and-preflights) tests one connection. A runner starts the connector and runs its check, which has 1 minute. If the connector does not start, or does not answer within 1 minute, the check could not run, and the command exits with `2`.
 
@@ -334,7 +331,7 @@ statement_timeout is 30s, and the connector needs 0, or at least 10min.
 
 ### Exit status of checks and preflights
 
-`check`, `preflight`, `check pipeline` and `openetl connector check` return these exit statuses. Scripts and CI jobs can rely on them:
+`check`, `preflight` and `openetl connector check` return these exit statuses. Scripts and CI jobs can rely on them:
 
 | Status | Meaning |
 |---|---|

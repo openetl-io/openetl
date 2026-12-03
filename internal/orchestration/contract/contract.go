@@ -611,8 +611,10 @@ type ReadLogsInput struct {
 	SyncID     string `json:"SyncID"`
 	// Where the last read ended; empty for the start.
 	After LogCursor `json:"After"`
-	// At most this many bytes of lines, but at least one line.
+	// At most this many bytes of lines, and unless it's 0, this many lines,
+	// but at least one line.
 	MaxBytes int `json:"MaxBytes"`
+	MaxLines int `json:"MaxLines,omitempty"`
 }
 
 // LogCursor is a read's place in a sync's log: a chunk, and how many of its

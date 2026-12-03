@@ -193,9 +193,17 @@ SELECT c.org_id, c.source, c.package, c.key, c.title, c.version, c.author, c.des
     (SELECT coalesce(array_agg(v.version), '{}')::text[] FROM connector_versions v WHERE v.org_id = c.org_id AND v.name = c.package) AS applied
 FROM connector_catalog c
 JOIN connector_sources s ON s.org_id = c.org_id AND s.name = c.source
-WHERE c.org_id = $1
+WHERE c.org_id = $1 AND (c.package, c.source) > ($2::text, $3::text)
 ORDER BY c.package, c.source
+LIMIT $4
 `
+
+type ListCatalogParams struct {
+	OrgID        uuid.UUID
+	AfterPackage string
+	AfterSource  string
+	MaxRows      int32
+}
 
 type ListCatalogRow struct {
 	OrgID            uuid.UUID
@@ -220,9 +228,15 @@ type ListCatalogRow struct {
 	Applied          []string
 }
 
-// Each package with the highest version the org has applied, if any.
-func (q *Queries) ListCatalog(ctx context.Context, orgID uuid.UUID) ([]ListCatalogRow, error) {
-	rows, err := q.db.Query(ctx, listCatalog, orgID)
+// Each package with the highest version the org has applied, if any, by
+// package and source, after (after_package, after_source).
+func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]ListCatalogRow, error) {
+	rows, err := q.db.Query(ctx, listCatalog,
+		arg.OrgID,
+		arg.AfterPackage,
+		arg.AfterSource,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -315,14 +329,90 @@ func (q *Queries) ListConnectorSources(ctx context.Context, orgID uuid.UUID) ([]
 	return items, nil
 }
 
+const listConnectorSourcesPage = `-- name: ListConnectorSourcesPage :many
+SELECT s.org_id, s.name, s.url, s.username, s.secret, s.official, s.create_time, s.update_time, s.refresh_time, s.error, s.error_time, (SELECT count(*) FROM connector_catalog c WHERE c.org_id = s.org_id AND c.source = s.name)::int AS packages
+FROM connector_sources s WHERE s.org_id = $1 AND s.name > $2 ORDER BY s.name LIMIT $3
+`
+
+type ListConnectorSourcesPageParams struct {
+	OrgID   uuid.UUID
+	After   string
+	MaxRows int32
+}
+
+type ListConnectorSourcesPageRow struct {
+	OrgID       uuid.UUID
+	Name        string
+	Url         string
+	Username    string
+	Secret      string
+	Official    bool
+	CreateTime  time.Time
+	UpdateTime  time.Time
+	RefreshTime *time.Time
+	Error       string
+	ErrorTime   *time.Time
+	Packages    int32
+}
+
+// The sources after @after, by name.
+func (q *Queries) ListConnectorSourcesPage(ctx context.Context, arg ListConnectorSourcesPageParams) ([]ListConnectorSourcesPageRow, error) {
+	rows, err := q.db.Query(ctx, listConnectorSourcesPage, arg.OrgID, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListConnectorSourcesPageRow
+	for rows.Next() {
+		var i ListConnectorSourcesPageRow
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.Name,
+			&i.Url,
+			&i.Username,
+			&i.Secret,
+			&i.Official,
+			&i.CreateTime,
+			&i.UpdateTime,
+			&i.RefreshTime,
+			&i.Error,
+			&i.ErrorTime,
+			&i.Packages,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listManualConnectorVersions = `-- name: ListManualConnectorVersions :many
+WITH names AS (
+    SELECT DISTINCT v.name FROM connector_versions v
+    WHERE v.org_id = $1 AND v.name > $2
+      AND ($3::text IS NULL OR v.name = $3)
+      AND NOT EXISTS (SELECT 1 FROM connector_catalog c WHERE c.org_id = v.org_id AND c.package = v.name)
+    ORDER BY v.name
+    LIMIT $4
+)
 SELECT v.org_id, v.name, v.version, v.provenance, v.create_time, v.author, v.logo, v.release_tag, v.release_url, v.description, v.license, v.repository, v.docs, v.tags, v.title, v.logo_digest,
     (SELECT coalesce(array_agg(r.role ORDER BY r.role), '{}')::text[] FROM connector_roles r
      WHERE r.org_id = v.org_id AND r.name = v.name AND r.version = v.version) AS roles
 FROM connector_versions v
-WHERE v.org_id = $1 AND NOT EXISTS (SELECT 1 FROM connector_catalog c WHERE c.org_id = v.org_id AND c.package = v.name)
+JOIN names n ON n.name = v.name
+WHERE v.org_id = $1
 ORDER BY v.name, v.version
 `
+
+type ListManualConnectorVersionsParams struct {
+	OrgID    uuid.UUID
+	After    string
+	Only     *string
+	MaxNames int32
+}
 
 type ListManualConnectorVersionsRow struct {
 	OrgID       uuid.UUID
@@ -344,10 +434,16 @@ type ListManualConnectorVersionsRow struct {
 	Roles       []string
 }
 
-// Every applied version of the packages no connected source lists, with its
-// roles.
-func (q *Queries) ListManualConnectorVersions(ctx context.Context, orgID uuid.UUID) ([]ListManualConnectorVersionsRow, error) {
-	rows, err := q.db.Query(ctx, listManualConnectorVersions, orgID)
+// Every applied version, with its roles, of the packages no connected source
+// lists: of the first @max_names of them after @after, by name, or of only
+// @only if it's set.
+func (q *Queries) ListManualConnectorVersions(ctx context.Context, arg ListManualConnectorVersionsParams) ([]ListManualConnectorVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listManualConnectorVersions,
+		arg.OrgID,
+		arg.After,
+		arg.Only,
+		arg.MaxNames,
+	)
 	if err != nil {
 		return nil, err
 	}

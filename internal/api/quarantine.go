@@ -208,7 +208,7 @@ func (s *Server) ListQuarantine(ctx context.Context, req *connect.Request[apiv1.
 		nanos, path, ok := strings.Cut(after, " ")
 		ns, err := strconv.ParseInt(nanos, 10, 64)
 		if !ok || err != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		t := time.Unix(0, ns).UTC()
 		params.BeforeTime, params.BeforePath = &t, path

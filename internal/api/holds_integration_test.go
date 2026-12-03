@@ -588,7 +588,7 @@ func TestADiscardedColumnHoldIsReleasedToEndIt(t *testing.T) {
 	amount.Discarded = true
 	e.report(t, 1, 4, amount)
 	h := e.holds(t)["amount"]
-	if !h.GetDiscarded() || h.GetPending() || len(h.GetWaysOut()) != 1 || h.GetWaysOut()[0].GetAction() != apiv1.HoldWayOut_ACTION_RELEASE {
+	if !h.GetDiscarded() || h.GetPending() || len(h.GetWaysOut()) != 1 || h.GetWaysOut()[0].GetAction() != apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE {
 		t.Fatalf("discarded %v", h)
 	}
 	if got := e.releases(t); len(got) != 0 {
@@ -710,7 +710,7 @@ func TestARefusedReleaseIsntSentAgain(t *testing.T) {
 	ctx := t.Context()
 	e := newHoldsEnv(t)
 	cause := &apiv1.HoldCause{
-		Kind: apiv1.HoldCause_KIND_REFUSED, SourceColumn: "Amount", From: "int32", To: "int64", FromType: "integer", ToType: "bigint",
+		Kind: apiv1.HoldCauseKind_HOLD_CAUSE_KIND_REFUSED, SourceColumn: "Amount", From: "int32", To: "int64", FromType: "integer", ToType: "bigint",
 		Refusal: "it doesn't change a column's type", Fix: `ALTER TABLE "orders" ALTER COLUMN "amount" TYPE bigint`,
 	}
 	amount := &dataplanev1.CheckpointHold{

@@ -3,9 +3,7 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
-	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -92,7 +90,7 @@ func pinFlinkCluster(ctx context.Context, q *db.Queries, org, wsID uuid.UUID, wo
 	cluster := p.GetTransform().GetFlink().GetCluster()
 	c, err := q.ShareFlinkCluster(ctx, db.ShareFlinkClusterParams{OrgID: org, WorkspaceID: wsID, Name: cluster})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", invalid("Flink cluster %q doesn't exist in workspace %q", cluster, workspace)
+		return "", fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "Flink cluster %q doesn't exist in workspace %q", cluster, workspace)
 	}
 	if err != nil {
 		return "", err
@@ -104,11 +102,11 @@ func pinFlinkCluster(ctx context.Context, q *db.Queries, org, wsID uuid.UUID, wo
 	a := p.GetFlinkAccess()
 	switch {
 	case a.GetEmrRole() != "" && cs.GetEmr() == nil:
-		return "", invalid("flinkAccess.emrRole is for EMR clusters, and Flink cluster %q isn't one", cluster)
+		return "", fail(apiv1.ErrorReason_INVALID_DOCUMENT, "flinkAccess.emrRole is for EMR clusters, and Flink cluster %q isn't one", cluster)
 	case a.GetKeys() != nil && cs.GetEmr() != nil:
-		return "", invalid("flinkAccess.keys are for clusters other than EMR's, and Flink cluster %q is one; give it emrRole", cluster)
+		return "", fail(apiv1.ErrorReason_INVALID_DOCUMENT, "flinkAccess.keys are for clusters other than EMR's, and Flink cluster %q is one; give it emrRole", cluster)
 	case a.GetKeys() != nil && cs.GetRest() != nil:
-		return "", invalid("flinkAccess.keys: Flink cluster %q is a session cluster, which reads its filesystems' settings when it starts, so a job can't bring its own keys; give the cluster access to the data plane's store", cluster)
+		return "", fail(apiv1.ErrorReason_INVALID_DOCUMENT, "flinkAccess.keys: Flink cluster %q is a session cluster, which reads its filesystems' settings when it starts, so a job can't bring its own keys; give the cluster access to the data plane's store", cluster)
 	}
 	return c.Version, nil
 }
@@ -221,7 +219,7 @@ func (s *Server) DeleteFlinkCluster(ctx context.Context, req *connect.Request[ap
 			return err
 		}
 		if u := users[id]; len(u) > 0 {
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is used by %s", req.Msg.GetName(), strings.Join(u, ", ")))
+			return inUseBy(req.Msg.GetName(), u)
 		}
 		return q.DeleteFlinkCluster(ctx, db.DeleteFlinkClusterParams{OrgID: s.Tenant.Org, ID: cur.ID})
 	})
@@ -276,7 +274,7 @@ func (s *Server) pinFlinkCluster(ctx context.Context, wsID uuid.UUID, name, vers
 
 func (s *Server) GetFlinkTeardown(ctx context.Context, req *connect.Request[dataplanev1.GetFlinkTeardownRequest]) (*connect.Response[dataplanev1.GetFlinkTeardownResponse], error) {
 	audit(ctx).set("operation", req.Msg.GetOperationId())
-	denied := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the API sent no Flink teardown %q to data plane %q", req.Msg.GetOperationId(), callerOf(ctx).dataPlane))
+	denied := fail(apiv1.ErrorReason_WRONG_DATA_PLANE, "the API sent no Flink teardown %q to data plane %q", req.Msg.GetOperationId(), callerOf(ctx).dataPlane)
 	id, err := uuid.Parse(req.Msg.GetOperationId())
 	if err != nil {
 		return nil, denied

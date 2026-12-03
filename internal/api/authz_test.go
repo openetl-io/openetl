@@ -113,6 +113,10 @@ func TestAuthorize(t *testing.T) {
 			t.Errorf("%s: code %v", c.permission, connect.CodeOf(err))
 		}
 	}
+	info := errorInfo(t, authorize(ctx, "pipelines.delete", "ops"))
+	if md := info.GetMetadata(); info.GetReason() != "MISSING_PERMISSION" || md["permission"] != "pipelines.delete" || md["role"] != "editor" || md["workspace"] != "workspaces/ops" {
+		t.Errorf("the denial's ErrorInfo: %v", info)
+	}
 	runner := context.WithValue(context.Background(), callerKey{}, &caller{dataPlane: "default", roles: auth.ParseBindings([]string{"owner"})})
 	if err := authorize(runner, "pipelines.get", ""); err == nil {
 		t.Error("a runner token holds no role")

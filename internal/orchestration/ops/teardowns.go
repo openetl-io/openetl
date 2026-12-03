@@ -136,9 +136,21 @@ func (t *Teardowns) run(ctx context.Context, r db.Teardown) {
 func (t *Teardowns) giveUp(ctx context.Context, r db.Teardown, msg string, log *slog.Logger) {
 	log.Error("giving up on a teardown; what it removes is left behind", "tries", r.Tries, "err", msg)
 	err := t.Store.Tx(ctx, func(q *db.Queries) error {
+		ws, err := q.GetWorkspaceName(ctx, db.GetWorkspaceNameParams{OrgID: r.OrgID, ID: r.WorkspaceID})
+		if err != nil {
+			return err
+		}
+		collection := "flinkClusters"
+		switch {
+		case r.SourceID != nil:
+			collection = "sources"
+		case r.DestinationID != nil:
+			collection = "destinations"
+		}
+		prefix := "workspaces/" + ws + "/"
 		if _, err := events.Record(ctx, q, r.OrgID, events.Event{
 			Workspace: r.WorkspaceID, Type: events.PipelineTeardownFailed, Pipeline: r.Pipeline,
-			Data: events.Pipeline{Pipeline: r.Pipeline, Connector: r.Name, Error: msg},
+			Data: events.Pipeline{Pipeline: prefix + "pipelines/" + r.Pipeline, Connector: prefix + collection + "/" + r.Name, Error: msg},
 		}); err != nil {
 			return err
 		}

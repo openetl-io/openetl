@@ -49,10 +49,6 @@ var browserOnly = map[string]bool{
 	apiv1connect.AccessServiceSetPasswordProcedure:   true,
 }
 
-func failedPrecondition(format string, args ...any) error {
-	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(format, args...))
-}
-
 func (s *Server) publicURL() *url.URL {
 	u, err := url.Parse(s.PublicURL)
 	if err != nil || u.Host == "" {
@@ -112,7 +108,7 @@ func (s *Server) guardCookies(next http.Handler) (http.Handler, error) {
 			return
 		}
 		if only {
-			_ = connect.NewErrorWriter().Write(w, r, connect.NewError(connect.CodePermissionDenied, errors.New("only the UI signs in, over Connect from the server's own origin")))
+			_ = connect.NewErrorWriter().Write(w, r, fail(apiv1.ErrorReason_ORIGIN_REFUSED, "only the UI signs in, over Connect from the server's own origin"))
 			return
 		}
 		// REST, gRPC and calls from other origins take keys only.
@@ -145,7 +141,7 @@ func (s *Server) guardAuthless(next http.Handler) (http.Handler, error) {
 			refused = "sign-in is off, so this server refuses calls from other sites' pages"
 		}
 		if refused != "" {
-			_ = connect.NewErrorWriter().Write(w, r, connect.NewError(connect.CodePermissionDenied, errors.New(refused)))
+			_ = connect.NewErrorWriter().Write(w, r, apiError(apiv1.ErrorReason_ORIGIN_REFUSED, nil, errors.New(refused)))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -184,7 +180,7 @@ func (s *Server) sessionCaller(ctx context.Context, h http.Header) (*caller, boo
 	now := time.Now()
 	r, err := s.Store.AuthenticateSession(ctx, db.AuthenticateSessionParams{Hash: auth.Hash(secret), IdleSince: now.Add(-idle)})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && r.OrgID != s.Tenant.Org {
-		return nil, true, unauthenticated("the session has ended; sign in again")
+		return nil, true, fail(apiv1.ErrorReason_CREDENTIAL_INVALID, "the session has ended; sign in again")
 	}
 	if err != nil {
 		return nil, true, err
@@ -247,7 +243,7 @@ func (l *signIns) allow(peer string, perMinute int) error {
 	}
 	l.mu.Unlock()
 	if !lim.Allow() {
-		return connect.NewError(connect.CodeResourceExhausted, errors.New("too many sign-ins from this address; try again in a minute"))
+		return fail(apiv1.ErrorReason_SIGN_IN_RATE_LIMITED, "too many sign-ins from this address; try again in a minute")
 	}
 	return nil
 }
@@ -313,7 +309,7 @@ const refusedSignIn = "wrong email or password, or the account is locked after t
 
 func (s *Server) CreateSession(ctx context.Context, req *connect.Request[apiv1.CreateSessionRequest]) (*connect.Response[apiv1.CreateSessionResponse], error) {
 	if s.Authless {
-		return nil, failedPrecondition("sign-in is off (openetld --auth none)")
+		return nil, fail(apiv1.ErrorReason_SIGN_IN_OFF, "sign-in is off (openetld --auth none)")
 	}
 	if err := s.signIns.allow(req.Peer().Addr, cmp.Or(s.SignInRate, defaultSignInRate)); err != nil {
 		return nil, err
@@ -347,7 +343,7 @@ func (s *Server) CreateSession(ctx context.Context, req *connect.Request[apiv1.C
 			}
 		}
 		s.log().Info("sign-in refused", "email", email, "peer", req.Peer().Addr, "locked", locked)
-		return nil, unauthenticated("%s", refusedSignIn)
+		return nil, fail(apiv1.ErrorReason_SIGN_IN_FAILED, "%s", refusedSignIn)
 	}
 	res := connect.NewResponse(&apiv1.CreateSessionResponse{})
 	err = s.Store.Tx(ctx, func(q *db.Queries) error {
@@ -358,7 +354,7 @@ func (s *Server) CreateSession(ctx context.Context, req *connect.Request[apiv1.C
 		}
 		if changed {
 			s.log().Info("sign-in refused", "email", email, "peer", req.Peer().Addr, "changed", true)
-			return unauthenticated("%s", refusedSignIn)
+			return fail(apiv1.ErrorReason_SIGN_IN_FAILED, "%s", refusedSignIn)
 		}
 		if newHash != "" {
 			err = q.SetPassword(ctx, db.SetPasswordParams{OrgID: s.Tenant.Org, PrincipalID: u.ID, Hash: newHash})
@@ -422,7 +418,7 @@ func (s *Server) RevokeSessions(ctx context.Context, req *connect.Request[apiv1.
 	return connect.NewResponse(&apiv1.RevokeSessionsResponse{}), nil
 }
 
-var linkGone = failedPrecondition("this link was used already, has expired, or was replaced by a newer one; ask an admin for a new one")
+var linkGone = fail(apiv1.ErrorReason_PASSWORD_LINK_INVALID, "this link was used already, has expired, or was replaced by a newer one; ask an admin for a new one")
 
 func (s *Server) CreatePasswordLink(ctx context.Context, req *connect.Request[apiv1.CreatePasswordLinkRequest]) (*connect.Response[apiv1.CreatePasswordLinkResponse], error) {
 	now := time.Now()
@@ -444,9 +440,9 @@ func (s *Server) CreatePasswordLink(ctx context.Context, req *connect.Request[ap
 		case err != nil:
 			return err
 		case p.Type != "user":
-			return failedPrecondition("%s is a service account; only users sign in with a password", req.Msg.GetName())
+			return fail(apiv1.ErrorReason_PASSWORD_UNAVAILABLE, "%s is a service account; only users sign in with a password", req.Msg.GetName())
 		case p.Email == "":
-			return failedPrecondition("%s has no email to sign in with", req.Msg.GetName())
+			return fail(apiv1.ErrorReason_PASSWORD_UNAVAILABLE, "%s has no email to sign in with", req.Msg.GetName())
 		}
 		if _, err := s.changeOwner(ctx, q, p); err != nil {
 			return err
@@ -477,7 +473,7 @@ func (s *Server) SetPassword(ctx context.Context, req *connect.Request[apiv1.Set
 		return nil, err
 	}
 	if err := auth.PasswordRules(req.Msg.GetPassword(), link.Email, link.Name); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, apiError(apiv1.ErrorReason_PASSWORD_REJECTED, nil, err)
 	}
 	var pw string
 	if err := s.signIns.hash(ctx, func() { pw = auth.HashPassword(req.Msg.GetPassword()) }); err != nil {
@@ -530,7 +526,7 @@ func (s *Server) passwordChanged(ctx context.Context, q *db.Queries, principal u
 func (s *Server) ChangePassword(ctx context.Context, req *connect.Request[apiv1.ChangePasswordRequest]) (*connect.Response[apiv1.ChangePasswordResponse], error) {
 	c := callerOf(ctx)
 	if c.principalID == uuid.Nil {
-		return nil, failedPrecondition("%s has no password", c.principal)
+		return nil, fail(apiv1.ErrorReason_PASSWORD_UNAVAILABLE, "%s has no password", c.principal)
 	}
 	if err := s.signIns.allow(req.Peer().Addr, cmp.Or(s.SignInRate, defaultSignInRate)); err != nil {
 		return nil, err
@@ -541,13 +537,13 @@ func (s *Server) ChangePassword(ctx context.Context, req *connect.Request[apiv1.
 	}
 	cur, err := s.Store.GetPassword(ctx, db.GetPasswordParams{OrgID: s.Tenant.Org, PrincipalID: p.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, failedPrecondition("%s has no password to change; an admin can make a password link", c.principal)
+		return nil, fail(apiv1.ErrorReason_PASSWORD_UNAVAILABLE, "%s has no password to change; an admin can make a password link", c.principal)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if cur.LockedUntil != nil && time.Now().Before(*cur.LockedUntil) {
-		return nil, failedPrecondition("the password is locked after too many wrong tries; try again later")
+		return nil, fail(apiv1.ErrorReason_PASSWORD_LOCKED, "the password is locked after too many wrong tries; try again later")
 	}
 	var ok bool
 	if err := s.signIns.hash(ctx, func() { ok, _ = auth.CheckPassword(cur.Hash, req.Msg.GetCurrentPassword()) }); err != nil {
@@ -559,10 +555,10 @@ func (s *Server) ChangePassword(ctx context.Context, req *connect.Request[apiv1.
 		}); err != nil {
 			return nil, err
 		}
-		return nil, invalid("the current password is wrong")
+		return nil, fail(apiv1.ErrorReason_WRONG_PASSWORD, "the current password is wrong")
 	}
 	if err := auth.PasswordRules(req.Msg.GetNewPassword(), p.Email, p.Name); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, apiError(apiv1.ErrorReason_PASSWORD_REJECTED, nil, err)
 	}
 	var pw string
 	if err := s.signIns.hash(ctx, func() { pw = auth.HashPassword(req.Msg.GetNewPassword()) }); err != nil {
@@ -575,7 +571,7 @@ func (s *Server) ChangePassword(ctx context.Context, req *connect.Request[apiv1.
 			return err
 		}
 		if changed {
-			return failedPrecondition("the password was reset or locked while this was checked; sign in again")
+			return fail(apiv1.ErrorReason_PASSWORD_CHANGED, "the password was reset or locked while this was checked; sign in again")
 		}
 		if err := q.SetPassword(ctx, db.SetPasswordParams{OrgID: s.Tenant.Org, PrincipalID: p.ID, Hash: pw}); err != nil {
 			return err

@@ -60,6 +60,10 @@ message Sync {
   google.protobuf.Timestamp last_attempt_time = 14;
   // Its attempts in order, with what each was sized at and used.
   repeated SyncAttempt attempts = 15;
+  // The taxonomy code it failed with, such as SCHEMA_DRIFT: its last
+  // attempt's, as its runner reported it. Empty unless it failed, and where
+  // its last attempt didn't fail, as when a post-sync step did.
+  string code = 16;
 }
 
 // SyncAttempt is one attempt of a sync, or one job of a continuous run.
@@ -215,6 +219,9 @@ message ReadSyncLogRequest {
   string name = 1;
   // From the last page; unset for the start.
   string page_token = 2;
+  // At most this many entries. 0: as many as fit; a page holds at most
+  // 256 KiB of the log, and at least one entry.
+  int32 page_size = 3;
 }
 
 message ReadSyncLogResponse {

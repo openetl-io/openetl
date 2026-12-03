@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -53,7 +52,8 @@ func (s *Server) RescalePipeline(ctx context.Context, req *connect.Request[apiv1
 		}
 		data := events.Rescale{Pipeline: resourceName(ws, "pipelines", p.Name), Version: p.Version, By: "api"}
 		if size != (resources.Size{}) {
-			data.Size = size.Name()
+			out := sizing.Out(size)
+			data.Size = &events.JobSize{Preset: out.GetPreset(), CPUMillis: out.GetCpuMillis(), MemoryBytes: out.GetMemoryBytes()}
 		}
 		_, err := events.Record(ctx, q, s.Tenant.Org, events.Event{Workspace: p.WorkspaceID, Type: events.PipelineRescaled, Pipeline: p.Name, Data: data})
 		return err
@@ -104,7 +104,7 @@ func (s *Server) checkRescale(ctx context.Context, p db.Pipeline, size resources
 	if err != nil || len(runners) == 0 || sizing.FitsAny(size, runners) {
 		return err
 	}
-	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is larger than any runner of data plane %q and pool %q can take: %s", size.Name(), v.DataPlaneID, pool, largestCapacities(runners)))
+	return fail(apiv1.ErrorReason_SIZE_EXCEEDS_RUNNERS, "%s is larger than any runner of data plane %q and pool %q can take: %s", size.Name(), v.DataPlaneID, pool, largestCapacities(runners))
 }
 
 // rescaleAttempts has the pipeline's attempts take a new size: those running

@@ -98,7 +98,7 @@ func (s *Server) setStreamPaused(ctx context.Context, name, stream string, pause
 	if changed && plan.Continuous(out.GetSpec()) {
 		if err := s.Schedules.Refresh(ctx, s.Tenant.Org.String(), p.ID.String()); err != nil {
 			s.log().Error("restarting the run failed", "pipeline", p.ID, "stream", stream, "err", err)
-			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the stream's state was stored, but the run couldn't be told to restart; try again: %w", err))
+			return nil, fail(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, "the stream's state was stored, but the run couldn't be told to restart; try again: %w", err)
 		}
 	}
 	return out, nil
@@ -137,7 +137,7 @@ func (s *Server) checkStreamPause(ctx context.Context, q *db.Queries, id uuid.UU
 		}
 	}
 	if !slices.Contains(streams, stream) {
-		return connect.NewError(connect.CodeNotFound, fmt.Errorf("%s has no stream %q", p.GetName(), stream))
+		return notFound("%s has no stream %q", p.GetName(), stream)
 	}
 	others := 0
 	for _, name := range streams {
@@ -146,7 +146,7 @@ func (s *Server) checkStreamPause(ctx context.Context, q *db.Queries, id uuid.UU
 		}
 	}
 	if why := heal.WhyNotPause(read, spec.GetTransform() != nil, others); why != "" {
-		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("stream %q can't be paused on its own: %s", stream, why))
+		return fail(apiv1.ErrorReason_STREAM_NOT_PAUSABLE, "stream %q can't be paused on its own: %s", stream, why)
 	}
 	return nil
 }
@@ -167,7 +167,7 @@ func (s *Server) RemovePipelineOverride(ctx context.Context, req *connect.Reques
 			return err
 		}
 		removed = true
-		return heal.RecordOverride(ctx, q, s.Tenant.Org, p.WorkspaceID, ws, p.Name, field, "", nil)
+		return heal.RecordOverride(ctx, q, s.Tenant.Org, p.WorkspaceID, ws, p.Name, field, nil, nil)
 	})
 	if err != nil {
 		return nil, err
@@ -179,7 +179,7 @@ func (s *Server) RemovePipelineOverride(ctx context.Context, req *connect.Reques
 	if removed && field == heal.OverrideEvery && !plan.Continuous(out.GetSpec()) {
 		if err := s.Schedules.Upsert(ctx, s.Tenant.Org.String(), p.ID.String(), out.GetSpec().GetSchedule(), p.Paused); err != nil {
 			s.log().Error("schedule update failed", "pipeline", p.ID, "err", err)
-			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the override was removed, but the schedule couldn't be changed; apply the pipeline again: %w", err))
+			return nil, fail(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, "the override was removed, but the schedule couldn't be changed; apply the pipeline again: %w", err)
 		}
 	}
 	return connect.NewResponse(&apiv1.RemovePipelineOverrideResponse{Pipeline: out}), nil
@@ -265,7 +265,7 @@ func (s *Server) keepRuntime(ctx context.Context, q *db.Queries, ch *changes) er
 			if err != nil {
 				return err
 			}
-			if err := heal.RecordOverride(ctx, q, s.Tenant.Org, n.WorkspaceID, n.Workspace, n.Name, o.Field, "", nil); err != nil {
+			if err := heal.RecordOverride(ctx, q, s.Tenant.Org, n.WorkspaceID, n.Workspace, n.Name, o.Field, nil, nil); err != nil {
 				return err
 			}
 		}

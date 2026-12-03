@@ -70,10 +70,14 @@ message ConnectorSource {
   int32 packages = 7;
 }
 
-message ListConnectorSourcesRequest {}
+message ListConnectorSourcesRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
 
 message ListConnectorSourcesResponse {
   repeated ConnectorSource sources = 1;
+  string next_page_token = 2;
 }
 
 message DeleteConnectorSourceRequest {
@@ -198,10 +202,14 @@ message CatalogRole {
   repeated ConfigGroup groups = 3;
 }
 
-message ListCatalogRequest {}
+message ListCatalogRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
 
 message ListCatalogResponse {
   repeated CatalogPackage packages = 1;
+  string next_page_token = 2;
 }
 
 message GetCatalogPackageRequest {

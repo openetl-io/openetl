@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -23,7 +21,7 @@ import (
 func (s *Server) applyDbtProject(ctx context.Context, q *db.Queries, doc *spec.Document, wsID uuid.UUID, provenance string, ch *changes) (*apiv1.AppliedResource, error) {
 	bundle, _, err := dbt.Canonical(doc.Bundle)
 	if err != nil {
-		return nil, invalid("%v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%v", err)
 	}
 	digest := connectorhost.Digest(bundle)
 	res := &apiv1.AppliedResource{Kind: doc.Kind, Name: resourceName(doc.Workspace, "dbtProjects", doc.Name), Version: digest}
@@ -150,7 +148,7 @@ func (s *Server) DeleteDbtProject(ctx context.Context, req *connect.Request[apiv
 			return err
 		}
 		if u := users[id]; len(u) > 0 {
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is used by %s", req.Msg.GetName(), strings.Join(u, ", ")))
+			return inUseBy(req.Msg.GetName(), u)
 		}
 		return q.DeleteDbtProject(ctx, db.DeleteDbtProjectParams{OrgID: s.Tenant.Org, ID: cur.ID})
 	})

@@ -131,7 +131,7 @@ func TestAWidenedColumnIsHeldAndReleased(t *testing.T) {
 		t.Fatalf("holds %v", holds)
 	}
 	c := holds[0].GetCause()
-	if c.GetKind() != apiv1.HoldCause_KIND_REFUSED || c.GetFrom() != "int32" || c.GetTo() != "int64" ||
+	if c.GetKind() != apiv1.HoldCauseKind_HOLD_CAUSE_KIND_REFUSED || c.GetFrom() != "int32" || c.GetTo() != "int64" ||
 		c.GetFromType() != "integer" || c.GetToType() != "bigint" || !strings.Contains(c.GetFix(), `ALTER COLUMN "v" TYPE bigint`) {
 		t.Errorf("cause %v", c)
 	}

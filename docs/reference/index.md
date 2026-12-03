@@ -69,7 +69,7 @@ spec:
 | `versions NAME` | Lists a pipeline's versions, newest first |
 | `logs NAME` | Prints a sync's log; `-f` follows a running one |
 | `check source NAME`, `check destination NAME` | Checks that a source's or destination's connection works, on a runner, and prints what its connector checked, item by item |
-| `preflight NAME` | Checks that a pipeline would run: both connections, then both connectors for the streams it reads and writes; then prints its plan. `check pipeline NAME` is a deprecated name for it |
+| `preflight NAME` | Checks that a pipeline would run: both connections, then both connectors for the streams it reads and writes; then prints its plan |
 | `discover NAME` | Lists a source's streams and columns |
 | `connector …` | Packages, publishes, validates, applies, runs and tests connectors; see below |
 | `secret set`, `list`, `delete` | Stores the secrets that configs name |
@@ -111,6 +111,14 @@ Commands that call the API use these connection settings:
 | API key file | `--api-key-file` | `OPENETL_API_KEY_FILE` | `.openetl/admin.key` |
 
 `OPENETL_API_KEY` supplies the key directly and takes precedence over the key file. The key is sent in the `Authorization: Bearer KEY` header.
+
+When the API refuses a call, the command prints the error after `openetl:`, and ends it with the error's reason in parentheses:
+
+```text
+openetl: failed_precondition: principals/owner is the org's last owner; make another owner first (LAST_OWNER)
+```
+
+[API errors](./api-errors.md) lists the reasons. A script can match the reason, which does not change, and not the message, which does.
 
 The commands and their help are in [`cmd/openetl`](../../cmd/openetl).
 

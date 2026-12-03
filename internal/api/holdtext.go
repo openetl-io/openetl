@@ -18,7 +18,7 @@ func explain(h *apiv1.Hold) {
 		if c == nil {
 			c = &apiv1.HoldCause{Value: h.GetReason()}
 		}
-		c.Kind = apiv1.HoldCause_KIND_VALUE
+		c.Kind = apiv1.HoldCauseKind_HOLD_CAUSE_KIND_VALUE
 		if c.Value == "" {
 			c.Value = h.GetReason()
 		}
@@ -61,17 +61,17 @@ func holdReason(h *apiv1.Hold) string {
 		return s
 	}
 	switch c.GetKind() {
-	case apiv1.HoldCause_KIND_POLICY:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_POLICY:
 		return fmt.Sprintf("%s, and schema policy %s doesn't take it.", change(), c.GetPolicy())
-	case apiv1.HoldCause_KIND_REFUSED:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_REFUSED:
 		return fmt.Sprintf("%s, and the destination refused it: %s.", change(), c.GetRefusal())
-	case apiv1.HoldCause_KIND_FIXED:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_FIXED:
 		return change() + ", and the destination can't change its type."
-	case apiv1.HoldCause_KIND_COLUMN_LIMIT:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_COLUMN_LIMIT:
 		return change() + ", and the destination takes no more columns."
-	case apiv1.HoldCause_KIND_GROUP:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_GROUP:
 		return fmt.Sprintf("%s is held with %s, which is held.", col, c.GetWith())
-	case apiv1.HoldCause_KIND_VALUE:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_VALUE:
 		n := "1 value"
 		if h.GetCells() != 1 {
 			n = strconv.FormatUint(h.GetCells(), 10) + " values"
@@ -88,11 +88,11 @@ func waysOut(h *apiv1.Hold) []*apiv1.HoldWayOut {
 	if !h.GetWhole() {
 		patched = "Patches the held values in."
 	}
-	release := &apiv1.HoldWayOut{Action: apiv1.HoldWayOut_ACTION_RELEASE, Effect: patched}
+	release := &apiv1.HoldWayOut{Action: apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE, Effect: patched}
 	switch c.GetKind() {
-	case apiv1.HoldCause_KIND_POLICY:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_POLICY:
 		release.Effect = "Approves the change: the destination takes it, and the held values are patched in."
-	case apiv1.HoldCause_KIND_REFUSED, apiv1.HoldCause_KIND_FIXED:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_REFUSED, apiv1.HoldCauseKind_HOLD_CAUSE_KIND_FIXED:
 		to := c.GetToType()
 		if to == "" {
 			to = c.GetTo()
@@ -107,11 +107,11 @@ func waysOut(h *apiv1.Hold) []*apiv1.HoldWayOut {
 		default:
 			release.First = fmt.Sprintf("Change %s on the destination so it takes the change.", col)
 		}
-	case apiv1.HoldCause_KIND_COLUMN_LIMIT:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_COLUMN_LIMIT:
 		release.First = "Make room on the destination: drop columns its table doesn't need."
-	case apiv1.HoldCause_KIND_GROUP:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_GROUP:
 		release.First = fmt.Sprintf("Clear %s's hold, which this one is held with.", c.GetWith())
-	case apiv1.HoldCause_KIND_VALUE:
+	case apiv1.HoldCauseKind_HOLD_CAUSE_KIND_VALUE:
 		source := c.GetSourceColumn()
 		if source == "" {
 			source = col
@@ -120,13 +120,13 @@ func waysOut(h *apiv1.Hold) []*apiv1.HoldWayOut {
 			"(columns.%s.type: string or float64), or a wider type on the destination.", col, source)
 	}
 	out := []*apiv1.HoldWayOut{release}
-	if h.GetWhole() && c.GetFrom() != "" && c.GetKind() != apiv1.HoldCause_KIND_GROUP {
+	if h.GetWhole() && c.GetFrom() != "" && c.GetKind() != apiv1.HoldCauseKind_HOLD_CAUSE_KIND_GROUP {
 		out = append(out, &apiv1.HoldWayOut{
-			Action: apiv1.HoldWayOut_ACTION_RELEASE_NEW_VERSION,
+			Action: apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION,
 			Effect: fmt.Sprintf("Sends its held values, and those after, to a new column, %s, and leaves %s as the destination has it.", nextVersion(col), col),
 		})
 	}
-	discard := &apiv1.HoldWayOut{Action: apiv1.HoldWayOut_ACTION_DISCARD, Effect: "Drops its held values; the column stays as the destination has it."}
+	discard := &apiv1.HoldWayOut{Action: apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_DISCARD, Effect: "Drops its held values; the column stays as the destination has it."}
 	if !h.GetWhole() {
 		discard.Effect = "Drops the held values; the cells stay as they are."
 	}

@@ -156,7 +156,7 @@ func (s *Server) audit(ctx context.Context, req connect.AnyRequest, call connect
 		s.log().Error("audit entry not completed", "id", id, "procedure", req.Spec().Procedure, "err", cerr, "details_err", derr)
 		// Secrets' values go out only once the log names them.
 		if err == nil && readsSecrets[req.Spec().Procedure] {
-			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the audit log couldn't record which secrets this read; try again"))
+			return nil, fail(apiv1.ErrorReason_AUDIT_UNAVAILABLE, "the audit log couldn't record which secrets this read; try again")
 		}
 	}
 	return res, err
@@ -173,7 +173,7 @@ func (s *Server) ListAuditEntries(ctx context.Context, req *connect.Request[apiv
 	if after != "" {
 		id, err := uuid.Parse(after)
 		if err != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		params.Before = &id
 	}
