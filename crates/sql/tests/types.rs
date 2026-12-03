@@ -172,6 +172,29 @@ const CASTS: &[&str] = &[
     "TIMESTAMP(9)",
     "TIMESTAMPTZ",
     "INTERVAL",
+    // Other names of these.
+    "BOOL",
+    "INT2",
+    "INT4",
+    "INT8",
+    "FLOAT4",
+    "FLOAT8",
+    "DOUBLE PRECISION",
+    "FLOAT",
+    "FLOAT(24)",
+    "FLOAT(25)",
+    "NUMERIC",
+    "NUMERIC(12, 2)",
+    "DECIMAL(12)",
+    "DEC(12, 2)",
+    "VARCHAR(3)",
+    "CHARACTER VARYING",
+    "CHARACTER VARYING(3)",
+    "TIME WITHOUT TIME ZONE",
+    "TIMESTAMP WITHOUT TIME ZONE",
+    "TIMESTAMP WITH TIME ZONE",
+    "TIMESTAMPTZ(6)",
+    "TIMESTAMP(6) WITH TIME ZONE",
 ];
 
 /// Calls of each function, over the types it takes.
@@ -555,6 +578,18 @@ fn cases() -> Vec<Case> {
         "ARRAY[1, 1.5]",
         "ARRAY['a', 'b']",
         "ARRAY[i32, i64]",
+        "TIME '12:00'",
+        "TIME '12:34:56.789'",
+        "TIMESTAMP WITHOUT TIME ZONE '2024-01-31 12:00:00'",
+        "TIMESTAMP WITH TIME ZONE '2024-01-31 12:00:00+00'",
+        "INTERVAL '2' YEAR",
+        "INTERVAL '2' MONTH",
+        "INTERVAL '2' DAY",
+        "INTERVAL '-2' HOUR",
+        "INTERVAL '90' MINUTE",
+        "INTERVAL '1.5' SECOND",
+        "E'a\\nb'",
+        "$$a$$",
     ] {
         out.push(row(e));
     }
@@ -702,6 +737,42 @@ fn cases() -> Vec<Case> {
         }
         out.push(row(&format!("s {op} s")));
     }
+    for op in ["LIKE", "NOT LIKE", "ILIKE", "NOT ILIKE"] {
+        for a in ["s", "j", "i64", "NULL"] {
+            out.push(row(&format!("{a} {op} 'x!%' ESCAPE '!'")));
+        }
+        out.push(row(&format!("s {op} s ESCAPE '\\'")));
+    }
+    // A value against each of a list's.
+    for e in [
+        "i64 = ANY(li)",
+        "i32 = ANY(li)",
+        "f64 = ANY(li)",
+        "d = ANY(li)",
+        "1.5 = ANY(li)",
+        "s = ANY(ls)",
+        "s = ANY(li)",
+        "NULL = ANY(li)",
+        "i64 = ANY(ARRAY[1, 2])",
+        "s = ANY(ARRAY['a', 'b'])",
+        "i64 = SOME(li)",
+        "i64 <> ALL(li)",
+        "s <> ALL(ls)",
+        "i64 != ALL(ARRAY[1, 2])",
+    ] {
+        out.push(row(e));
+    }
+    // Slices.
+    for e in [
+        "li[1:2]",
+        "ls[1:2]",
+        "li[2:]",
+        "li[:2]",
+        "li[i32:i64]",
+        "li[-1:2]",
+    ] {
+        out.push(row(e));
+    }
     // Conditionals.
     for a in [
         "i16", "i32", "i64", "f32", "f64", "d", "dw", "s", "dt", "ts", "tsz", "b",
@@ -779,6 +850,10 @@ fn cases() -> Vec<Case> {
         "s::BIGINT",
         "i64::TEXT",
         "'2024-01-31'::DATE",
+        "i64::FLOAT8",
+        "i64::DOUBLE PRECISION",
+        "s::VARCHAR(3)",
+        "ts::TIMESTAMP WITH TIME ZONE",
     ] {
         out.push(row(e));
     }

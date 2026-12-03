@@ -67,20 +67,9 @@ func (d doc) branches() map[string]string {
 func (d doc) coverage() []string {
 	var out []string
 	branches := d.branches()
-	props, _ := d["properties"].(map[string]any)
-	typ, _ := props["type"].(map[string]any)
-	enum, _ := typ["enum"].([]any)
-	var listed []string
-	for _, e := range enum {
-		s, _ := e.(string)
-		listed = append(listed, s)
-	}
 	for _, name := range Types {
 		if branches[name] == "" {
 			out = append(out, name+" has no data in the schema")
-		}
-		if !slices.Contains(listed, name) {
-			out = append(out, name+" isn't in type's enum")
 		}
 		if dataOf[name] == nil {
 			out = append(out, name+" isn't in dataOf")
@@ -89,11 +78,6 @@ func (d doc) coverage() []string {
 	for _, name := range slices.Sorted(maps.Keys(branches)) {
 		if !slices.Contains(Types, name) {
 			out = append(out, name+" has data in the schema but isn't in Types")
-		}
-	}
-	for _, name := range listed {
-		if !slices.Contains(Types, name) {
-			out = append(out, name+" is in type's enum but isn't in Types")
 		}
 	}
 	return out
@@ -160,6 +144,10 @@ func (d doc) typeDrift(path string, p doc, t reflect.Type) []string {
 	case t == reflect.TypeFor[time.Time]():
 		want = "string"
 	case t == reflect.TypeFor[json.RawMessage]():
+		// Untyped: any JSON value.
+		if _, typed := p["type"]; !typed {
+			return nil
+		}
 		want = "object"
 	default:
 		switch t.Kind() {
@@ -254,15 +242,16 @@ func TestDriftIsFound(t *testing.T) {
 	})
 }
 
-// Values for the fields the schema limits to a list.
-var listed = map[string]string{"by": "api", "severity": "warning"}
-
 // sample is a value of t: with every field set, or with only those JSON
 // always carries.
 func sample(t reflect.Type, full bool) reflect.Value {
 	v := reflect.New(t).Elem()
 	if t == reflect.TypeFor[time.Time]() {
 		v.Set(reflect.ValueOf(time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)))
+		return v
+	}
+	if t == reflect.TypeFor[json.RawMessage]() {
+		v.Set(reflect.ValueOf(json.RawMessage(`0.5`)))
 		return v
 	}
 	switch t.Kind() {
@@ -291,10 +280,6 @@ func sample(t reflect.Type, full bool) reflect.Value {
 				continue
 			}
 			v.Field(i).Set(sample(f.Type, full))
-			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if s, ok := listed[name]; ok {
-				v.Field(i).SetString(s)
-			}
 		}
 	}
 	return v
@@ -334,15 +319,21 @@ func TestPayloadsAreWhatTheSchemaSays(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := sch.Validate(marshalled(t, Payload{Type: typ, Timestamp: now, Data: data})); err != nil {
+			if err := sch.Validate(marshalled(t, Payload{ID: "x", Type: typ, Timestamp: now, Data: data})); err != nil {
 				t.Errorf("%s with %s: %v", typ, name, err)
 			}
 		}
-		if sch.Validate(marshalled(t, Payload{Type: typ, Timestamp: now, Data: json.RawMessage(`{}`)})) == nil {
+		if sch.Validate(marshalled(t, Payload{ID: "x", Type: typ, Timestamp: now, Data: json.RawMessage(`{}`)})) == nil {
 			t.Errorf("%s passed with empty data", typ)
 		}
 	}
-	if sch.Validate(marshalled(t, Payload{Type: "sync.unknown", Timestamp: now, Data: json.RawMessage(`{}`)})) == nil {
-		t.Error("an unknown type passed")
+	// A later version's type, and fields this one doesn't know.
+	later := json.RawMessage(`{"id": "x", "type": "sync.later", "timestamp": "2026-11-09T12:00:00Z", "data": {"anything": 1}, "more": true}`)
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(later))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sch.Validate(inst); err != nil {
+		t.Errorf("a later type: %v", err)
 	}
 }

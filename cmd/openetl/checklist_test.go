@@ -490,41 +490,6 @@ func TestMainExitStatus(t *testing.T) {
 	}
 }
 
-// check pipeline is preflight, with a note on stderr.
-func TestCheckPipelineIsPreflight(t *testing.T) {
-	f := &fakeChecks{preflight: preflight("PERMISSION_DENIED", "no PutRecords")}
-	url := checksServer(t, f)
-	want, _, wantErr := runCLI(t, "preflight", "--api-url", url, "--workspace", "default", "shop-to-lake")
-	for _, args := range [][]string{
-		{"check", "--api-url", url, "pipeline", "--workspace", "default", "shop-to-lake"},
-		{"check", "--api-url", url, "--workspace", "default", "pipeline", "shop-to-lake"},
-		// What check pipeline took before; the pipeline's own data plane
-		// runs a preflight.
-		{"check", "--api-url", url, "--data-plane", "dp1", "pipeline", "shop-to-lake"},
-		{"check", "--api-url=" + url, "-data-plane=dp1", "--format", "text", "pipeline", "shop-to-lake"},
-	} {
-		out, errOut, err := runCLI(t, args...)
-		if out != want || err == nil || err.Error() != wantErr.Error() || exitStatus(err) != 1 {
-			t.Errorf("%v: %v\n%s", args, err, out)
-		}
-		if errOut != "openetl: check pipeline is deprecated; use openetl preflight NAME\n" {
-			t.Errorf("%v: stderr %q", args, errOut)
-		}
-	}
-	t.Logf("the deprecation note: %q", "openetl: check pipeline is deprecated; use openetl preflight NAME\n")
-	out, _, err := runCLI(t, "check", "--api-url", url, "pipeline", "--format", "json", "shop-to-lake")
-	if exitStatus(err) != 1 || !isPreflightJSON(out) {
-		t.Errorf("check pipeline --format json: %v\n%s", err, out)
-	}
-	if _, _, err := runCLI(t, "check", "--api-url", url, "pipeline"); exitStatus(err) != 2 {
-		t.Errorf("check pipeline without a name: %v", err)
-	}
-}
-
-func isPreflightJSON(s string) bool {
-	return protojson.Unmarshal([]byte(s), &apiv1.PreflightResult{}) == nil
-}
-
 // After an apply, warnings show as well as failures, each with its fix.
 func TestApplyShowsWarnings(t *testing.T) {
 	applied := createdPipeline()

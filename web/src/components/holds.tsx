@@ -1,4 +1,3 @@
-import { useQuery } from "@connectrpc/connect-query";
 import { CircleDashed, CircleX, Clock, LoaderCircle, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { CodeBlock } from "@/components/code-block";
@@ -6,6 +5,7 @@ import { CommandLine } from "@/components/command-line";
 import { ErrorNote } from "@/components/empty";
 import { RelativeTime } from "@/components/relative-time";
 import { PipelineService, type Hold } from "@/gen/openetl/api/v1/pipeline_pb";
+import { useAllPages } from "@/hooks/use-all-pages";
 import { errorMessage } from "@/lib/api";
 import { dateOf } from "@/lib/format";
 import { heldWhat, holdCommand, holdState, holdStateHint, holdStateLabel, refusalNote, type HoldState } from "@/lib/holds";
@@ -32,8 +32,8 @@ function HoldStateBadge({ state }: { state: HoldState }) {
 
 /** The pipeline's holds, each with why and how to clear it; nothing when it holds nothing. */
 export function Holds({ workspace, pipeline, live }: { workspace: string; pipeline: string; live: boolean }) {
-  const q = useQuery(PipelineService.method.listHolds, { parent: pipeline }, { refetchInterval: live ? 3_000 : 15_000 });
-  const holds = q.data?.holds ?? [];
+  const q = useAllPages(PipelineService.method.listHolds, { parent: pipeline }, (r) => r.holds, { refetchInterval: live ? 3_000 : 15_000 });
+  const holds = q.data ?? [];
   if (!q.error && holds.length === 0) return null;
   return (
     <section id="holds" className="grid scroll-mt-4 gap-3" aria-labelledby="holds-h">

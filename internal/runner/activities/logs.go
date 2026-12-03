@@ -77,7 +77,7 @@ func (a *Logs) read(ctx context.Context, in contract.ReadLogsInput) (contract.Re
 	if in.MaxBytes > 0 {
 		limit = min(in.MaxBytes, limit)
 	}
-	lines, next, err := attemptlog.Read(ctx, a.Store, prefix, attemptlog.Cursor(in.After), limit)
+	lines, next, err := attemptlog.Read(ctx, a.Store, prefix, attemptlog.Cursor(in.After), limit, in.MaxLines)
 	if err != nil {
 		return res, errs.Wrap(errs.Transient, err, "read the sync's log")
 	}

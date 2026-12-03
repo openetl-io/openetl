@@ -28,7 +28,7 @@ func etag(revision int64) string { return strconv.FormatInt(revision, 10) }
 
 func checkEtag(want string, revision int64) error {
 	if want != "" && want != etag(revision) {
-		return connect.NewError(connect.CodeAborted, errors.New("etag doesn't match; the resource changed"))
+		return fail(apiv1.ErrorReason_ETAG_MISMATCH, "etag doesn't match; the resource changed")
 	}
 	return nil
 }
@@ -170,10 +170,10 @@ func (s *Server) DeletePipeline(ctx context.Context, req *connect.Request[apiv1.
 		return nil, err
 	}
 	if err := s.Schedules.Delete(ctx, p.ID.String()); err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, apiError(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, nil, err)
 	}
 	if err := s.Schedules.StopStream(ctx, p.ID.String()); err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, apiError(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, nil, err)
 	}
 	// They go with the pipeline.
 	flinkPins, err := s.Store.GetPinnedFlinkClusters(ctx, db.GetPinnedFlinkClustersParams{OrgID: s.Tenant.Org, PipelineID: p.ID, Version: p.Version})
@@ -274,7 +274,7 @@ func (s *Server) setPaused(ctx context.Context, name string, paused bool) (*apiv
 	}
 	if err != nil {
 		s.log().Error("schedule pause failed", "pipeline", p.ID, "paused", paused, "err", err)
-		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the pipeline's state was stored, but what runs it couldn't be changed; try again: %w", err))
+		return nil, fail(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, "the pipeline's state was stored, but what runs it couldn't be changed; try again: %w", err)
 	}
 	return out, nil
 }
@@ -285,7 +285,7 @@ func (s *Server) SyncPipeline(ctx context.Context, req *connect.Request[apiv1.Sy
 		return nil, err
 	}
 	if p.Paused {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is paused; resume it first", req.Msg.GetName()))
+		return nil, fail(apiv1.ErrorReason_PIPELINE_PAUSED, "%s is paused; resume it first", req.Msg.GetName())
 	}
 	v, err := s.Store.GetPipelineVersion(ctx, db.GetPipelineVersionParams{OrgID: s.Tenant.Org, PipelineID: p.ID, Version: p.Version})
 	if err != nil {
@@ -296,7 +296,7 @@ func (s *Server) SyncPipeline(ctx context.Context, req *connect.Request[apiv1.Sy
 		return nil, err
 	}
 	if plan.Continuous(&spec) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is continuous, so it has no syncs to start", req.Msg.GetName()))
+		return nil, fail(apiv1.ErrorReason_PIPELINE_CONTINUOUS, "%s is continuous, so it has no syncs to start", req.Msg.GetName())
 	}
 	// The sync goes ahead of scheduled ones for room on runners.
 	if err := s.Store.MarkManualSync(ctx, db.MarkManualSyncParams{OrgID: s.Tenant.Org, ID: p.ID}); err != nil {
@@ -305,9 +305,9 @@ func (s *Server) SyncPipeline(ctx context.Context, req *connect.Request[apiv1.Sy
 	err = s.Schedules.Trigger(ctx, p.ID.String())
 	switch {
 	case errors.Is(err, schedules.ErrSyncRunning):
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("a sync of %s is running", req.Msg.GetName()))
+		return nil, fail(apiv1.ErrorReason_SYNC_RUNNING, "a sync of %s is running", req.Msg.GetName())
 	case err != nil:
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, apiError(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, nil, err)
 	}
 	return connect.NewResponse(&apiv1.SyncPipelineResponse{}), nil
 }
@@ -534,9 +534,14 @@ func (s *Server) listArgs(ctx context.Context, parent string, size int32, token 
 
 func inUse(err error, name string) error {
 	if store.IsForeignKeyViolation(err) {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New(name+" is used by a pipeline"))
+		return fail(apiv1.ErrorReason_RESOURCE_IN_USE, "%s is used by a pipeline", name)
 	}
 	return err
+}
+
+// inUseBy is the error of deleting name, which users use.
+func inUseBy(name string, users []string) error {
+	return apiError(apiv1.ErrorReason_RESOURCE_IN_USE, map[string]string{"used_by": strings.Join(users, ",")}, fmt.Errorf("%s is used by %s", name, strings.Join(users, ", ")))
 }
 
 func (s *Server) DeleteSource(ctx context.Context, req *connect.Request[apiv1.DeleteSourceRequest]) (*connect.Response[apiv1.DeleteSourceResponse], error) {
@@ -574,7 +579,7 @@ func (s *Server) GetSyncSpec(ctx context.Context, req *connect.Request[dataplane
 	audit(ctx).set("version", req.Msg.GetVersion())
 	id, err := uuid.Parse(req.Msg.GetPipelineId())
 	if err != nil {
-		return nil, invalid("pipeline_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "pipeline_id: %v", err)
 	}
 	row, err := s.Store.GetSyncSpec(ctx, db.GetSyncSpecParams{OrgID: s.Tenant.Org, PipelineID: id, Version: req.Msg.GetVersion()})
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -223,9 +223,9 @@ type Cursor struct {
 }
 
 // Read returns the lines of the sync's log under prefix after c, up to limit
-// bytes but at least one line, and where they end. Attempts' chunks are
-// read in turn.
-func Read(ctx context.Context, store checkpoint.Store, prefix string, c Cursor, limit int) ([]Line, Cursor, error) {
+// bytes and, unless maxLines is 0, maxLines lines, but at least one line, and
+// where they end. Attempts' chunks are read in turn.
+func Read(ctx context.Context, store checkpoint.Store, prefix string, c Cursor, limit, maxLines int) ([]Line, Cursor, error) {
 	keys, err := store.List(ctx, prefix)
 	if err != nil {
 		return nil, c, err
@@ -255,7 +255,7 @@ func Read(ctx context.Context, store checkpoint.Store, prefix string, c Cursor, 
 			if n++; n <= skip {
 				continue
 			}
-			if len(lines) > 0 && size+len(line) > limit {
+			if len(lines) > 0 && (size+len(line) > limit || maxLines > 0 && len(lines) >= maxLines) {
 				return lines, Cursor{k, n - 1}, nil
 			}
 			lines = append(lines, Line{Task: task, Text: string(line)})

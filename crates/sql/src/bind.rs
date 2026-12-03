@@ -144,8 +144,10 @@ pub(crate) fn plan(
         options: options(),
     };
     let bind = |e| Error::datafusion(ErrorKind::Bind, at, &e);
+    let mut query = query.clone();
+    crate::surface::spell(&mut query);
     let plan = SqlToRel::new(&p)
-        .sql_statement_to_plan(ast::Statement::Query(Box::new(query.clone())))
+        .sql_statement_to_plan(ast::Statement::Query(Box::new(query)))
         .map_err(bind)?;
     let mut analyzer = Analyzer::new();
     for r in &FUNCTIONS.rewrites {

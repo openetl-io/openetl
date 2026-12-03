@@ -3,9 +3,9 @@ import { durationFromMs, timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
   CheckpointSchema,
   DeliveryLevel,
-  HoldCause_Kind,
+  HoldCauseKind,
   HoldSchema,
-  HoldWayOut_Action,
+  HoldWayOutAction,
   OperatorChange,
   PipelinePlanSchema,
   PipelineVersionSchema,
@@ -210,7 +210,7 @@ export function holds(name: string): Hold[] {
       sinceEpoch: 812n,
       startTime: ts(Date.now() - 29 * 3_600_000),
       cause: {
-        kind: HoldCause_Kind.REFUSED,
+        kind: HoldCauseKind.REFUSED,
         sourceColumn: "amount",
         from: "int32",
         to: "int64",
@@ -222,16 +222,16 @@ export function holds(name: string): Hold[] {
       refused: { reason: "the destination refused it again" },
       waysOut: [
         {
-          action: HoldWayOut_Action.RELEASE,
+          action: HoldWayOutAction.RELEASE,
           first: "Run this on the destination, so it takes the change.",
           statement: fix,
           effect: "Patches its held values in, and delivers the column again from the next run.",
         },
         {
-          action: HoldWayOut_Action.RELEASE_NEW_VERSION,
+          action: HoldWayOutAction.RELEASE_NEW_VERSION,
           effect: "Sends its held values, and those after, to a new column, amount__v2, and leaves amount as the destination has it.",
         },
-        { action: HoldWayOut_Action.DISCARD, effect: "Drops its held values; the column stays as the destination has it." },
+        { action: HoldWayOutAction.DISCARD, effect: "Drops its held values; the column stays as the destination has it." },
       ],
     }),
     create(HoldSchema, {
@@ -242,7 +242,7 @@ export function holds(name: string): Hold[] {
       sinceGeneration: 1n,
       sinceEpoch: 840n,
       startTime: ts(Date.now() - 3 * 3_600_000),
-      cause: { kind: HoldCause_Kind.VALUE, value: `range: column "fee" is out of range for int16` },
+      cause: { kind: HoldCauseKind.VALUE, value: `range: column "fee" is out of range for int16` },
       pending: true,
     }),
   ];

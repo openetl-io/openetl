@@ -15,6 +15,7 @@ import { QueryError } from "@/components/query-error";
 import { EmptyState } from "@/components/empty-state";
 import { RelativeTime } from "@/components/relative-time";
 import { AccessService, type Key } from "@/gen/openetl/api/v1/access_pb";
+import { useAllPages } from "@/hooks/use-all-pages";
 import { errorCode } from "@/lib/api";
 import { dateOf } from "@/lib/format";
 
@@ -25,8 +26,8 @@ function When({ t, never = "—" }: { t?: Date; never?: string }) {
 }
 
 function Keys({ principal }: { principal: string }) {
-  const keys = useQuery(AccessService.method.listKeys, { parent: `principals/${principal}` });
-  const rows = useMemo(() => keys.data?.keys ?? [], [keys.data]);
+  const keys = useAllPages(AccessService.method.listKeys, { parent: `principals/${principal}` }, (r) => r.keys);
+  const rows = useMemo(() => keys.data ?? [], [keys.data]);
   const columns = useMemo<ColumnDef<Key>[]>(
     () => [
       {

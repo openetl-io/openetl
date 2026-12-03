@@ -66,7 +66,7 @@ func pipelineVersion(ws string, p db.Pipeline, r db.ListPipelineVersionsRow) (*a
 func (s *Server) GetPipelineVersion(ctx context.Context, req *connect.Request[apiv1.GetPipelineVersionRequest]) (*connect.Response[apiv1.GetPipelineVersionResponse], error) {
 	pipeline, version, ok := strings.Cut(req.Msg.GetName(), "/versions/")
 	if !ok || version == "" || strings.Contains(version, "/") {
-		return nil, invalid("name %q isn't workspaces/{workspace}/pipelines/{pipeline}/versions/{version}", req.Msg.GetName())
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "name %q isn't workspaces/{workspace}/pipelines/{pipeline}/versions/{version}", req.Msg.GetName())
 	}
 	ws, p, err := s.getPipeline(ctx, pipeline)
 	if err != nil {
@@ -100,7 +100,7 @@ func (s *Server) ListPipelineVersions(ctx context.Context, req *connect.Request[
 		at, version, _ := strings.Cut(after, " ")
 		t, err := time.Parse(time.RFC3339Nano, at)
 		if err != nil || version == "" {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		params.BeforeTime, params.BeforeVersion = &t, version
 	}

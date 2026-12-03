@@ -17,6 +17,7 @@
     "connector-descriptor",
     "manifest",
     "events",
+    "api-errors",
     "quarantine-files",
     "built-in-connectors"
   ]

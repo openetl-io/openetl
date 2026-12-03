@@ -622,12 +622,17 @@ func (q *Queries) KeepPrincipal(ctx context.Context, arg KeepPrincipalParams) (u
 const listAPIKeys = `-- name: ListAPIKeys :many
 SELECT id, prefix, expire_time, last_used_time, create_time FROM api_keys
 WHERE org_id = $1 AND principal_id = $2
+  AND ($3::timestamptz IS NULL OR (create_time, id) > ($3, $4::uuid))
 ORDER BY create_time, id
+LIMIT $5
 `
 
 type ListAPIKeysParams struct {
 	OrgID       uuid.UUID
 	PrincipalID uuid.UUID
+	AfterTime   *time.Time
+	AfterID     uuid.UUID
+	MaxRows     int32
 }
 
 type ListAPIKeysRow struct {
@@ -638,8 +643,15 @@ type ListAPIKeysRow struct {
 	CreateTime   time.Time
 }
 
+// Oldest first, after the key (after_time, after_id) if given.
 func (q *Queries) ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]ListAPIKeysRow, error) {
-	rows, err := q.db.Query(ctx, listAPIKeys, arg.OrgID, arg.PrincipalID)
+	rows, err := q.db.Query(ctx, listAPIKeys,
+		arg.OrgID,
+		arg.PrincipalID,
+		arg.AfterTime,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -665,16 +677,22 @@ func (q *Queries) ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]Lis
 }
 
 const listDataPlanes = `-- name: ListDataPlanes :many
-SELECT id, create_time FROM data_planes WHERE org_id = $1 ORDER BY id
+SELECT id, create_time FROM data_planes WHERE org_id = $1 AND id > $2 ORDER BY id LIMIT $3
 `
+
+type ListDataPlanesParams struct {
+	OrgID   uuid.UUID
+	After   string
+	MaxRows int32
+}
 
 type ListDataPlanesRow struct {
 	ID         string
 	CreateTime time.Time
 }
 
-func (q *Queries) ListDataPlanes(ctx context.Context, orgID uuid.UUID) ([]ListDataPlanesRow, error) {
-	rows, err := q.db.Query(ctx, listDataPlanes, orgID)
+func (q *Queries) ListDataPlanes(ctx context.Context, arg ListDataPlanesParams) ([]ListDataPlanesRow, error) {
+	rows, err := q.db.Query(ctx, listDataPlanes, arg.OrgID, arg.After, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -776,12 +794,17 @@ func (q *Queries) ListRoleBindings(ctx context.Context, arg ListRoleBindingsPara
 const listRunnerTokens = `-- name: ListRunnerTokens :many
 SELECT id, prefix, last_used_time, create_time FROM runner_tokens
 WHERE org_id = $1 AND data_plane_id = $2
+  AND ($3::timestamptz IS NULL OR (create_time, id) > ($3, $4::uuid))
 ORDER BY create_time, id
+LIMIT $5
 `
 
 type ListRunnerTokensParams struct {
 	OrgID       uuid.UUID
 	DataPlaneID string
+	AfterTime   *time.Time
+	AfterID     uuid.UUID
+	MaxRows     int32
 }
 
 type ListRunnerTokensRow struct {
@@ -791,8 +814,15 @@ type ListRunnerTokensRow struct {
 	CreateTime   time.Time
 }
 
+// Oldest first, after the token (after_time, after_id) if given.
 func (q *Queries) ListRunnerTokens(ctx context.Context, arg ListRunnerTokensParams) ([]ListRunnerTokensRow, error) {
-	rows, err := q.db.Query(ctx, listRunnerTokens, arg.OrgID, arg.DataPlaneID)
+	rows, err := q.db.Query(ctx, listRunnerTokens,
+		arg.OrgID,
+		arg.DataPlaneID,
+		arg.AfterTime,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}

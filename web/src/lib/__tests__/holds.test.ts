@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { HoldSchema, HoldWayOut_Action } from "@/gen/openetl/api/v1/pipeline_pb";
+import { HoldSchema, HoldWayOutAction } from "@/gen/openetl/api/v1/pipeline_pb";
 import { heldWhat, holdCommand, holdState, refusalNote } from "../holds";
 
 const hold = (init: Parameters<typeof create<typeof HoldSchema>>[1] = {}) =>
@@ -42,11 +42,11 @@ describe("refusalNote", () => {
 describe("holdCommand", () => {
   it("names the workspace only when it isn't default", () => {
     const h = hold();
-    expect(holdCommand(HoldWayOut_Action.RELEASE, "default", "shop", h)).toBe("openetl holds release shop public.orders amount");
-    expect(holdCommand(HoldWayOut_Action.RELEASE_NEW_VERSION, "sales", "shop", h)).toBe(
+    expect(holdCommand(HoldWayOutAction.RELEASE, "default", "shop", h)).toBe("openetl holds release shop public.orders amount");
+    expect(holdCommand(HoldWayOutAction.RELEASE_NEW_VERSION, "sales", "shop", h)).toBe(
       "openetl holds release --new-version --workspace sales shop public.orders amount",
     );
-    expect(holdCommand(HoldWayOut_Action.DISCARD, "sales", "shop", h)).toBe("openetl holds discard --workspace sales shop public.orders amount");
-    expect(holdCommand(HoldWayOut_Action.UNSPECIFIED, "default", "shop", h)).toBeUndefined();
+    expect(holdCommand(HoldWayOutAction.DISCARD, "sales", "shop", h)).toBe("openetl holds discard --workspace sales shop public.orders amount");
+    expect(holdCommand(HoldWayOutAction.UNSPECIFIED, "default", "shop", h)).toBeUndefined();
   });
 });

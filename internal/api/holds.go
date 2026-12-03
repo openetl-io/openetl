@@ -30,17 +30,40 @@ func (s *Server) ListHolds(ctx context.Context, req *connect.Request[apiv1.ListH
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Store.ListHolds(ctx, db.ListHoldsParams{OrgID: s.Tenant.Org, PipelineID: p.ID})
+	after, n, err := page(req.Msg.GetPageSize(), req.Msg.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*apiv1.Hold, len(rows))
+	params := db.ListHoldsParams{OrgID: s.Tenant.Org, PipelineID: p.ID, MaxRows: n}
+	if after != "" {
+		// stream NUL column NUL whole|cells: names may hold any character
+		// but NUL.
+		parts := strings.Split(after, "\x00")
+		if len(parts) != 3 || parts[2] != "whole" && parts[2] != "cells" {
+			return nil, badPageToken()
+		}
+		params.AfterStream, params.AfterColumn, params.AfterCells = parts[0], parts[1], parts[2] == "cells"
+	}
+	rows, err := s.Store.ListHolds(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	res := &apiv1.ListHoldsResponse{}
+	if len(rows) == int(n) {
+		rows = rows[:n-1]
+		last, kind := rows[len(rows)-1], "cells"
+		if last.Whole {
+			kind = "whole"
+		}
+		res.NextPageToken = nextToken(last.Stream + "\x00" + last.ColumnName + "\x00" + kind)
+	}
+	res.Holds = make([]*apiv1.Hold, len(rows))
 	for i, r := range rows {
-		if out[i], err = hold(r); err != nil {
+		if res.Holds[i], err = hold(r); err != nil {
 			return nil, err
 		}
 	}
-	return connect.NewResponse(&apiv1.ListHoldsResponse{Holds: out}), nil
+	return connect.NewResponse(res), nil
 }
 
 func hold(r db.ListHoldsRow) (*apiv1.Hold, error) {
@@ -147,7 +170,9 @@ func (s *Server) release(ctx context.Context, parent, stream, column string, dis
 		if err := q.LockHoldReleases(ctx, db.LockHoldReleasesParams{OrgID: s.Tenant.Org, PipelineID: p.ID, Stream: stream, ColumnName: column}); err != nil {
 			return err
 		}
-		rows, err := q.ListHolds(ctx, db.ListHoldsParams{OrgID: s.Tenant.Org, PipelineID: p.ID})
+		// A column has at most two holds: the column held whole, and its
+		// cells.
+		rows, err := q.ListHolds(ctx, db.ListHoldsParams{OrgID: s.Tenant.Org, PipelineID: p.ID, Stream: &stream, ColumnName: &column, MaxRows: 2})
 		if err != nil {
 			return err
 		}
@@ -174,9 +199,9 @@ func (s *Server) release(ctx context.Context, parent, stream, column string, dis
 		}
 		switch {
 		case newVersion && !whole && discarded:
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the hold on %s.%s is discarded, so it can't go to a new version; release it to deliver the column again", stream, column))
+			return fail(apiv1.ErrorReason_HOLD_STATE_CONFLICT, "the hold on %s.%s is discarded, so it can't go to a new version; release it to deliver the column again", stream, column)
 		case newVersion && !whole:
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s.%s isn't held whole, so it can't go to a new version", stream, column))
+			return fail(apiv1.ErrorReason_HOLD_STATE_CONFLICT, "%s.%s isn't held whole, so it can't go to a new version", stream, column)
 		}
 		for _, r := range rows {
 			if r.Stream != stream || r.ColumnName != column {
@@ -219,7 +244,7 @@ func (s *Server) release(ctx context.Context, parent, stream, column string, dis
 				case got.NewVersion:
 					was = "release to a new version"
 				}
-				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("a %s of the hold on %s.%s waits for the pipeline's next run", was, stream, column))
+				return fail(apiv1.ErrorReason_HOLD_STATE_CONFLICT, "a %s of the hold on %s.%s waits for the pipeline's next run", was, stream, column)
 			}
 			r.ReleaseID, r.ReleaseDiscards = &got.ID, &got.Discard
 			if out == nil {
@@ -237,16 +262,16 @@ func (s *Server) release(ctx context.Context, parent, stream, column string, dis
 				return err
 			}
 			if n == 0 {
-				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the hold on %s.%s is being released, and the server has no record of the release to discard", stream, column))
+				return fail(apiv1.ErrorReason_HOLD_STATE_CONFLICT, "the hold on %s.%s is being released, and the server has no record of the release to discard", stream, column)
 			}
 		}
 		switch {
 		case !found:
 			return notFound("stream %s of %s holds nothing in column %s", stream, parent, column)
 		case out == nil && discard:
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the hold on %s.%s is already discarded", stream, column))
+			return fail(apiv1.ErrorReason_HOLD_STATE_CONFLICT, "the hold on %s.%s is already discarded", stream, column)
 		case out == nil:
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the hold on %s.%s is being released; to drop what it hasn't patched in once the stream stops holding, discard it", stream, column))
+			return fail(apiv1.ErrorReason_HOLD_STATE_CONFLICT, "the hold on %s.%s is being released; to drop what it hasn't patched in once the stream stops holding, discard it", stream, column)
 		}
 		return nil
 	})

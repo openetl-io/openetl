@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,7 +36,7 @@ func parseOrgName(name, collection, sub string) (id, subID string, err error) {
 		if sub != "" {
 			pattern += "/" + sub + "/{id}"
 		}
-		return "", "", invalid("name %q isn't %s", name, pattern)
+		return "", "", fail(apiv1.ErrorReason_INVALID_NAME, "name %q isn't %s", name, pattern)
 	}
 	if sub != "" {
 		subID = parts[3]
@@ -136,7 +135,7 @@ func (s *Server) changeOwner(ctx context.Context, q *db.Queries, p db.Principal)
 }
 
 func lastOwner(name string) error {
-	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is the org's last owner; make another owner first", name))
+	return fail(apiv1.ErrorReason_LAST_OWNER, "%s is the org's last owner; make another owner first", name)
 }
 
 func (s *Server) CreatePrincipal(ctx context.Context, req *connect.Request[apiv1.CreatePrincipalRequest]) (*connect.Response[apiv1.CreatePrincipalResponse], error) {
@@ -158,7 +157,7 @@ func (s *Server) CreatePrincipal(ctx context.Context, req *connect.Request[apiv1
 		OrgID: s.Tenant.Org, ID: p.ID, Name: id, Type: typ, DisplayName: p.DisplayName, Email: p.Email,
 	})
 	if store.IsUniqueViolation(err) {
-		return nil, connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("%s exists", principalName(id)))
+		return nil, fail(apiv1.ErrorReason_RESOURCE_EXISTS, "%s exists", principalName(id))
 	}
 	if err != nil {
 		return nil, err
@@ -393,11 +392,24 @@ func (s *Server) ListKeys(ctx context.Context, req *connect.Request[apiv1.ListKe
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Store.ListAPIKeys(ctx, db.ListAPIKeysParams{OrgID: s.Tenant.Org, PrincipalID: p.ID})
+	after, n, err := page(req.Msg.GetPageSize(), req.Msg.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	params := db.ListAPIKeysParams{OrgID: s.Tenant.Org, PrincipalID: p.ID, MaxRows: n}
+	if params.AfterTime, params.AfterID, err = timeCursor(after); err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.ListAPIKeys(ctx, params)
 	if err != nil {
 		return nil, err
 	}
 	res := &apiv1.ListKeysResponse{}
+	if len(rows) == int(n) {
+		rows = rows[:n-1]
+		last := rows[len(rows)-1]
+		res.NextPageToken = nextToken(timeToken(last.CreateTime, last.ID))
+	}
 	for _, r := range rows {
 		res.Keys = append(res.Keys, keyResource(p.Name, r.ID, r.Prefix, r.ExpireTime, r.LastUsedTime, r.CreateTime))
 	}
@@ -433,12 +445,20 @@ func (s *Server) DeleteKey(ctx context.Context, req *connect.Request[apiv1.Delet
 	return connect.NewResponse(&apiv1.DeleteKeyResponse{}), nil
 }
 
-func (s *Server) ListDataPlanes(ctx context.Context, _ *connect.Request[apiv1.ListDataPlanesRequest]) (*connect.Response[apiv1.ListDataPlanesResponse], error) {
-	rows, err := s.Store.ListDataPlanes(ctx, s.Tenant.Org)
+func (s *Server) ListDataPlanes(ctx context.Context, req *connect.Request[apiv1.ListDataPlanesRequest]) (*connect.Response[apiv1.ListDataPlanesResponse], error) {
+	after, n, err := page(req.Msg.GetPageSize(), req.Msg.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.ListDataPlanes(ctx, db.ListDataPlanesParams{OrgID: s.Tenant.Org, After: after, MaxRows: n})
 	if err != nil {
 		return nil, err
 	}
 	res := &apiv1.ListDataPlanesResponse{}
+	if len(rows) == int(n) {
+		rows = rows[:n-1]
+		res.NextPageToken = nextToken(rows[len(rows)-1].ID)
+	}
 	for _, r := range rows {
 		res.DataPlanes = append(res.DataPlanes, &apiv1.DataPlane{Name: "dataPlanes/" + r.ID, CreateTime: timestamppb.New(r.CreateTime)})
 	}
@@ -485,11 +505,24 @@ func (s *Server) ListRunnerTokens(ctx context.Context, req *connect.Request[apiv
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Store.ListRunnerTokens(ctx, db.ListRunnerTokensParams{OrgID: s.Tenant.Org, DataPlaneID: dp})
+	after, n, err := page(req.Msg.GetPageSize(), req.Msg.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	params := db.ListRunnerTokensParams{OrgID: s.Tenant.Org, DataPlaneID: dp, MaxRows: n}
+	if params.AfterTime, params.AfterID, err = timeCursor(after); err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.ListRunnerTokens(ctx, params)
 	if err != nil {
 		return nil, err
 	}
 	res := &apiv1.ListRunnerTokensResponse{}
+	if len(rows) == int(n) {
+		rows = rows[:n-1]
+		last := rows[len(rows)-1]
+		res.NextPageToken = nextToken(timeToken(last.CreateTime, last.ID))
+	}
 	for _, r := range rows {
 		res.Tokens = append(res.Tokens, tokenResource(dp, r.ID, r.Prefix, r.LastUsedTime, r.CreateTime))
 	}

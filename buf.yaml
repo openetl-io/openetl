@@ -5,5 +5,10 @@ deps:
   - buf.build/googleapis/googleapis
 lint:
   use: [STANDARD]
+  # Each ErrorReason value is the reason exactly as google.rpc.ErrorInfo
+  # carries it.
+  ignore_only:
+    ENUM_VALUE_PREFIX:
+      - proto/openetl/api/v1/error_reason.proto
 breaking:
   use: [FILE]

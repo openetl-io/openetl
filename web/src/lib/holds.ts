@@ -1,4 +1,4 @@
-import { HoldWayOut_Action, type Hold } from "@/gen/openetl/api/v1/pipeline_pb";
+import { HoldWayOutAction, type Hold } from "@/gen/openetl/api/v1/pipeline_pb";
 
 export type HoldState = "held" | "pending" | "releasing" | "refused" | "discarded";
 
@@ -39,14 +39,14 @@ export function refusalNote(h: Hold) {
   return `Its last release didn't clear it: ${reason}. Release it again once that's fixed.`;
 }
 
-const subcommands: Partial<Record<HoldWayOut_Action, string>> = {
-  [HoldWayOut_Action.RELEASE]: "release",
-  [HoldWayOut_Action.RELEASE_NEW_VERSION]: "release --new-version",
-  [HoldWayOut_Action.DISCARD]: "discard",
+const subcommands: Partial<Record<HoldWayOutAction, string>> = {
+  [HoldWayOutAction.RELEASE]: "release",
+  [HoldWayOutAction.RELEASE_NEW_VERSION]: "release --new-version",
+  [HoldWayOutAction.DISCARD]: "discard",
 };
 
 /** The CLI command for a way out of a hold; workspace and pipeline are IDs. */
-export function holdCommand(action: HoldWayOut_Action, workspace: string, pipeline: string, h: Hold) {
+export function holdCommand(action: HoldWayOutAction, workspace: string, pipeline: string, h: Hold) {
   const sub = subcommands[action];
   if (!sub) return undefined;
   const ws = workspace === "default" ? "" : `--workspace ${workspace} `;

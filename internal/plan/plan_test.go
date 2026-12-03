@@ -347,13 +347,13 @@ func TestPipeline(t *testing.T) {
 			var got []string
 			for _, s := range streams {
 				level := strings.ToLower(strings.TrimPrefix(s.GetLevel().String(), "DELIVERY_LEVEL_"))
-				if s.GetDedupe() {
+				if s.GetDedupe() != apiv1.ApplyDedupe_APPLY_DEDUPE_NONE {
 					level += "+dedupe"
 				}
 				if s.GetCollapse() {
 					level += "+collapse"
 				}
-				if s.GetTypeChanges() {
+				if s.GetTypeChanges() == apiv1.TypeChanges_TYPE_CHANGES_ALLOW {
 					level += "+types"
 				}
 				got = append(got, s.GetName()+" "+level+" "+s.GetReason())
@@ -507,18 +507,20 @@ func TestTransformOutputs(t *testing.T) {
 	// incremental, so nothing is overwritten or exact.
 	plans, problems, _ := Pipeline(spark(), cat, warehouse)
 	if len(problems) != 0 || len(plans) != 2 || plans[0].GetName() != "orders" || plans[0].GetWrite() != apiv1.WriteMode_WRITE_MODE_APPEND ||
-		plans[0].GetLevel() != apiv1.DeliveryLevel_DELIVERY_LEVEL_AT_LEAST_ONCE || plans[0].GetDedupe() || plans[1].GetName() != "events" {
+		plans[0].GetLevel() != apiv1.DeliveryLevel_DELIVERY_LEVEL_AT_LEAST_ONCE || plans[0].GetDedupe() != apiv1.ApplyDedupe_APPLY_DEDUPE_NONE ||
+		plans[1].GetName() != "events" {
 		t.Errorf("plans = %v, problems = %v", plans, problems)
 	}
 	merged := spark(&apiv1.TransformOutput{Name: "enriched", PrimaryKey: []string{"order_id"}, Write: apiv1.WriteMode_WRITE_MODE_MERGE, Require: apiv1.DeliveryLevel_DELIVERY_LEVEL_EFFECTIVELY_ONCE})
 	plans, problems, warnings := Pipeline(merged, cat, warehouse)
-	if len(problems) != 0 || len(plans) != 1 || plans[0].GetLevel() != apiv1.DeliveryLevel_DELIVERY_LEVEL_EFFECTIVELY_ONCE || plans[0].GetTypeChanges() || len(warnings) != 0 {
+	if len(problems) != 0 || len(plans) != 1 || plans[0].GetLevel() != apiv1.DeliveryLevel_DELIVERY_LEVEL_EFFECTIVELY_ONCE ||
+		plans[0].GetTypeChanges() != apiv1.TypeChanges_TYPE_CHANGES_REFUSE || len(warnings) != 0 {
 		t.Errorf("plans = %v, problems = %v, warnings = %v", plans, problems, warnings)
 	}
 	// Outputs take the destination's typeChanges.
 	merged.Destination = &apiv1.PipelineDestination{TypeChanges: apiv1.TypeChanges_TYPE_CHANGES_ALLOW}
 	plans, _, warnings = Pipeline(merged, cat, warehouse)
-	if !plans[0].GetTypeChanges() || len(warnings) != 1 || !strings.Contains(warnings[0].GetMessage(), "typeChanges: allow lets") {
+	if plans[0].GetTypeChanges() != apiv1.TypeChanges_TYPE_CHANGES_ALLOW || len(warnings) != 1 || !strings.Contains(warnings[0].GetMessage(), "typeChanges: allow lets") {
 		t.Errorf("plans = %v, warnings = %v", plans, warnings)
 	}
 	exactly := spark(&apiv1.TransformOutput{Name: "enriched", Require: apiv1.DeliveryLevel_DELIVERY_LEVEL_EXACTLY_ONCE})

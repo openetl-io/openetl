@@ -369,13 +369,19 @@ func runKey(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		res, err := c.ListKeys(ctx, connect.NewRequest(&apiv1.ListKeysRequest{Parent: "principals/" + a[0]}))
+		keys, err := allPages(func(token string) ([]*apiv1.Key, string, error) {
+			res, err := c.ListKeys(ctx, connect.NewRequest(&apiv1.ListKeysRequest{Parent: "principals/" + a[0], PageSize: listPageSize, PageToken: token}))
+			if err != nil {
+				return nil, "", err
+			}
+			return res.Msg.GetKeys(), res.Msg.GetNextPageToken(), nil
+		})
 		if err != nil {
 			return err
 		}
 		tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(tw, "ID\tPREFIX\tCREATED\tLAST USED\tEXPIRES")
-		for _, k := range res.Msg.GetKeys() {
+		for _, k := range keys {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", k.GetName()[strings.LastIndex(k.GetName(), "/")+1:], k.GetPrefix(), when(k.GetCreateTime()), when(k.GetLastUsedTime()), when(k.GetExpireTime()))
 		}
 		return tw.Flush()
@@ -418,11 +424,17 @@ func runDataPlane(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		res, err := c.ListDataPlanes(ctx, connect.NewRequest(&apiv1.ListDataPlanesRequest{}))
+		planes, err := allPages(func(token string) ([]*apiv1.DataPlane, string, error) {
+			res, err := c.ListDataPlanes(ctx, connect.NewRequest(&apiv1.ListDataPlanesRequest{PageSize: listPageSize, PageToken: token}))
+			if err != nil {
+				return nil, "", err
+			}
+			return res.Msg.GetDataPlanes(), res.Msg.GetNextPageToken(), nil
+		})
 		if err != nil {
 			return err
 		}
-		for _, dp := range res.Msg.GetDataPlanes() {
+		for _, dp := range planes {
 			fmt.Fprintln(out, strings.TrimPrefix(dp.GetName(), "dataPlanes/"))
 		}
 		return nil
@@ -452,13 +464,19 @@ func runDataPlane(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		res, err := c.ListRunnerTokens(ctx, connect.NewRequest(&apiv1.ListRunnerTokensRequest{Parent: "dataPlanes/" + a[0]}))
+		tokens, err := allPages(func(token string) ([]*apiv1.RunnerToken, string, error) {
+			res, err := c.ListRunnerTokens(ctx, connect.NewRequest(&apiv1.ListRunnerTokensRequest{Parent: "dataPlanes/" + a[0], PageSize: listPageSize, PageToken: token}))
+			if err != nil {
+				return nil, "", err
+			}
+			return res.Msg.GetTokens(), res.Msg.GetNextPageToken(), nil
+		})
 		if err != nil {
 			return err
 		}
 		tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(tw, "ID\tPREFIX\tCREATED\tLAST USED")
-		for _, t := range res.Msg.GetTokens() {
+		for _, t := range tokens {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", t.GetName()[strings.LastIndex(t.GetName(), "/")+1:], t.GetPrefix(), when(t.GetCreateTime()), when(t.GetLastUsedTime()))
 		}
 		return tw.Flush()

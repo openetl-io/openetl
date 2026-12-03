@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -71,7 +70,7 @@ func (s *Server) applySparkCluster(ctx context.Context, q *db.Queries, doc *spec
 func pinSparkCluster(ctx context.Context, q *db.Queries, org, wsID uuid.UUID, workspace, cluster string, code *apiv1.SparkCode) (string, bool, error) {
 	c, err := q.ShareSparkCluster(ctx, db.ShareSparkClusterParams{OrgID: org, WorkspaceID: wsID, Name: cluster})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, invalid("Spark cluster %q doesn't exist in workspace %q", cluster, workspace)
+		return "", false, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "Spark cluster %q doesn't exist in workspace %q", cluster, workspace)
 	}
 	if err != nil {
 		return "", false, err
@@ -81,7 +80,7 @@ func pinSparkCluster(ctx context.Context, q *db.Queries, org, wsID uuid.UUID, wo
 		return "", false, err
 	}
 	if strings.HasPrefix(cs.GetSubmit().GetMaster(), "spark://") && code.GetPython() != "" {
-		return "", false, invalid("Spark cluster %q is a standalone master, which can't run a Python application in cluster deploy mode; use a jar, or a YARN, Kubernetes or EMR cluster", cluster)
+		return "", false, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "Spark cluster %q is a standalone master, which can't run a Python application in cluster deploy mode; use a jar, or a YARN, Kubernetes or EMR cluster", cluster)
 	}
 	return c.Version, cs.GetEmr() != nil, nil
 }
@@ -196,7 +195,7 @@ func (s *Server) DeleteSparkCluster(ctx context.Context, req *connect.Request[ap
 			return err
 		}
 		if u := users[id]; len(u) > 0 {
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is used by %s", req.Msg.GetName(), strings.Join(u, ", ")))
+			return inUseBy(req.Msg.GetName(), u)
 		}
 		return q.DeleteSparkCluster(ctx, db.DeleteSparkClusterParams{OrgID: s.Tenant.Org, ID: cur.ID})
 	})

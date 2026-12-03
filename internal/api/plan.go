@@ -44,7 +44,7 @@ func (s *Server) bind(kind, name string, v *connectorhost.Version, config *struc
 	}
 	props, known, err := connectorhost.SecretProperties(kind, name, env)
 	if err != nil {
-		return nil, invalid("%v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%v", err)
 	}
 	secrets, masked, err := bindSecrets(config, props, known)
 	if err != nil {
@@ -61,7 +61,7 @@ func (s *Server) bind(kind, name string, v *connectorhost.Version, config *struc
 		b.destination, err = connectorhost.NewDestination(name, cfg, env)
 	}
 	if err != nil {
-		return nil, invalid("%v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%v", err)
 	}
 	return b, nil
 }
@@ -279,7 +279,7 @@ func refuse(ch *changes, plans []*apiv1.PipelinePlan) error {
 	if len(lines) == 0 {
 		return nil
 	}
-	return connect.NewError(connect.CodeFailedPrecondition, errors.New("the plan fails, so nothing was applied:\n"+strings.Join(lines, "\n")))
+	return fail(apiv1.ErrorReason_PLAN_FAILED, "the plan fails, so nothing was applied:\n%s", strings.Join(lines, "\n"))
 }
 
 // planWorkers is how many workers the job's attempts run on, as far as the

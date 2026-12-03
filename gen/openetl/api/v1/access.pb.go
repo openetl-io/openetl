@@ -1227,6 +1227,8 @@ type ListKeysRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// principals/{principal}
 	Parent        string `protobuf:"bytes,1,opt,name=parent,proto3" json:"parent,omitempty"`
+	PageSize      int32  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1268,9 +1270,24 @@ func (x *ListKeysRequest) GetParent() string {
 	return ""
 }
 
+func (x *ListKeysRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListKeysRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListKeysResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Keys          []*Key                 `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1310,6 +1327,13 @@ func (x *ListKeysResponse) GetKeys() []*Key {
 		return x.Keys
 	}
 	return nil
+}
+
+func (x *ListKeysResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 type DeleteKeyRequest struct {
@@ -1447,6 +1471,8 @@ func (x *DataPlane) GetCreateTime() *timestamppb.Timestamp {
 
 type ListDataPlanesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	PageSize      int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string                 `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1481,9 +1507,24 @@ func (*ListDataPlanesRequest) Descriptor() ([]byte, []int) {
 	return file_openetl_api_v1_access_proto_rawDescGZIP(), []int{26}
 }
 
+func (x *ListDataPlanesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListDataPlanesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListDataPlanesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DataPlanes    []*DataPlane           `protobuf:"bytes,1,rep,name=data_planes,json=dataPlanes,proto3" json:"data_planes,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1523,6 +1564,13 @@ func (x *ListDataPlanesResponse) GetDataPlanes() []*DataPlane {
 		return x.DataPlanes
 	}
 	return nil
+}
+
+func (x *ListDataPlanesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 // A data plane's runners call DataPlaneService with it, as
@@ -1699,6 +1747,8 @@ type ListRunnerTokensRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// dataPlanes/{data_plane}
 	Parent        string `protobuf:"bytes,1,opt,name=parent,proto3" json:"parent,omitempty"`
+	PageSize      int32  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1740,9 +1790,24 @@ func (x *ListRunnerTokensRequest) GetParent() string {
 	return ""
 }
 
+func (x *ListRunnerTokensRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListRunnerTokensRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListRunnerTokensResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tokens        []*RunnerToken         `protobuf:"bytes,1,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1782,6 +1847,13 @@ func (x *ListRunnerTokensResponse) GetTokens() []*RunnerToken {
 		return x.Tokens
 	}
 	return nil
+}
+
+func (x *ListRunnerTokensResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 type DeleteRunnerTokenRequest struct {
@@ -2687,22 +2759,30 @@ const file_openetl_api_v1_access_proto_rawDesc = "" +
 	"expireTime\"R\n" +
 	"\x11CreateKeyResponse\x12%\n" +
 	"\x03key\x18\x01 \x01(\v2\x13.openetl.api.v1.KeyR\x03key\x12\x16\n" +
-	"\x06secret\x18\x02 \x01(\tR\x06secret\")\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"e\n" +
 	"\x0fListKeysRequest\x12\x16\n" +
-	"\x06parent\x18\x01 \x01(\tR\x06parent\";\n" +
+	"\x06parent\x18\x01 \x01(\tR\x06parent\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"c\n" +
 	"\x10ListKeysResponse\x12'\n" +
-	"\x04keys\x18\x01 \x03(\v2\x13.openetl.api.v1.KeyR\x04keys\"&\n" +
+	"\x04keys\x18\x01 \x03(\v2\x13.openetl.api.v1.KeyR\x04keys\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"&\n" +
 	"\x10DeleteKeyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x13\n" +
 	"\x11DeleteKeyResponse\"\\\n" +
 	"\tDataPlane\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12;\n" +
 	"\vcreate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"createTime\"\x17\n" +
-	"\x15ListDataPlanesRequest\"T\n" +
+	"createTime\"S\n" +
+	"\x15ListDataPlanesRequest\x12\x1b\n" +
+	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\"|\n" +
 	"\x16ListDataPlanesResponse\x12:\n" +
 	"\vdata_planes\x18\x01 \x03(\v2\x19.openetl.api.v1.DataPlaneR\n" +
-	"dataPlanes\"\xb8\x01\n" +
+	"dataPlanes\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xb8\x01\n" +
 	"\vRunnerToken\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06prefix\x18\x02 \x01(\tR\x06prefix\x12;\n" +
@@ -2713,11 +2793,15 @@ const file_openetl_api_v1_access_proto_rawDesc = "" +
 	"\x06parent\x18\x01 \x01(\tR\x06parent\"f\n" +
 	"\x19CreateRunnerTokenResponse\x121\n" +
 	"\x05token\x18\x01 \x01(\v2\x1b.openetl.api.v1.RunnerTokenR\x05token\x12\x16\n" +
-	"\x06secret\x18\x02 \x01(\tR\x06secret\"1\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"m\n" +
 	"\x17ListRunnerTokensRequest\x12\x16\n" +
-	"\x06parent\x18\x01 \x01(\tR\x06parent\"O\n" +
+	"\x06parent\x18\x01 \x01(\tR\x06parent\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"w\n" +
 	"\x18ListRunnerTokensResponse\x123\n" +
-	"\x06tokens\x18\x01 \x03(\v2\x1b.openetl.api.v1.RunnerTokenR\x06tokens\".\n" +
+	"\x06tokens\x18\x01 \x03(\v2\x1b.openetl.api.v1.RunnerTokenR\x06tokens\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\".\n" +
 	"\x18DeleteRunnerTokenRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x1b\n" +
 	"\x19DeleteRunnerTokenResponse\"0\n" +

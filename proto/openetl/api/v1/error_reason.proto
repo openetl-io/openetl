@@ -1,0 +1,171 @@
+syntax = "proto3";
+
+package openetl.api.v1;
+
+option go_package = "github.com/openetl-io/openetl/gen/openetl/api/v1;apiv1";
+
+// ErrorReason is why a call failed. Every error the API returns, but an
+// internal one, carries a google.rpc.ErrorInfo whose reason is one of these
+// names, such as RESOURCE_IN_USE, and whose domain is openetl.io. Each
+// reason comes with one status code, which its comment starts with, and its
+// metadata holds the keys the comment names. Codes and reasons are stable;
+// messages are for people, and change.
+//
+// The values aren't prefixed with the enum's name, so that each one is the
+// reason exactly as ErrorInfo carries it.
+enum ErrorReason {
+  ERROR_REASON_UNSPECIFIED = 0;
+
+  // INVALID_ARGUMENT: a resource's name, a parent or an ID in the request
+  // isn't in the form the call takes.
+  INVALID_NAME = 1;
+  // INVALID_ARGUMENT: page_token isn't one that the same list returned.
+  INVALID_PAGE_TOKEN = 2;
+  // INVALID_ARGUMENT: a field of the request is missing, or has a value the
+  // call doesn't take.
+  INVALID_FIELD = 3;
+  // INVALID_ARGUMENT: a document, spec or config in the request doesn't
+  // parse, or breaks a rule of its kind.
+  INVALID_DOCUMENT = 4;
+  // INVALID_ARGUMENT: the request or one of its documents names a resource
+  // that doesn't exist, such as a source, a secret, a workspace, a data
+  // plane, a cluster or a connector version.
+  REFERENCE_NOT_FOUND = 5;
+  // INVALID_ARGUMENT: a connector version was applied before with other
+  // content, roles or metadata. Versions don't change, so apply a new one.
+  VERSION_EXISTS = 6;
+  // INVALID_ARGUMENT: a connector's versions come from another repository
+  // than the one this version names. Apply it with --transfer to move the
+  // name.
+  REPOSITORY_MISMATCH = 7;
+  // INVALID_ARGUMENT: a new password breaks the password rules.
+  PASSWORD_REJECTED = 8;
+  // INVALID_ARGUMENT: the current password given to change it is wrong.
+  WRONG_PASSWORD = 9;
+  // INVALID_ARGUMENT: a connector operation, such as a check or a discover,
+  // couldn't run because the connector's config isn't valid. Metadata: code,
+  // the error's taxonomy code.
+  CONNECTOR_CONFIG_INVALID = 10;
+
+  // FAILED_PRECONDITION: the resource can't be deleted while others use it.
+  // Metadata: used_by, the resources that use it, separated by commas.
+  RESOURCE_IN_USE = 11;
+  // FAILED_PRECONDITION: the change would leave the org without an owner.
+  LAST_OWNER = 12;
+  // FAILED_PRECONDITION: the pipeline is paused; resume it first.
+  PIPELINE_PAUSED = 13;
+  // FAILED_PRECONDITION: the pipeline is continuous, so it has no syncs to
+  // start.
+  PIPELINE_CONTINUOUS = 14;
+  // FAILED_PRECONDITION: a sync of the pipeline is running.
+  SYNC_RUNNING = 15;
+  // FAILED_PRECONDITION: the pipeline's plan fails, so nothing was applied.
+  PLAN_FAILED = 16;
+  // FAILED_PRECONDITION: the stream can't be paused on its own.
+  STREAM_NOT_PAUSABLE = 17;
+  // FAILED_PRECONDITION: the incident is resolved already.
+  INCIDENT_RESOLVED = 18;
+  // FAILED_PRECONDITION: the webhook is disabled; enable it first.
+  WEBHOOK_DISABLED = 19;
+  // FAILED_PRECONDITION: the hold's state doesn't take the release or the
+  // discard, such as a discard of a hold that's discarded already.
+  HOLD_STATE_CONFLICT = 20;
+  // FAILED_PRECONDITION: the pipeline's Flink job keeps state of its own,
+  // which a reset or a rewind wouldn't change.
+  RESET_NOT_SUPPORTED = 21;
+  // FAILED_PRECONDITION: the size is larger than any runner of the
+  // pipeline's data plane and pool can take.
+  SIZE_EXCEEDS_RUNNERS = 22;
+  // FAILED_PRECONDITION: the server isn't set up for the call, such as one
+  // without a secrets key asked to store a secret's value.
+  SERVER_NOT_CONFIGURED = 23;
+  // FAILED_PRECONDITION: a connector operation, such as a check or a
+  // discover, failed. Metadata: code, the error's taxonomy code.
+  CONNECTOR_FAILED = 24;
+  // FAILED_PRECONDITION: the data plane can't return the quarantine file's
+  // lines, such as when its first line is too large.
+  FILE_UNREADABLE = 25;
+  // FAILED_PRECONDITION: a runner asked for a credential to fetch from a
+  // URL, and the connector source it comes from can't give one, such as
+  // when its secret is gone.
+  FETCH_CREDENTIAL_UNAVAILABLE = 26;
+  // FAILED_PRECONDITION: sign-in is off on this server.
+  SIGN_IN_OFF = 27;
+  // FAILED_PRECONDITION: the password link was used already, has expired,
+  // or was replaced by a newer one.
+  PASSWORD_LINK_INVALID = 28;
+  // FAILED_PRECONDITION: the principal has no password to sign in with or
+  // to change: it's a service account, it has no email, or no password was
+  // set.
+  PASSWORD_UNAVAILABLE = 29;
+  // FAILED_PRECONDITION: the password is locked after too many wrong tries.
+  PASSWORD_LOCKED = 30;
+  // FAILED_PRECONDITION: the password was reset or locked while the call
+  // checked it; sign in again.
+  PASSWORD_CHANGED = 31;
+
+  // NOT_FOUND: the resource doesn't exist.
+  RESOURCE_NOT_FOUND = 32;
+
+  // ALREADY_EXISTS: a resource with the name exists.
+  RESOURCE_EXISTS = 33;
+
+  // ABORTED: the etag doesn't match; the resource changed since it was
+  // read.
+  ETAG_MISMATCH = 34;
+  // ABORTED: the request conflicted with another one and changed nothing;
+  // try again.
+  CONCURRENT_CHANGE = 35;
+
+  // UNAVAILABLE: no runner of the data plane took the work in time.
+  // Metadata: data_plane.
+  NO_RUNNER = 36;
+  // UNAVAILABLE: a connector operation couldn't reach what the connector
+  // connects to, or was rate limited; try again. Metadata: code, the
+  // error's taxonomy code.
+  CONNECTOR_UNAVAILABLE = 37;
+  // UNAVAILABLE: a runner of the data plane couldn't do the work, such as
+  // reading a sync's log; try again.
+  DATA_PLANE_UNAVAILABLE = 38;
+  // UNAVAILABLE: the change was stored, but what runs pipelines couldn't be
+  // told; make the call again.
+  ORCHESTRATION_UNAVAILABLE = 39;
+  // UNAVAILABLE: the audit log couldn't record the call, so it wasn't
+  // made; try again.
+  AUDIT_UNAVAILABLE = 40;
+  // UNAVAILABLE: a registry or GitHub couldn't be reached, or didn't give
+  // what was asked for.
+  REGISTRY_UNAVAILABLE = 41;
+
+  // DEADLINE_EXCEEDED: the data plane didn't finish the work in time.
+  DATA_PLANE_TIMEOUT = 42;
+
+  // RESOURCE_EXHAUSTED: too many sign-ins from the client's address; try
+  // again in a minute.
+  SIGN_IN_RATE_LIMITED = 43;
+
+  // PERMISSION_DENIED: the caller doesn't have the permission the call
+  // needs. Metadata: permission; role, the least role that has it; and
+  // workspace, workspaces/{workspace}, or empty for the org.
+  MISSING_PERMISSION = 44;
+  // PERMISSION_DENIED: the call isn't one any caller may make this way.
+  PROCEDURE_NOT_ALLOWED = 45;
+  // PERMISSION_DENIED: a runner token was used for another data plane's
+  // work.
+  WRONG_DATA_PLANE = 46;
+  // PERMISSION_DENIED: the call came from a web page of another site, or
+  // named the server by a host it doesn't answer to.
+  ORIGIN_REFUSED = 47;
+
+  // UNAUTHENTICATED: the call has no credential, and needs one.
+  CREDENTIAL_MISSING = 48;
+  // UNAUTHENTICATED: the credential isn't known, has expired, belongs to a
+  // disabled principal, or isn't the kind the service takes.
+  CREDENTIAL_INVALID = 49;
+  // UNAUTHENTICATED: the email or the password is wrong, or the account is
+  // locked.
+  SIGN_IN_FAILED = 50;
+
+  // CANCELED: the caller canceled the call.
+  CANCELED = 51;
+}

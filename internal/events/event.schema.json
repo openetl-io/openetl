@@ -4,38 +4,16 @@
   "title": "openetl platform event",
   "description": "The body of a webhook's delivery of one platform event, laid out as Standard Webhooks says. Resources are named as the API names them, such as `workspaces/default/pipelines/shop`.",
   "type": "object",
-  "required": ["type", "timestamp", "data"],
+  "required": ["id", "type", "timestamp", "data"],
   "additionalProperties": true,
   "properties": {
+    "id": {
+      "description": "The event's ID, unique among events, which the delivery's `webhook-id` header carries too. Every delivery of the event, retries included, has the same ID.",
+      "type": "string"
+    },
     "type": {
-      "description": "What happened.",
-      "type": "string",
-      "enum": [
-        "sync.started",
-        "sync.succeeded",
-        "sync.failed",
-        "sync.stopped",
-        "pipeline.created",
-        "pipeline.updated",
-        "pipeline.deleted",
-        "pipeline.teardown_failed",
-        "pipeline.paused",
-        "pipeline.resumed",
-        "pipeline.lagging",
-        "pipeline.recovered",
-        "pipeline.rescaled",
-        "pipeline.overridden",
-        "stream.paused",
-        "stream.resumed",
-        "stream.quarantined",
-        "pipeline.reset",
-        "schema.changed",
-        "schema.blocked",
-        "incident.opened",
-        "incident.escalated",
-        "incident.resolved",
-        "webhook.test"
-      ]
+      "description": "What happened: one of the types the sections below describe. Accept an event whose type you don't know.",
+      "type": "string"
     },
     "timestamp": { "description": "When the event was recorded, in RFC 3339.", "type": "string" },
     "data": { "description": "The event's details. What it holds depends on `type`, as the sections below say.", "type": "object" }
@@ -102,7 +80,7 @@
       "then": {
         "description": "What a deleted pipeline's connector or Flink cluster kept for it couldn't be removed after 7 days of trying, and is left for someone to remove.",
         "required": ["data"],
-        "properties": { "data": {"description": "The pipeline, by its name alone, with `connector` and `error`.", "$ref": "#/$defs/pipeline"} }
+        "properties": { "data": {"description": "The pipeline, with `connector` and `error`.", "$ref": "#/$defs/pipeline"} }
       }
     },
     {
@@ -259,33 +237,32 @@
       "required": ["pipeline"],
       "additionalProperties": true,
       "properties": {
-        "pipeline": {
-          "description": "The pipeline's resource name. In `pipeline.teardown_failed`, its name alone, as the pipeline no longer exists.",
-          "type": "string"
-        },
+        "pipeline": { "description": "The pipeline's resource name. In `pipeline.teardown_failed`, the deleted pipeline's.", "type": "string" },
         "version": { "description": "The pipeline's version.", "type": "string" },
         "previousVersion": { "description": "The version this one replaces.", "type": "string" },
         "provenance": { "description": "Where the version came from, such as `cli:shop.yaml#3`.", "type": "string" },
         "incident": { "description": "The resource name of the incident a playbook paused the pipeline or stream, or overrode its spec, for.", "type": "string" },
         "stream": { "description": "The stream paused or resumed.", "type": "string" },
-        "connector": { "description": "The source, destination or Flink cluster a failed teardown was for.", "type": "string" },
+        "connector": { "description": "The resource name of the source, destination or Flink cluster a failed teardown was for.", "type": "string" },
         "error": { "description": "What the teardown last failed with.", "type": "string" },
         "field": { "description": "The field of the spec that's overridden.", "type": "string" },
-        "value": { "description": "The override's value, as JSON. Left out once it's removed.", "type": "string" },
+        "value": {
+          "description": "The override's value, as the spec would write it: a number for `source.rate_limit_scale`, and a duration string, such as `\"2h\"`, for `schedule.every`. Left out once it's removed."
+        },
         "streams": { "description": "The streams a reset reads again. Left out for every stream.", "type": "array", "items": {"type": "string"} }
       }
     },
     "lag": {
       "description": "How far a continuous pipeline's read is behind its source.",
       "type": "object",
-      "required": ["pipeline", "sync", "lagSeconds", "thresholdSeconds", "since"],
+      "required": ["pipeline", "sync", "lagSeconds", "thresholdSeconds", "sinceTime"],
       "additionalProperties": true,
       "properties": {
         "pipeline": { "description": "The pipeline's resource name.", "type": "string" },
         "sync": { "description": "The run's resource name.", "type": "string" },
         "lagSeconds": { "description": "How far behind the read is, in seconds.", "type": "number" },
         "thresholdSeconds": { "description": "How far behind counts as lagging, in seconds.", "type": "number" },
-        "since": { "description": "When it started lagging, in RFC 3339.", "type": "string" },
+        "sinceTime": { "description": "When it started lagging, in RFC 3339.", "type": "string" },
         "stream": { "description": "The stream furthest behind. Left out for the whole read.", "type": "string" }
       }
     },
@@ -297,13 +274,24 @@
       "properties": {
         "pipeline": { "description": "The pipeline's resource name.", "type": "string" },
         "version": { "description": "The pipeline's version.", "type": "string" },
-        "by": { "description": "What rescaled it.", "type": "string", "enum": ["api", "autoscaler"] },
+        "by": { "description": "What rescaled it: `api` or `autoscaler`.", "type": "string" },
         "size": {
-          "description": "The size the API set, such as `l` or `3 vCPU, 6 GiB`. Left out when the job loop rescaled it, or the API gave the spec back its say.",
-          "type": "string"
+          "description": "The size the API set. Left out when the job loop rescaled it, or the API gave the spec back its say.",
+          "$ref": "#/$defs/jobSize"
         },
         "lanes": { "description": "The lanes the job loop set.", "type": "integer" },
         "fromLanes": { "description": "The lanes of the job it rescaled.", "type": "integer" }
+      }
+    },
+    "jobSize": {
+      "description": "The CPU and memory a job gets, as the API's `JobSize` has them.",
+      "type": "object",
+      "required": ["cpuMillis", "memoryBytes"],
+      "additionalProperties": true,
+      "properties": {
+        "preset": { "description": "The preset the size is: `xs`, `s`, `m`, `l` or `xl`. Left out for a size that isn't one.", "type": "string" },
+        "cpuMillis": { "description": "CPU, in thousandths of a vCPU.", "type": "integer" },
+        "memoryBytes": { "description": "Memory, in bytes.", "type": "integer" }
       }
     },
     "schemaChange": {
@@ -393,7 +381,7 @@
         "stream": { "description": "The stream it's about. Left out for the whole pipeline.", "type": "string" },
         "class": { "description": "What kind of incident it is, such as `auth` or `crash_loop`.", "type": "string" },
         "code": { "description": "The error's code, if it came from one.", "type": "string" },
-        "severity": { "description": "How serious it is.", "type": "string", "enum": ["warning", "critical"] },
+        "severity": { "description": "How serious it is: `warning` or `critical`.", "type": "string" },
         "summary": { "description": "One line about it.", "type": "string" },
         "message": { "description": "What happened.", "type": "string" },
         "nextSteps": { "description": "What to do about it.", "type": "string" },

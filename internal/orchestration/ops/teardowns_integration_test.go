@@ -162,7 +162,8 @@ func TestATeardownIsGivenUpOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the failure's event: %v", err)
 	}
-	if pipeline != "shop" || !strings.Contains(string(data), "the source is gone") || !strings.Contains(string(data), `"connector": "src"`) {
+	if pipeline != "shop" || !strings.Contains(string(data), "the source is gone") || !strings.Contains(string(data), `"connector": "workspaces/default/sources/src"`) ||
+		!strings.Contains(string(data), `"pipeline": "workspaces/default/pipelines/shop"`) {
 		t.Errorf("event %s %s", pipeline, data)
 	}
 }

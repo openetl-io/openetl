@@ -31,8 +31,8 @@ func (f *fakeHolds) ListHolds(_ context.Context, req *connect.Request[apiv1.List
 			Stream: "orders", Column: "amount", Whole: true, Reason: "amount changed from int32 to int64.", SinceGeneration: 3, SinceEpoch: 41, StartTime: start,
 			Refused: &apiv1.HoldRefusal{Reason: "it doesn't change a column's type"},
 			WaysOut: []*apiv1.HoldWayOut{
-				{Action: apiv1.HoldWayOut_ACTION_RELEASE, First: "Run this on the destination.", Statement: "ALTER TABLE orders"},
-				{Action: apiv1.HoldWayOut_ACTION_RELEASE_NEW_VERSION, Effect: "Sends its values to amount__v2."},
+				{Action: apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE, First: "Run this on the destination.", Statement: "ALTER TABLE orders"},
+				{Action: apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION, Effect: "Sends its values to amount__v2."},
 			},
 		},
 		{Stream: "orders", Column: "note", Cells: 7, Reason: "7 values of note don't fit its type.", SinceGeneration: 3, SinceEpoch: 40, StartTime: start, Pending: true},

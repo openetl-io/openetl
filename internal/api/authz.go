@@ -244,7 +244,7 @@ func workspaceOf(name string) (string, error) {
 	rest, ok := strings.CutPrefix(name, "workspaces/")
 	ws, _, _ := strings.Cut(rest, "/")
 	if !ok || ws == "" {
-		return "", invalid("%q isn't in a workspace", name)
+		return "", fail(apiv1.ErrorReason_INVALID_NAME, "%q isn't in a workspace", name)
 	}
 	return ws, nil
 }
@@ -286,11 +286,11 @@ func authorize(ctx context.Context, permission, workspace string) error {
 	if c.principal != "" && c.roles.In(workspace) >= need {
 		return nil
 	}
-	where := "on the org"
+	where, md := "on the org", map[string]string{"permission": permission, "role": need.String(), "workspace": ""}
 	if workspace != "" {
-		where = "in workspace " + workspace
+		where, md["workspace"] = "in workspace "+workspace, "workspaces/"+workspace
 	}
-	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s needs %s (%s or above) %s", cmp.Or(c.principal, "the caller"), permission, need, where))
+	return apiError(apiv1.ErrorReason_MISSING_PERMISSION, md, fmt.Errorf("%s needs %s (%s or above) %s", cmp.Or(c.principal, "the caller"), permission, need, where))
 }
 
 // authInterceptor authenticates every call, and checks the RPC's permission
@@ -302,7 +302,7 @@ func (a authInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		procedure := req.Spec().Procedure
 		r, ok := rules[procedure]
 		if !ok {
-			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has no permission, so nobody may call it", procedure))
+			return nil, fail(apiv1.ErrorReason_PROCEDURE_NOT_ALLOWED, "%s has no permission, so nobody may call it", procedure)
 		}
 		if r.public() {
 			return next(ctx, req)
@@ -343,7 +343,7 @@ func (authInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) con
 // before the handler runs.
 func (authInterceptor) WrapStreamingHandler(connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(_ context.Context, conn connect.StreamingHandlerConn) error {
-		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s streams, and streams aren't authorized", conn.Spec().Procedure))
+		return fail(apiv1.ErrorReason_PROCEDURE_NOT_ALLOWED, "%s streams, and streams aren't authorized", conn.Spec().Procedure)
 	}
 }
 
@@ -363,19 +363,19 @@ func (s *Server) authenticate(ctx context.Context, h http.Header, runner bool) (
 	switch {
 	case !ok || secret == "":
 		if runner {
-			return nil, unauthenticated("send a runner token as Authorization: Bearer")
+			return nil, fail(apiv1.ErrorReason_CREDENTIAL_MISSING, "send a runner token as Authorization: Bearer")
 		}
-		return nil, unauthenticated("sign in, or send an API key as Authorization: Bearer")
+		return nil, fail(apiv1.ErrorReason_CREDENTIAL_MISSING, "sign in, or send an API key as Authorization: Bearer")
 	case runner && !auth.IsRunnerToken(secret):
-		return nil, unauthenticated("DataPlaneService takes runner tokens, not API keys")
+		return nil, fail(apiv1.ErrorReason_CREDENTIAL_INVALID, "DataPlaneService takes runner tokens, not API keys")
 	case !runner && auth.IsRunnerToken(secret):
-		return nil, unauthenticated("runner tokens work only on DataPlaneService; send an API key")
+		return nil, fail(apiv1.ErrorReason_CREDENTIAL_INVALID, "runner tokens work only on DataPlaneService; send an API key")
 	}
 	hash := auth.Hash(secret)
 	if runner {
 		t, err := s.Store.AuthenticateRunnerToken(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && t.OrgID != s.Tenant.Org {
-			return nil, unauthenticated("the runner token isn't known; it may have been deleted")
+			return nil, fail(apiv1.ErrorReason_CREDENTIAL_INVALID, "the runner token isn't known; it may have been deleted")
 		}
 		if err != nil {
 			return nil, err
@@ -389,7 +389,7 @@ func (s *Server) authenticate(ctx context.Context, h http.Header, runner bool) (
 	}
 	k, err := s.Store.AuthenticateAPIKey(ctx, hash)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && k.OrgID != s.Tenant.Org {
-		return nil, unauthenticated("the API key isn't known, has expired, or its principal is disabled")
+		return nil, fail(apiv1.ErrorReason_CREDENTIAL_INVALID, "the API key isn't known, has expired, or its principal is disabled")
 	}
 	if err != nil {
 		return nil, err
@@ -406,17 +406,13 @@ func (s *Server) authenticate(ctx context.Context, h http.Header, runner bool) (
 
 func stale(last *time.Time) bool { return last == nil || time.Since(*last) >= lastUsedEvery }
 
-func unauthenticated(format string, args ...any) error {
-	return connect.NewError(connect.CodeUnauthenticated, fmt.Errorf(format, args...))
-}
-
 // onDataPlane fails unless the caller is a runner token of dataPlane.
 func onDataPlane(ctx context.Context, dataPlane, what string) error {
 	c := callerOf(ctx)
 	if c.dataPlane != "" && c.dataPlane == dataPlane {
 		return nil
 	}
-	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s runs on data plane %q, not this token's %q", what, dataPlane, c.dataPlane))
+	return fail(apiv1.ErrorReason_WRONG_DATA_PLANE, "%s runs on data plane %q, not this token's %q", what, dataPlane, c.dataPlane)
 }
 
 // pipelineOnDataPlane fails unless a version of the pipeline runs on the
@@ -431,7 +427,7 @@ func (s *Server) pipelineOnDataPlane(ctx context.Context, id uuid.UUID) error {
 	case !r.Found:
 		return notFound("pipeline %s doesn't exist", id)
 	case !r.OnDataPlane:
-		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("pipeline %s doesn't run on data plane %q", id, dp))
+		return fail(apiv1.ErrorReason_WRONG_DATA_PLANE, "pipeline %s doesn't run on data plane %q", id, dp)
 	}
 	return nil
 }

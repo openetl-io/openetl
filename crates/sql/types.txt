@@ -29,6 +29,18 @@ ARRAY[1, 2] → List(Int64)
 ARRAY[1, 1.5] → List(Float64)
 ARRAY['a', 'b'] → List(Utf8)
 ARRAY[i32, i64] → List(Int64)
+TIME '12:00' → Time64(ns), which an output can't hold
+TIME '12:34:56.789' → Time64(ns), which an output can't hold
+TIMESTAMP WITHOUT TIME ZONE '2024-01-31 12:00:00' → Timestamp(ns)
+TIMESTAMP WITH TIME ZONE '2024-01-31 12:00:00+00' → Timestamp(ns)
+INTERVAL '2' YEAR → Interval(MonthDayNano)
+INTERVAL '2' MONTH → Interval(MonthDayNano)
+INTERVAL '2' DAY → Interval(MonthDayNano)
+INTERVAL '-2' HOUR → Interval(MonthDayNano)
+INTERVAL '90' MINUTE → Interval(MonthDayNano)
+INTERVAL '1.5' SECOND → Interval(MonthDayNano)
+E'a\nb' → Utf8
+$$a$$ → Utf8
 i16 + i16 → Int16
 i16 + i32 → Int32
 i16 + i64 → Int64
@@ -1688,6 +1700,46 @@ i64 !~* 'x' → refused (bind)
 bin !~* 'x' → refused (bind)
 NULL !~* 'x' → Boolean
 s !~* s → Boolean
+s LIKE 'x!%' ESCAPE '!' → Boolean
+j LIKE 'x!%' ESCAPE '!' → Boolean
+i64 LIKE 'x!%' ESCAPE '!' → refused (bind)
+NULL LIKE 'x!%' ESCAPE '!' → Boolean
+s LIKE s ESCAPE '\' → Boolean
+s NOT LIKE 'x!%' ESCAPE '!' → Boolean
+j NOT LIKE 'x!%' ESCAPE '!' → Boolean
+i64 NOT LIKE 'x!%' ESCAPE '!' → refused (bind)
+NULL NOT LIKE 'x!%' ESCAPE '!' → Boolean
+s NOT LIKE s ESCAPE '\' → Boolean
+s ILIKE 'x!%' ESCAPE '!' → Boolean
+j ILIKE 'x!%' ESCAPE '!' → Boolean
+i64 ILIKE 'x!%' ESCAPE '!' → refused (bind)
+NULL ILIKE 'x!%' ESCAPE '!' → Boolean
+s ILIKE s ESCAPE '\' → Boolean
+s NOT ILIKE 'x!%' ESCAPE '!' → Boolean
+j NOT ILIKE 'x!%' ESCAPE '!' → Boolean
+i64 NOT ILIKE 'x!%' ESCAPE '!' → refused (bind)
+NULL NOT ILIKE 'x!%' ESCAPE '!' → Boolean
+s NOT ILIKE s ESCAPE '\' → Boolean
+i64 = ANY(li) → Boolean
+i32 = ANY(li) → Boolean
+f64 = ANY(li) → Boolean
+d = ANY(li) → refused (bind)
+1.5 = ANY(li) → Boolean
+s = ANY(ls) → Boolean
+s = ANY(li) → refused (bind)
+NULL = ANY(li) → Boolean
+i64 = ANY(ARRAY[1, 2]) → Boolean
+s = ANY(ARRAY['a', 'b']) → Boolean
+i64 = SOME(li) → Boolean
+i64 <> ALL(li) → Boolean
+s <> ALL(ls) → Boolean
+i64 != ALL(ARRAY[1, 2]) → Boolean
+li[1:2] → List(Int64)
+ls[1:2] → List(Utf8)
+li[2:] → List(Int64)
+li[:2] → List(Int64)
+li[i32:i64] → List(Int64)
+li[-1:2] → List(Int64)
 CASE WHEN b THEN i16 ELSE i16 END → Int16
 CASE WHEN b THEN i16 ELSE i32 END → Int32
 CASE WHEN b THEN i16 ELSE i64 END → Int64
@@ -2449,12 +2501,522 @@ CAST('1' AS INTERVAL) → Interval(MonthDayNano)
 CAST(1 AS INTERVAL) → refused (bind)
 CAST(1.5 AS INTERVAL) → refused (bind)
 CAST(NULL AS INTERVAL) → Interval(MonthDayNano)
+CAST(b AS BOOL) → Boolean
+CAST(i16 AS BOOL) → Boolean
+CAST(i32 AS BOOL) → Boolean
+CAST(i64 AS BOOL) → Boolean
+CAST(f32 AS BOOL) → Boolean
+CAST(f64 AS BOOL) → Boolean
+CAST(d AS BOOL) → refused (bind)
+CAST(dw AS BOOL) → refused (bind)
+CAST(s AS BOOL) → Boolean
+CAST(bin AS BOOL) → refused (bind)
+CAST(dt AS BOOL) → refused (bind)
+CAST(tm AS BOOL) → refused (bind)
+CAST(ts AS BOOL) → refused (bind)
+CAST(tsn AS BOOL) → refused (bind)
+CAST(tsz AS BOOL) → refused (bind)
+CAST(iv AS BOOL) → refused (bind)
+CAST(li AS BOOL) → refused (bind)
+CAST(j AS BOOL) → Boolean
+CAST(u AS BOOL) → refused (bind)
+CAST('1' AS BOOL) → Boolean
+CAST(1 AS BOOL) → Boolean
+CAST(1.5 AS BOOL) → Boolean
+CAST(NULL AS BOOL) → Boolean
+CAST(b AS INT2) → Int16
+CAST(i16 AS INT2) → Int16
+CAST(i32 AS INT2) → Int16
+CAST(i64 AS INT2) → Int16
+CAST(f32 AS INT2) → Int16
+CAST(f64 AS INT2) → Int16
+CAST(d AS INT2) → Int16
+CAST(dw AS INT2) → Int16
+CAST(s AS INT2) → Int16
+CAST(bin AS INT2) → refused (bind)
+CAST(dt AS INT2) → refused (bind)
+CAST(tm AS INT2) → refused (bind)
+CAST(ts AS INT2) → Int16
+CAST(tsn AS INT2) → Int16
+CAST(tsz AS INT2) → Int16
+CAST(iv AS INT2) → refused (bind)
+CAST(li AS INT2) → refused (bind)
+CAST(j AS INT2) → Int16
+CAST(u AS INT2) → refused (bind)
+CAST('1' AS INT2) → Int16
+CAST(1 AS INT2) → Int16
+CAST(1.5 AS INT2) → Int16
+CAST(NULL AS INT2) → Int16
+CAST(b AS INT4) → Int32
+CAST(i16 AS INT4) → Int32
+CAST(i32 AS INT4) → Int32
+CAST(i64 AS INT4) → Int32
+CAST(f32 AS INT4) → Int32
+CAST(f64 AS INT4) → Int32
+CAST(d AS INT4) → Int32
+CAST(dw AS INT4) → Int32
+CAST(s AS INT4) → Int32
+CAST(bin AS INT4) → refused (bind)
+CAST(dt AS INT4) → Int32
+CAST(tm AS INT4) → refused (bind)
+CAST(ts AS INT4) → Int32
+CAST(tsn AS INT4) → Int32
+CAST(tsz AS INT4) → Int32
+CAST(iv AS INT4) → refused (bind)
+CAST(li AS INT4) → refused (bind)
+CAST(j AS INT4) → Int32
+CAST(u AS INT4) → refused (bind)
+CAST('1' AS INT4) → Int32
+CAST(1 AS INT4) → Int32
+CAST(1.5 AS INT4) → Int32
+CAST(NULL AS INT4) → Int32
+CAST(b AS INT8) → Int64
+CAST(i16 AS INT8) → Int64
+CAST(i32 AS INT8) → Int64
+CAST(i64 AS INT8) → Int64
+CAST(f32 AS INT8) → Int64
+CAST(f64 AS INT8) → Int64
+CAST(d AS INT8) → Int64
+CAST(dw AS INT8) → Int64
+CAST(s AS INT8) → Int64
+CAST(bin AS INT8) → refused (bind)
+CAST(dt AS INT8) → Int64
+CAST(tm AS INT8) → Int64
+CAST(ts AS INT8) → Int64
+CAST(tsn AS INT8) → Int64
+CAST(tsz AS INT8) → Int64
+CAST(iv AS INT8) → refused (bind)
+CAST(li AS INT8) → refused (bind)
+CAST(j AS INT8) → Int64
+CAST(u AS INT8) → refused (bind)
+CAST('1' AS INT8) → Int64
+CAST(1 AS INT8) → Int64
+CAST(1.5 AS INT8) → Int64
+CAST(NULL AS INT8) → Int64
+CAST(b AS FLOAT4) → Float32
+CAST(i16 AS FLOAT4) → Float32
+CAST(i32 AS FLOAT4) → Float32
+CAST(i64 AS FLOAT4) → Float32
+CAST(f32 AS FLOAT4) → Float32
+CAST(f64 AS FLOAT4) → Float32
+CAST(d AS FLOAT4) → Float32
+CAST(dw AS FLOAT4) → Float32
+CAST(s AS FLOAT4) → Float32
+CAST(bin AS FLOAT4) → refused (bind)
+CAST(dt AS FLOAT4) → refused (bind)
+CAST(tm AS FLOAT4) → refused (bind)
+CAST(ts AS FLOAT4) → Float32
+CAST(tsn AS FLOAT4) → Float32
+CAST(tsz AS FLOAT4) → Float32
+CAST(iv AS FLOAT4) → refused (bind)
+CAST(li AS FLOAT4) → refused (bind)
+CAST(j AS FLOAT4) → Float32
+CAST(u AS FLOAT4) → refused (bind)
+CAST('1' AS FLOAT4) → Float32
+CAST(1 AS FLOAT4) → Float32
+CAST(1.5 AS FLOAT4) → Float32
+CAST(NULL AS FLOAT4) → Float32
+CAST(b AS FLOAT8) → Float64
+CAST(i16 AS FLOAT8) → Float64
+CAST(i32 AS FLOAT8) → Float64
+CAST(i64 AS FLOAT8) → Float64
+CAST(f32 AS FLOAT8) → Float64
+CAST(f64 AS FLOAT8) → Float64
+CAST(d AS FLOAT8) → Float64
+CAST(dw AS FLOAT8) → Float64
+CAST(s AS FLOAT8) → Float64
+CAST(bin AS FLOAT8) → refused (bind)
+CAST(dt AS FLOAT8) → refused (bind)
+CAST(tm AS FLOAT8) → refused (bind)
+CAST(ts AS FLOAT8) → Float64
+CAST(tsn AS FLOAT8) → Float64
+CAST(tsz AS FLOAT8) → Float64
+CAST(iv AS FLOAT8) → refused (bind)
+CAST(li AS FLOAT8) → refused (bind)
+CAST(j AS FLOAT8) → Float64
+CAST(u AS FLOAT8) → refused (bind)
+CAST('1' AS FLOAT8) → Float64
+CAST(1 AS FLOAT8) → Float64
+CAST(1.5 AS FLOAT8) → Float64
+CAST(NULL AS FLOAT8) → Float64
+CAST(b AS DOUBLE PRECISION) → Float64
+CAST(i16 AS DOUBLE PRECISION) → Float64
+CAST(i32 AS DOUBLE PRECISION) → Float64
+CAST(i64 AS DOUBLE PRECISION) → Float64
+CAST(f32 AS DOUBLE PRECISION) → Float64
+CAST(f64 AS DOUBLE PRECISION) → Float64
+CAST(d AS DOUBLE PRECISION) → Float64
+CAST(dw AS DOUBLE PRECISION) → Float64
+CAST(s AS DOUBLE PRECISION) → Float64
+CAST(bin AS DOUBLE PRECISION) → refused (bind)
+CAST(dt AS DOUBLE PRECISION) → refused (bind)
+CAST(tm AS DOUBLE PRECISION) → refused (bind)
+CAST(ts AS DOUBLE PRECISION) → Float64
+CAST(tsn AS DOUBLE PRECISION) → Float64
+CAST(tsz AS DOUBLE PRECISION) → Float64
+CAST(iv AS DOUBLE PRECISION) → refused (bind)
+CAST(li AS DOUBLE PRECISION) → refused (bind)
+CAST(j AS DOUBLE PRECISION) → Float64
+CAST(u AS DOUBLE PRECISION) → refused (bind)
+CAST('1' AS DOUBLE PRECISION) → Float64
+CAST(1 AS DOUBLE PRECISION) → Float64
+CAST(1.5 AS DOUBLE PRECISION) → Float64
+CAST(NULL AS DOUBLE PRECISION) → Float64
+CAST(b AS FLOAT) → Float64
+CAST(i16 AS FLOAT) → Float64
+CAST(i32 AS FLOAT) → Float64
+CAST(i64 AS FLOAT) → Float64
+CAST(f32 AS FLOAT) → Float64
+CAST(f64 AS FLOAT) → Float64
+CAST(d AS FLOAT) → Float64
+CAST(dw AS FLOAT) → Float64
+CAST(s AS FLOAT) → Float64
+CAST(bin AS FLOAT) → refused (bind)
+CAST(dt AS FLOAT) → refused (bind)
+CAST(tm AS FLOAT) → refused (bind)
+CAST(ts AS FLOAT) → Float64
+CAST(tsn AS FLOAT) → Float64
+CAST(tsz AS FLOAT) → Float64
+CAST(iv AS FLOAT) → refused (bind)
+CAST(li AS FLOAT) → refused (bind)
+CAST(j AS FLOAT) → Float64
+CAST(u AS FLOAT) → refused (bind)
+CAST('1' AS FLOAT) → Float64
+CAST(1 AS FLOAT) → Float64
+CAST(1.5 AS FLOAT) → Float64
+CAST(NULL AS FLOAT) → Float64
+CAST(b AS FLOAT(24)) → Float32
+CAST(i16 AS FLOAT(24)) → Float32
+CAST(i32 AS FLOAT(24)) → Float32
+CAST(i64 AS FLOAT(24)) → Float32
+CAST(f32 AS FLOAT(24)) → Float32
+CAST(f64 AS FLOAT(24)) → Float32
+CAST(d AS FLOAT(24)) → Float32
+CAST(dw AS FLOAT(24)) → Float32
+CAST(s AS FLOAT(24)) → Float32
+CAST(bin AS FLOAT(24)) → refused (bind)
+CAST(dt AS FLOAT(24)) → refused (bind)
+CAST(tm AS FLOAT(24)) → refused (bind)
+CAST(ts AS FLOAT(24)) → Float32
+CAST(tsn AS FLOAT(24)) → Float32
+CAST(tsz AS FLOAT(24)) → Float32
+CAST(iv AS FLOAT(24)) → refused (bind)
+CAST(li AS FLOAT(24)) → refused (bind)
+CAST(j AS FLOAT(24)) → Float32
+CAST(u AS FLOAT(24)) → refused (bind)
+CAST('1' AS FLOAT(24)) → Float32
+CAST(1 AS FLOAT(24)) → Float32
+CAST(1.5 AS FLOAT(24)) → Float32
+CAST(NULL AS FLOAT(24)) → Float32
+CAST(b AS FLOAT(25)) → Float64
+CAST(i16 AS FLOAT(25)) → Float64
+CAST(i32 AS FLOAT(25)) → Float64
+CAST(i64 AS FLOAT(25)) → Float64
+CAST(f32 AS FLOAT(25)) → Float64
+CAST(f64 AS FLOAT(25)) → Float64
+CAST(d AS FLOAT(25)) → Float64
+CAST(dw AS FLOAT(25)) → Float64
+CAST(s AS FLOAT(25)) → Float64
+CAST(bin AS FLOAT(25)) → refused (bind)
+CAST(dt AS FLOAT(25)) → refused (bind)
+CAST(tm AS FLOAT(25)) → refused (bind)
+CAST(ts AS FLOAT(25)) → Float64
+CAST(tsn AS FLOAT(25)) → Float64
+CAST(tsz AS FLOAT(25)) → Float64
+CAST(iv AS FLOAT(25)) → refused (bind)
+CAST(li AS FLOAT(25)) → refused (bind)
+CAST(j AS FLOAT(25)) → Float64
+CAST(u AS FLOAT(25)) → refused (bind)
+CAST('1' AS FLOAT(25)) → Float64
+CAST(1 AS FLOAT(25)) → Float64
+CAST(1.5 AS FLOAT(25)) → Float64
+CAST(NULL AS FLOAT(25)) → Float64
+CAST(b AS NUMERIC) → refused (bind)
+CAST(i16 AS NUMERIC) → Decimal128(38, 10)
+CAST(i32 AS NUMERIC) → Decimal128(38, 10)
+CAST(i64 AS NUMERIC) → Decimal128(38, 10)
+CAST(f32 AS NUMERIC) → Decimal128(38, 10)
+CAST(f64 AS NUMERIC) → Decimal128(38, 10)
+CAST(d AS NUMERIC) → Decimal128(38, 10)
+CAST(dw AS NUMERIC) → Decimal128(38, 10)
+CAST(s AS NUMERIC) → Decimal128(38, 10)
+CAST(bin AS NUMERIC) → refused (bind)
+CAST(dt AS NUMERIC) → refused (bind)
+CAST(tm AS NUMERIC) → refused (bind)
+CAST(ts AS NUMERIC) → Decimal128(38, 10)
+CAST(tsn AS NUMERIC) → Decimal128(38, 10)
+CAST(tsz AS NUMERIC) → Decimal128(38, 10)
+CAST(iv AS NUMERIC) → refused (bind)
+CAST(li AS NUMERIC) → refused (bind)
+CAST(j AS NUMERIC) → Decimal128(38, 10)
+CAST(u AS NUMERIC) → refused (bind)
+CAST('1' AS NUMERIC) → Decimal128(38, 10)
+CAST(1 AS NUMERIC) → Decimal128(38, 10)
+CAST(1.5 AS NUMERIC) → Decimal128(38, 10)
+CAST(NULL AS NUMERIC) → Decimal128(38, 10)
+CAST(b AS NUMERIC(12, 2)) → refused (bind)
+CAST(i16 AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(i32 AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(i64 AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(f32 AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(f64 AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(d AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(dw AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(s AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(bin AS NUMERIC(12, 2)) → refused (bind)
+CAST(dt AS NUMERIC(12, 2)) → refused (bind)
+CAST(tm AS NUMERIC(12, 2)) → refused (bind)
+CAST(ts AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(tsn AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(tsz AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(iv AS NUMERIC(12, 2)) → refused (bind)
+CAST(li AS NUMERIC(12, 2)) → refused (bind)
+CAST(j AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(u AS NUMERIC(12, 2)) → refused (bind)
+CAST('1' AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(1 AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(1.5 AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(NULL AS NUMERIC(12, 2)) → Decimal128(12, 2)
+CAST(b AS DECIMAL(12)) → refused (bind)
+CAST(i16 AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(i32 AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(i64 AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(f32 AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(f64 AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(d AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(dw AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(s AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(bin AS DECIMAL(12)) → refused (bind)
+CAST(dt AS DECIMAL(12)) → refused (bind)
+CAST(tm AS DECIMAL(12)) → refused (bind)
+CAST(ts AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(tsn AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(tsz AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(iv AS DECIMAL(12)) → refused (bind)
+CAST(li AS DECIMAL(12)) → refused (bind)
+CAST(j AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(u AS DECIMAL(12)) → refused (bind)
+CAST('1' AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(1 AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(1.5 AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(NULL AS DECIMAL(12)) → Decimal128(12, 0)
+CAST(b AS DEC(12, 2)) → refused (bind)
+CAST(i16 AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(i32 AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(i64 AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(f32 AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(f64 AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(d AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(dw AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(s AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(bin AS DEC(12, 2)) → refused (bind)
+CAST(dt AS DEC(12, 2)) → refused (bind)
+CAST(tm AS DEC(12, 2)) → refused (bind)
+CAST(ts AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(tsn AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(tsz AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(iv AS DEC(12, 2)) → refused (bind)
+CAST(li AS DEC(12, 2)) → refused (bind)
+CAST(j AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(u AS DEC(12, 2)) → refused (bind)
+CAST('1' AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(1 AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(1.5 AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(NULL AS DEC(12, 2)) → Decimal128(12, 2)
+CAST(b AS VARCHAR(3)) → Utf8
+CAST(i16 AS VARCHAR(3)) → Utf8
+CAST(i32 AS VARCHAR(3)) → Utf8
+CAST(i64 AS VARCHAR(3)) → Utf8
+CAST(f32 AS VARCHAR(3)) → Utf8
+CAST(f64 AS VARCHAR(3)) → Utf8
+CAST(d AS VARCHAR(3)) → Utf8
+CAST(dw AS VARCHAR(3)) → Utf8
+CAST(s AS VARCHAR(3)) → Utf8
+CAST(bin AS VARCHAR(3)) → Utf8
+CAST(dt AS VARCHAR(3)) → Utf8
+CAST(tm AS VARCHAR(3)) → Utf8
+CAST(ts AS VARCHAR(3)) → Utf8
+CAST(tsn AS VARCHAR(3)) → Utf8
+CAST(tsz AS VARCHAR(3)) → Utf8
+CAST(iv AS VARCHAR(3)) → Utf8
+CAST(li AS VARCHAR(3)) → Utf8
+CAST(j AS VARCHAR(3)) → Utf8
+CAST(u AS VARCHAR(3)) → refused (bind)
+CAST('1' AS VARCHAR(3)) → Utf8
+CAST(1 AS VARCHAR(3)) → Utf8
+CAST(1.5 AS VARCHAR(3)) → Utf8
+CAST(NULL AS VARCHAR(3)) → Utf8
+CAST(b AS CHARACTER VARYING) → Utf8
+CAST(i16 AS CHARACTER VARYING) → Utf8
+CAST(i32 AS CHARACTER VARYING) → Utf8
+CAST(i64 AS CHARACTER VARYING) → Utf8
+CAST(f32 AS CHARACTER VARYING) → Utf8
+CAST(f64 AS CHARACTER VARYING) → Utf8
+CAST(d AS CHARACTER VARYING) → Utf8
+CAST(dw AS CHARACTER VARYING) → Utf8
+CAST(s AS CHARACTER VARYING) → Utf8
+CAST(bin AS CHARACTER VARYING) → Utf8
+CAST(dt AS CHARACTER VARYING) → Utf8
+CAST(tm AS CHARACTER VARYING) → Utf8
+CAST(ts AS CHARACTER VARYING) → Utf8
+CAST(tsn AS CHARACTER VARYING) → Utf8
+CAST(tsz AS CHARACTER VARYING) → Utf8
+CAST(iv AS CHARACTER VARYING) → Utf8
+CAST(li AS CHARACTER VARYING) → Utf8
+CAST(j AS CHARACTER VARYING) → Utf8
+CAST(u AS CHARACTER VARYING) → refused (bind)
+CAST('1' AS CHARACTER VARYING) → Utf8
+CAST(1 AS CHARACTER VARYING) → Utf8
+CAST(1.5 AS CHARACTER VARYING) → Utf8
+CAST(NULL AS CHARACTER VARYING) → Utf8
+CAST(b AS CHARACTER VARYING(3)) → Utf8
+CAST(i16 AS CHARACTER VARYING(3)) → Utf8
+CAST(i32 AS CHARACTER VARYING(3)) → Utf8
+CAST(i64 AS CHARACTER VARYING(3)) → Utf8
+CAST(f32 AS CHARACTER VARYING(3)) → Utf8
+CAST(f64 AS CHARACTER VARYING(3)) → Utf8
+CAST(d AS CHARACTER VARYING(3)) → Utf8
+CAST(dw AS CHARACTER VARYING(3)) → Utf8
+CAST(s AS CHARACTER VARYING(3)) → Utf8
+CAST(bin AS CHARACTER VARYING(3)) → Utf8
+CAST(dt AS CHARACTER VARYING(3)) → Utf8
+CAST(tm AS CHARACTER VARYING(3)) → Utf8
+CAST(ts AS CHARACTER VARYING(3)) → Utf8
+CAST(tsn AS CHARACTER VARYING(3)) → Utf8
+CAST(tsz AS CHARACTER VARYING(3)) → Utf8
+CAST(iv AS CHARACTER VARYING(3)) → Utf8
+CAST(li AS CHARACTER VARYING(3)) → Utf8
+CAST(j AS CHARACTER VARYING(3)) → Utf8
+CAST(u AS CHARACTER VARYING(3)) → refused (bind)
+CAST('1' AS CHARACTER VARYING(3)) → Utf8
+CAST(1 AS CHARACTER VARYING(3)) → Utf8
+CAST(1.5 AS CHARACTER VARYING(3)) → Utf8
+CAST(NULL AS CHARACTER VARYING(3)) → Utf8
+CAST(b AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(i16 AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(i32 AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(i64 AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(f32 AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(f64 AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(d AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(dw AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(s AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(bin AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(dt AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(tm AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(ts AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(tsn AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(tsz AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(iv AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(li AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(j AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(u AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST('1' AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(1 AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(1.5 AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(NULL AS TIME WITHOUT TIME ZONE) → Time64(ns), which an output can't hold
+CAST(b AS TIMESTAMP WITHOUT TIME ZONE) → refused (bind)
+CAST(i16 AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(i32 AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(i64 AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(f32 AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(f64 AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(d AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(dw AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(s AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(bin AS TIMESTAMP WITHOUT TIME ZONE) → refused (bind)
+CAST(dt AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(tm AS TIMESTAMP WITHOUT TIME ZONE) → refused (bind)
+CAST(ts AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(tsn AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(tsz AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(iv AS TIMESTAMP WITHOUT TIME ZONE) → refused (bind)
+CAST(li AS TIMESTAMP WITHOUT TIME ZONE) → refused (bind)
+CAST(j AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(u AS TIMESTAMP WITHOUT TIME ZONE) → refused (bind)
+CAST('1' AS TIMESTAMP WITHOUT TIME ZONE) → refused (bind)
+CAST(1 AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(1.5 AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(NULL AS TIMESTAMP WITHOUT TIME ZONE) → Timestamp(ns)
+CAST(b AS TIMESTAMP WITH TIME ZONE) → refused (bind)
+CAST(i16 AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(i32 AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(i64 AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(f32 AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(f64 AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(d AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(dw AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(s AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(bin AS TIMESTAMP WITH TIME ZONE) → refused (bind)
+CAST(dt AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(tm AS TIMESTAMP WITH TIME ZONE) → refused (bind)
+CAST(ts AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(tsn AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(tsz AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(iv AS TIMESTAMP WITH TIME ZONE) → refused (bind)
+CAST(li AS TIMESTAMP WITH TIME ZONE) → refused (bind)
+CAST(j AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(u AS TIMESTAMP WITH TIME ZONE) → refused (bind)
+CAST('1' AS TIMESTAMP WITH TIME ZONE) → refused (bind)
+CAST(1 AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(1.5 AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(NULL AS TIMESTAMP WITH TIME ZONE) → Timestamp(ns)
+CAST(b AS TIMESTAMPTZ(6)) → refused (bind)
+CAST(i16 AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(i32 AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(i64 AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(f32 AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(f64 AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(d AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(dw AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(s AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(bin AS TIMESTAMPTZ(6)) → refused (bind)
+CAST(dt AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(tm AS TIMESTAMPTZ(6)) → refused (bind)
+CAST(ts AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(tsn AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(tsz AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(iv AS TIMESTAMPTZ(6)) → refused (bind)
+CAST(li AS TIMESTAMPTZ(6)) → refused (bind)
+CAST(j AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(u AS TIMESTAMPTZ(6)) → refused (bind)
+CAST('1' AS TIMESTAMPTZ(6)) → refused (bind)
+CAST(1 AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(1.5 AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(NULL AS TIMESTAMPTZ(6)) → Timestamp(µs)
+CAST(b AS TIMESTAMP(6) WITH TIME ZONE) → refused (bind)
+CAST(i16 AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(i32 AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(i64 AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(f32 AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(f64 AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(d AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(dw AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(s AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(bin AS TIMESTAMP(6) WITH TIME ZONE) → refused (bind)
+CAST(dt AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(tm AS TIMESTAMP(6) WITH TIME ZONE) → refused (bind)
+CAST(ts AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(tsn AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(tsz AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(iv AS TIMESTAMP(6) WITH TIME ZONE) → refused (bind)
+CAST(li AS TIMESTAMP(6) WITH TIME ZONE) → refused (bind)
+CAST(j AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(u AS TIMESTAMP(6) WITH TIME ZONE) → refused (bind)
+CAST('1' AS TIMESTAMP(6) WITH TIME ZONE) → refused (bind)
+CAST(1 AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(1.5 AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
+CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE) → Timestamp(µs)
 TRY_CAST(s AS BIGINT) → Int64
 TRY_CAST(s AS DATE) → Date32
 TRY_CAST(f64 AS INTEGER) → Int32
 s::BIGINT → Int64
 i64::TEXT → Utf8
 '2024-01-31'::DATE → Date32
+i64::FLOAT8 → Float64
+i64::DOUBLE PRECISION → Float64
+s::VARCHAR(3) → Utf8
+ts::TIMESTAMP WITH TIME ZONE → Timestamp(ns)
 coalesce(i32, i64) → Int64
 coalesce(i64, f64) → Float64
 coalesce(i64, d) → Decimal128(22, 2)

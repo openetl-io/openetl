@@ -810,17 +810,17 @@ message Delivery {
   google.protobuf.Duration resume_point_timeout = 3;
 }
 
-// From lowest to highest: at least once, exactly once within, effectively
-// once, exactly once.
+// From lowest to highest, in the order of their numbers: at least once,
+// exactly once within, effectively once, exactly once.
 enum DeliveryLevel {
   DELIVERY_LEVEL_UNSPECIFIED = 0;
   DELIVERY_LEVEL_AT_LEAST_ONCE = 1;
-  DELIVERY_LEVEL_EFFECTIVELY_ONCE = 2;
-  DELIVERY_LEVEL_EXACTLY_ONCE = 3;
   // A first-row dedupe's output with a retention: a row of a key less than
   // the retention, in event time, after the key's first row isn't written,
   // and one at or after it can be written as the key's next first row.
-  DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN = 4;
+  DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN = 2;
+  DELIVERY_LEVEL_EFFECTIVELY_ONCE = 3;
+  DELIVERY_LEVEL_EXACTLY_ONCE = 4;
 }
 
 // Commit is when a pipeline commits what it has read.
@@ -1220,8 +1220,8 @@ message PlanChange {
 message StreamPlan {
   string name = 1;
   DeliveryLevel level = 2;
-  // Deduped on _openetl_id at apply.
-  bool dedupe = 3;
+  // Which of its rows the destination's apply skips by _openetl_id.
+  ApplyDedupe dedupe = 3;
   // What sets the level.
   string reason = 4;
   // Rows with the same content become one row: within each epoch, and
@@ -1230,9 +1230,10 @@ message StreamPlan {
   // destination.write, or with none, overwrite for a full refresh into a
   // destination that has it, and append otherwise.
   WriteMode write = 6;
-  // The destination changes a column's type itself when the stream's
-  // widens, rather than refusing it.
-  bool type_changes = 7;
+  // What the destination does when a column's type widens in the stream:
+  // the stream's type_changes, or else destination.type_changes, or else
+  // refuse. Never unspecified.
+  TypeChanges type_changes = 7;
   // Paused on its own, so syncs skip it.
   bool paused = 8;
   // Its entry in destination.tables; empty: its name, through
@@ -1245,6 +1246,19 @@ message StreamPlan {
   // ending with the writer. An exchange sits only before an operator whose
   // need the edge that feeds it doesn't meet.
   repeated PlanOperator operators = 11;
+}
+
+// ApplyDedupe is which of a stream's rows a destination's apply skips by
+// _openetl_id, so a row read again isn't written twice.
+enum ApplyDedupe {
+  APPLY_DEDUPE_UNSPECIFIED = 0;
+  // Every row is written.
+  APPLY_DEDUPE_NONE = 1;
+  // One row of each _openetl_id in the epoch.
+  APPLY_DEDUPE_EPOCH = 2;
+  // One row of each _openetl_id in the epoch, and only IDs the target
+  // doesn't have yet.
+  APPLY_DEDUPE_TARGET = 3;
 }
 
 // Partitioning is how an edge of a job's dataflow spreads its rows over the
@@ -1498,40 +1512,42 @@ message Hold {
 
 // HoldCause is why a column, or its cells, are held.
 message HoldCause {
-  enum Kind {
-    KIND_UNSPECIFIED = 0;
-    // The schema policy doesn't take the change.
-    KIND_POLICY = 1;
-    // The destination refused the change.
-    KIND_REFUSED = 2;
-    // The destination can't change the column's type.
-    KIND_FIXED = 3;
-    // The destination takes no more columns.
-    KIND_COLUMN_LIMIT = 4;
-    // Held with another column.
-    KIND_GROUP = 5;
-    // Values that don't fit the column's type: a cell hold.
-    KIND_VALUE = 6;
-  }
-  Kind kind = 1;
+  HoldCauseKind kind = 1;
   // The column's name in the source.
   string source_column = 2;
   // The change, in logical types. from is empty for a column the
   // destination doesn't have.
   string from = 3;
   string to = 4;
-  // KIND_POLICY's schema policy.
+  // HOLD_CAUSE_KIND_POLICY's schema policy.
   string policy = 5;
-  // KIND_GROUP's column.
+  // HOLD_CAUSE_KIND_GROUP's column.
   string with = 6;
-  // KIND_REFUSED's: what the destination can't do, the change in its type
-  // names, and a statement that makes it take the change, if it gave one.
+  // HOLD_CAUSE_KIND_REFUSED's: what the destination can't do, the change
+  // in its type names, and a statement that makes it take the change, if
+  // it gave one.
   string refusal = 7;
   string from_type = 8;
   string to_type = 9;
   string fix = 10;
-  // KIND_VALUE's: why the first held value doesn't fit.
+  // HOLD_CAUSE_KIND_VALUE's: why the first held value doesn't fit.
   string value = 11;
+}
+
+enum HoldCauseKind {
+  HOLD_CAUSE_KIND_UNSPECIFIED = 0;
+  // The schema policy doesn't take the change.
+  HOLD_CAUSE_KIND_POLICY = 1;
+  // The destination refused the change.
+  HOLD_CAUSE_KIND_REFUSED = 2;
+  // The destination can't change the column's type.
+  HOLD_CAUSE_KIND_FIXED = 3;
+  // The destination takes no more columns.
+  HOLD_CAUSE_KIND_COLUMN_LIMIT = 4;
+  // Held with another column.
+  HOLD_CAUSE_KIND_GROUP = 5;
+  // Values that don't fit the column's type: a cell hold.
+  HOLD_CAUSE_KIND_VALUE = 6;
 }
 
 message HoldRefusal {
@@ -1540,16 +1556,7 @@ message HoldRefusal {
 
 // HoldWayOut is one way to clear a hold.
 message HoldWayOut {
-  enum Action {
-    ACTION_UNSPECIFIED = 0;
-    // ReleaseHold: the held values are patched in.
-    ACTION_RELEASE = 1;
-    // ReleaseHold with new_version.
-    ACTION_RELEASE_NEW_VERSION = 2;
-    // DiscardHold.
-    ACTION_DISCARD = 3;
-  }
-  Action action = 1;
+  HoldWayOutAction action = 1;
   // What to do before the action, if anything, as a sentence.
   string first = 2;
   // A statement to run on the destination first, as the destination gave
@@ -1559,13 +1566,26 @@ message HoldWayOut {
   string effect = 4;
 }
 
+enum HoldWayOutAction {
+  HOLD_WAY_OUT_ACTION_UNSPECIFIED = 0;
+  // ReleaseHold: the held values are patched in.
+  HOLD_WAY_OUT_ACTION_RELEASE = 1;
+  // ReleaseHold with new_version.
+  HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION = 2;
+  // DiscardHold.
+  HOLD_WAY_OUT_ACTION_DISCARD = 3;
+}
+
 message ListHoldsRequest {
   // workspaces/{workspace}/pipelines/{pipeline}
   string parent = 1;
+  int32 page_size = 2;
+  string page_token = 3;
 }
 
 message ListHoldsResponse {
   repeated Hold holds = 1;
+  string next_page_token = 2;
 }
 
 message ReleaseHoldRequest {

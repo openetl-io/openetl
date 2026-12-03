@@ -224,6 +224,18 @@ const (
 	// Pause the pipeline, so its schedule stops starting syncs that would
 	// fail the same way.
 	HealActionKind_HEAL_ACTION_KIND_PAUSE HealActionKind = 1
+	// Pause the incident's stream, so it quarantines no more rows while the
+	// pipeline's other streams carry on.
+	HealActionKind_HEAL_ACTION_KIND_PAUSE_STREAM HealActionKind = 2
+	// Lower the source's rate limit, through heal's override of
+	// source.rate_limit_scale, so it sends fewer requests.
+	HealActionKind_HEAL_ACTION_KIND_LOWER_RATE_LIMIT HealActionKind = 3
+	// Start syncs less often, through heal's override of schedule.every, so
+	// the source gets fewer requests.
+	HealActionKind_HEAL_ACTION_KIND_WIDEN_SCHEDULE HealActionKind = 4
+	// Restart from the checkpoint before the one that can't be read, which
+	// delivers that checkpoint's epoch again.
+	HealActionKind_HEAL_ACTION_KIND_REWIND HealActionKind = 5
 )
 
 // Enum value maps for HealActionKind.
@@ -231,10 +243,18 @@ var (
 	HealActionKind_name = map[int32]string{
 		0: "HEAL_ACTION_KIND_UNSPECIFIED",
 		1: "HEAL_ACTION_KIND_PAUSE",
+		2: "HEAL_ACTION_KIND_PAUSE_STREAM",
+		3: "HEAL_ACTION_KIND_LOWER_RATE_LIMIT",
+		4: "HEAL_ACTION_KIND_WIDEN_SCHEDULE",
+		5: "HEAL_ACTION_KIND_REWIND",
 	}
 	HealActionKind_value = map[string]int32{
-		"HEAL_ACTION_KIND_UNSPECIFIED": 0,
-		"HEAL_ACTION_KIND_PAUSE":       1,
+		"HEAL_ACTION_KIND_UNSPECIFIED":      0,
+		"HEAL_ACTION_KIND_PAUSE":            1,
+		"HEAL_ACTION_KIND_PAUSE_STREAM":     2,
+		"HEAL_ACTION_KIND_LOWER_RATE_LIMIT": 3,
+		"HEAL_ACTION_KIND_WIDEN_SCHEDULE":   4,
+		"HEAL_ACTION_KIND_REWIND":           5,
 	}
 )
 
@@ -508,7 +528,9 @@ func (x *Incident) GetResolution() string {
 
 // HealAction is what a playbook did about an incident, or proposes.
 type HealAction struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unique among the incident's actions, and never changes.
+	Id            string                 `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
 	Kind          HealActionKind         `protobuf:"varint,1,opt,name=kind,proto3,enum=openetl.api.v1.HealActionKind" json:"kind,omitempty"`
 	State         HealActionState        `protobuf:"varint,2,opt,name=state,proto3,enum=openetl.api.v1.HealActionState" json:"state,omitempty"`
 	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
@@ -545,6 +567,13 @@ func (x *HealAction) ProtoReflect() protoreflect.Message {
 // Deprecated: Use HealAction.ProtoReflect.Descriptor instead.
 func (*HealAction) Descriptor() ([]byte, []int) {
 	return file_openetl_api_v1_incident_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *HealAction) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 func (x *HealAction) GetKind() HealActionKind {
@@ -913,9 +942,10 @@ const file_openetl_api_v1_incident_proto_rawDesc = "" +
 	"resolution\x1a:\n" +
 	"\fDetailsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc9\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd9\x01\n" +
 	"\n" +
-	"HealAction\x122\n" +
+	"HealAction\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\tR\x02id\x122\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1e.openetl.api.v1.HealActionKindR\x04kind\x125\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1f.openetl.api.v1.HealActionStateR\x05state\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12.\n" +
@@ -959,10 +989,14 @@ const file_openetl_api_v1_incident_proto_rawDesc = "" +
 	"\x10IncidentSeverity\x12!\n" +
 	"\x1dINCIDENT_SEVERITY_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19INCIDENT_SEVERITY_WARNING\x10\x01\x12\x1e\n" +
-	"\x1aINCIDENT_SEVERITY_CRITICAL\x10\x02*N\n" +
+	"\x1aINCIDENT_SEVERITY_CRITICAL\x10\x02*\xda\x01\n" +
 	"\x0eHealActionKind\x12 \n" +
 	"\x1cHEAL_ACTION_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16HEAL_ACTION_KIND_PAUSE\x10\x01*s\n" +
+	"\x16HEAL_ACTION_KIND_PAUSE\x10\x01\x12!\n" +
+	"\x1dHEAL_ACTION_KIND_PAUSE_STREAM\x10\x02\x12%\n" +
+	"!HEAL_ACTION_KIND_LOWER_RATE_LIMIT\x10\x03\x12#\n" +
+	"\x1fHEAL_ACTION_KIND_WIDEN_SCHEDULE\x10\x04\x12\x1b\n" +
+	"\x17HEAL_ACTION_KIND_REWIND\x10\x05*s\n" +
 	"\x0fHealActionState\x12!\n" +
 	"\x1dHEAL_ACTION_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19HEAL_ACTION_STATE_APPLIED\x10\x01\x12\x1e\n" +

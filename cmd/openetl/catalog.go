@@ -57,18 +57,29 @@ func runCatalog(ctx context.Context, args []string, out io.Writer) error {
 		}
 		sources = res.Msg.GetSources()
 	} else {
-		res, err := c.ListConnectorSources(ctx, connect.NewRequest(&apiv1.ListConnectorSourcesRequest{}))
+		sources, err = allPages(func(token string) ([]*apiv1.ConnectorSource, string, error) {
+			res, err := c.ListConnectorSources(ctx, connect.NewRequest(&apiv1.ListConnectorSourcesRequest{PageSize: listPageSize, PageToken: token}))
+			if err != nil {
+				return nil, "", err
+			}
+			return res.Msg.GetSources(), res.Msg.GetNextPageToken(), nil
+		})
 		if err != nil {
 			return err
 		}
-		sources = res.Msg.GetSources()
 	}
-	pkgs, err := c.ListCatalog(ctx, connect.NewRequest(&apiv1.ListCatalogRequest{}))
+	pkgs, err := allPages(func(token string) ([]*apiv1.CatalogPackage, string, error) {
+		res, err := c.ListCatalog(ctx, connect.NewRequest(&apiv1.ListCatalogRequest{PageSize: listPageSize, PageToken: token}))
+		if err != nil {
+			return nil, "", err
+		}
+		return res.Msg.GetPackages(), res.Msg.GetNextPageToken(), nil
+	})
 	if err != nil {
 		return err
 	}
 	if *asJSON {
-		p, err := protojson.Marshal(pkgs.Msg)
+		p, err := protojson.Marshal(&apiv1.ListCatalogResponse{Packages: pkgs})
 		if err != nil {
 			return err
 		}
@@ -78,7 +89,7 @@ func runCatalog(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(map[string]json.RawMessage{"catalog": p, "sources": s})
 	}
-	printCatalog(out, pkgs.Msg.GetPackages(), sources)
+	printCatalog(out, pkgs, sources)
 	return nil
 }
 

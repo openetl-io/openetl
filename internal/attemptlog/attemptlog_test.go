@@ -27,7 +27,7 @@ func readAll(t *testing.T, store checkpoint.Store, c Cursor, limit int) ([]Line,
 	t.Helper()
 	var all []Line
 	for {
-		lines, next, err := Read(t.Context(), store, SyncPrefix("org", "pipe", syncID), c, limit)
+		lines, next, err := Read(t.Context(), store, SyncPrefix("org", "pipe", syncID), c, limit, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +85,8 @@ func TestReadFollowsTheAttempts(t *testing.T) {
 	}
 }
 
-// Small pages hold one line each, and together the whole log.
+// Small pages, of bytes or of lines, hold what they may, and together the
+// whole log.
 func TestReadPages(t *testing.T) {
 	store := checkpoint.NewMemStore()
 	w := newWriter(store, 0, 1)
@@ -96,23 +97,25 @@ func TestReadPages(t *testing.T) {
 		want = append(want, fmt.Sprint("attempt-001 line ", i))
 	}
 	w.Close(t.Context())
-	var got []Line
-	c := Cursor{}
-	for {
-		lines, next, err := Read(t.Context(), store, SyncPrefix("org", "pipe", syncID), c, 1)
-		if err != nil {
-			t.Fatal(err)
+	for _, tc := range []struct{ limit, maxLines, page int }{{1, 0, 1}, {1 << 20, 3, 3}, {1, 3, 1}} {
+		var got []Line
+		c := Cursor{}
+		for {
+			lines, next, err := Read(t.Context(), store, SyncPrefix("org", "pipe", syncID), c, tc.limit, tc.maxLines)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(lines) == 0 {
+				break
+			}
+			if len(lines) != tc.page && len(got)+len(lines) != len(want) {
+				t.Fatalf("limit %d, %d lines: a page of %d lines", tc.limit, tc.maxLines, len(lines))
+			}
+			got, c = append(got, lines...), next
 		}
-		if len(lines) == 0 {
-			break
+		if !slices.Equal(messages(t, got), want) {
+			t.Fatalf("limit %d, %d lines: got %v, want %v", tc.limit, tc.maxLines, messages(t, got), want)
 		}
-		if len(lines) != 1 {
-			t.Fatalf("a page of %d lines", len(lines))
-		}
-		got, c = append(got, lines...), next
-	}
-	if !slices.Equal(messages(t, got), want) {
-		t.Fatalf("got %v, want %v", messages(t, got), want)
 	}
 }
 
