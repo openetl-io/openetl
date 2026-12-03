@@ -50,7 +50,7 @@ func TestWithoutDropped(t *testing.T) {
 func TestARedoStartsWithoutTheDroppedOperators(t *testing.T) {
 	j := &Job{Streams: []Stream{{Name: "a"}}, DroppedOperators: []string{"window-old"}, SQL: &SQLTransform{Operators: []string{"window-new"},
 		Expected: []ExpectedOutput{{Name: "x", Input: "a", Operator: "window-new"}}}}
-	before := &checkpoint.Record{Epoch: 4, Generation: 1, Reset: "0001", Streams: map[string]checkpoint.StreamState{"a": {State: []byte("4")}},
+	before := &checkpoint.Record{Epoch: 4, Generation: 1, Reset: "0001", Streams: map[string]checkpoint.StreamState{"a": {Splits: []checkpoint.SplitState{{State: []byte("4")}}}},
 		Snapshots: []checkpoint.Snapshot{{Operator: "window-old", Runs: []string{"window-old/g1/e4/kg0-255.run"}}}}
 	ref := before.Ref()
 	for _, rec := range []*checkpoint.Record{
@@ -69,7 +69,7 @@ func TestARedoStartsWithoutTheDroppedOperators(t *testing.T) {
 // Both restore paths, on one process and on workers, take a newer reset
 // and drop the version's dropped operators.
 func TestRestoring(t *testing.T) {
-	rec := &checkpoint.Record{Epoch: 4, Reset: "r1", Streams: map[string]checkpoint.StreamState{"orders": {State: []byte("pos")}, "users": {State: []byte("pos")}},
+	rec := &checkpoint.Record{Epoch: 4, Reset: "r1", Streams: map[string]checkpoint.StreamState{"orders": {Splits: []checkpoint.SplitState{{State: []byte("pos")}}}, "users": {Splits: []checkpoint.SplitState{{State: []byte("pos")}}}},
 		Snapshots: []checkpoint.Snapshot{{Operator: "window-kept"}, {Operator: "window-old"}}}
 	j := &Job{Streams: []Stream{{Name: "orders"}, {Name: "users"}}, Resets: []Reset{{ID: "r2", Streams: []string{"users"}}},
 		DroppedOperators: []string{"window-old"}, SQL: &SQLTransform{Operators: []string{"window-kept"},
@@ -79,7 +79,16 @@ func TestRestoring(t *testing.T) {
 	for _, s := range got.Snapshots {
 		left = append(left, s.Operator)
 	}
-	if reset != "r2" || !slices.Equal(streams, []string{"users"}) || got.Streams["users"].State != nil || string(got.Streams["orders"].State) != "pos" || !slices.Equal(left, []string{"window-kept"}) {
+	if reset != "r2" || !slices.Equal(streams, []string{"users"}) || wholeState(got, "users") != nil || string(wholeState(got, "orders")) != "pos" || !slices.Equal(left, []string{"window-kept"}) {
 		t.Errorf("reset %q, streams %v, operators %v", reset, got.Streams, left)
 	}
+}
+
+// wholeState is the state of a stream's split read whole in r; nil if r
+// hasn't the stream.
+func wholeState(r *checkpoint.Record, stream string) []byte {
+	if sp := r.Splits(stream); len(sp) > 0 {
+		return sp[0].State
+	}
+	return nil
 }

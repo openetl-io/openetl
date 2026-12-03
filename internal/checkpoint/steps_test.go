@@ -148,6 +148,12 @@ func TestStepsRefuseWhatTheyCantBe(t *testing.T) {
 	if _, err := DecodeSteps(b, splitIDs(2), 0); !errors.Is(err, errSteps) {
 		t.Errorf("fewer splits: %v", err)
 	}
+	if b[0] != stepsFormat {
+		t.Errorf("the first byte is %d, not the format", b[0])
+	}
+	if _, err := DecodeSteps(append([]byte{stepsFormat + 1}, b[1:]...), splitIDs(6), 0); !errors.Is(err, errSteps) {
+		t.Errorf("a later format: %v", err)
+	}
 }
 
 // shape is an epoch's steps for TestStepsBytes: splits read into lanes

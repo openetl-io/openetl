@@ -132,7 +132,7 @@ quarantined row 2
 # they are become the logical type that holds their values.
 onlyif openetl
 query TTT nosort
-DESCRIBE SELECT id, CAST(i16 AS TINYINT) AS tiny, CAST(i32 AS INT UNSIGNED) AS u32, CAST(i64 AS BIGINT UNSIGNED) AS u64, CAST(f32 AS FLOAT) AS f, length(s) AS len, CAST(tsz AS TIMESTAMP) AS naive, now() AS seen FROM t
+DESCRIBE SELECT id, CAST(i16 AS TINYINT) AS tiny, CAST(i32 AS INT UNSIGNED) AS u32, CAST(i64 AS BIGINT UNSIGNED) AS u64, CAST(f32 AS REAL) AS f, length(s) AS len, CAST(tsz AS TIMESTAMP) AS naive, now() AS seen FROM t
 ----
 id Int64 not null key
 tiny Int16 null

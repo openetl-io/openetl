@@ -9,7 +9,7 @@ import (
 )
 
 // explain sets h's reason and ways out from its cause. A column hold
-// without a cause, from an older record, keeps its reason. A discarded
+// without a cause keeps its reason. A discarded
 // column hold drops the column's values until it's released, its one way
 // out.
 func explain(h *apiv1.Hold) {

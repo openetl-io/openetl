@@ -18,7 +18,7 @@ func TestARedoStartsFromTheRecordBeforeAsItsAttemptRestoredIt(t *testing.T) {
 	}}
 	mark := int64(70)
 	before := &checkpoint.Record{Epoch: 4, Generation: 1, Reset: "0001",
-		Streams: map[string]checkpoint.StreamState{"a": {State: []byte("4"), Watermark: &mark}, "b": {State: []byte("4"), Watermark: &mark}},
+		Streams: map[string]checkpoint.StreamState{"a": {Splits: []checkpoint.SplitState{{State: []byte("4"), Watermark: &mark}}}, "b": {Splits: []checkpoint.SplitState{{State: []byte("4"), Watermark: &mark}}}},
 		Snapshots: []checkpoint.Snapshot{{Operator: "window-a", Runs: []string{"window-a/g1/e4/kg0-255.run"}},
 			{Operator: "window-b", Runs: []string{"window-b/g1/e4/kg0-255.run"}}, {Operator: "window-old", Runs: []string{"window-old/g1/e2/kg0-255.run"}}}}
 	ref := before.Ref()
@@ -37,13 +37,13 @@ func TestARedoStartsFromTheRecordBeforeAsItsAttemptRestoredIt(t *testing.T) {
 	if !slices.Equal(ops, []string{"window-b"}) {
 		t.Errorf("a redo of the attempt's first epoch restores state of %v, want window-b's alone", ops)
 	}
-	if a := got.Streams["a"]; a.State != nil || a.Watermark != nil {
+	if a := got.Streams["a"]; len(a.Splits) != 0 {
 		t.Errorf("stream a starts at %+v, want its start", a)
 	}
-	if b := got.Streams["b"]; string(b.State) != "4" || b.Watermark == nil {
+	if b := got.Streams["b"]; len(b.Splits) != 1 || string(b.Splits[0].State) != "4" || b.Splits[0].Watermark == nil {
 		t.Errorf("stream b starts at %+v, want where the record before has it", b)
 	}
-	if len(before.Snapshots) != 3 || before.Streams["a"].Watermark == nil {
+	if len(before.Snapshots) != 3 || before.Splits("a")[0].Watermark == nil {
 		t.Error("the record before was changed")
 	}
 }

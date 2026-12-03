@@ -195,8 +195,8 @@ func sourceName(raw []byte, col string) (string, error) {
 }
 
 // heldUnholdable is the error for a hold in force on s's column c, which
-// can't be held, as why says: one recorded before the runner checked. It
-// goes once the user releases it.
+// can't be held, as why says: one recorded before a change to the stream or
+// its table made it one. It goes once the user releases it.
 func heldUnholdable(s string, c checkpoint.ColumnHold, why string) error {
 	then := "once the destination takes the column as the stream has it"
 	if c.Cause != nil && c.Cause.Fix != "" {
@@ -438,7 +438,7 @@ func (j *Job) startHolds(ctx context.Context, restored *checkpoint.Record, limit
 			}
 		}
 		// A hold in force on a column that can't be held, as one recorded
-		// before the runner checked, stops the attempt until it's released.
+		// before a change made it one, stops the attempt until it's released.
 		// A discarded one has no values left, so it goes, and the destination
 		// gets the column as the stream has it.
 		var raw []byte
@@ -759,7 +759,7 @@ func leftHeld(h *checkpoint.Holds, n uint64, now time.Time, delivered []byte) []
 }
 
 // startedOf is when the hold of col that r released held it whole started,
-// or now where r doesn't say, as records from before it don't.
+// or now where r doesn't say.
 func startedOf(r *checkpoint.Replay, col string, now time.Time) time.Time {
 	if at, ok := r.Started[col]; ok {
 		return at

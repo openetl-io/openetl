@@ -319,7 +319,7 @@ func TestAcknowledgementsTrailByOneRecord(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				records = append(records, string(rec.Streams["s"].State))
+				records = append(records, string(wholeState(rec, "s")))
 			}
 		}
 		if len(records) < 4 {
@@ -1065,7 +1065,7 @@ func TestOnCheckpointGetsTheCellsItsEpochHeld(t *testing.T) {
 			t.Fatal(err)
 		}
 		since := checkpoint.RecordRef{Generation: first.Generation(), Epoch: 1}
-		rec := &checkpoint.Record{Epoch: 1, Streams: map[string]checkpoint.StreamState{"s": {Holds: &checkpoint.Holds{
+		rec := &checkpoint.Record{Epoch: 1, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{"s": {Holds: &checkpoint.Holds{
 			Cells:  map[string]checkpoint.CellHold{"x": {Cells: 7, Since: since}},
 			Epochs: []checkpoint.HeldEpochs{{Generation: since.Generation, From: 1, To: 1}},
 		}}}}
@@ -1099,4 +1099,13 @@ func TestOnCheckpointGetsTheCellsItsEpochHeld(t *testing.T) {
 			t.Errorf("the record holds %d cells after %d epochs", total, len(got))
 		}
 	})
+}
+
+// wholeState is the state of a stream's split read whole in r; nil if r
+// hasn't the stream.
+func wholeState(r *checkpoint.Record, stream string) []byte {
+	if sp := r.Splits(stream); len(sp) > 0 {
+		return sp[0].State
+	}
+	return nil
 }
