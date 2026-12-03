@@ -28,7 +28,8 @@ const (
 // length (uint32 LE).
 //
 // A BATCH payload is an Arrow IPC stream: the schema, any dictionaries, one
-// record batch. Every other payload is the message named after its kind.
+// record batch. Every other payload is the message named after its kind. A
+// frame of a kind the receiver doesn't know fails the job.
 //
 // Engines of one attempt (StartJobRequest.mesh) send each other the same
 // frames over TLS 1.3, on a connection from each engine to each other:
@@ -480,7 +481,10 @@ type MeshHello struct {
 	Engine uint32 `protobuf:"varint,3,opt,name=engine,proto3" json:"engine,omitempty"`
 	Secret []byte `protobuf:"bytes,4,opt,name=secret,proto3" json:"secret,omitempty"`
 	// Why the listener refused the connection; empty: it took it.
-	Refused       string `protobuf:"bytes,5,opt,name=refused,proto3" json:"refused,omitempty"`
+	Refused string `protobuf:"bytes,5,opt,name=refused,proto3" json:"refused,omitempty"`
+	// The sender's release, as StartJobResponse.release; the other engine
+	// logs it.
+	Release       string `protobuf:"bytes,6,opt,name=release,proto3" json:"release,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -546,6 +550,13 @@ func (x *MeshHello) GetSecret() []byte {
 func (x *MeshHello) GetRefused() string {
 	if x != nil {
 		return x.Refused
+	}
+	return ""
+}
+
+func (x *MeshHello) GetRelease() string {
+	if x != nil {
+		return x.Release
 	}
 	return ""
 }
@@ -644,7 +655,7 @@ const file_openetl_engine_v1_frames_proto_rawDesc = "" +
 	"\n" +
 	"_watermark\"#\n" +
 	"\tWatermark\x12\x16\n" +
-	"\x06micros\x18\x01 \x01(\x03R\x06micros\"\x8f\x01\n" +
+	"\x06micros\x18\x01 \x01(\x03R\x06micros\"\xa9\x01\n" +
 	"\tMeshHello\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\tR\aattempt\x12\x1e\n" +
 	"\n" +
@@ -652,7 +663,8 @@ const file_openetl_engine_v1_frames_proto_rawDesc = "" +
 	"generation\x12\x16\n" +
 	"\x06engine\x18\x03 \x01(\rR\x06engine\x12\x16\n" +
 	"\x06secret\x18\x04 \x01(\fR\x06secret\x12\x18\n" +
-	"\arefused\x18\x05 \x01(\tR\arefused\"o\n" +
+	"\arefused\x18\x05 \x01(\tR\arefused\x12\x18\n" +
+	"\arelease\x18\x06 \x01(\tR\arelease\"o\n" +
 	"\x05Route\x12\x12\n" +
 	"\x04lane\x18\x01 \x01(\rR\x04lane\x12\x1f\n" +
 	"\vwriter_lane\x18\x02 \x01(\rR\n" +

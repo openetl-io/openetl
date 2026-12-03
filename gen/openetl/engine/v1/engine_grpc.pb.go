@@ -20,9 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	EngineService_StartJob_FullMethodName = "/openetl.engine.v1.EngineService/StartJob"
-	EngineService_Recover_FullMethodName  = "/openetl.engine.v1.EngineService/Recover"
 	EngineService_Events_FullMethodName   = "/openetl.engine.v1.EngineService/Events"
-	EngineService_Commit_FullMethodName   = "/openetl.engine.v1.EngineService/Commit"
 	EngineService_Stop_FullMethodName     = "/openetl.engine.v1.EngineService/Stop"
 	EngineService_Schemas_FullMethodName  = "/openetl.engine.v1.EngineService/Schemas"
 )
@@ -34,17 +32,17 @@ const (
 // EngineService is the engine's control channel, served on a Unix socket. One
 // engine process runs one job. The runner calls StartJob, then connects the
 // data edges (frames.proto).
+//
+// The runner and the engine may be of different releases. A receiver of this
+// package's messages, either of them, ignores a field it doesn't know, and
+// fails the job with CONFIG_INVALID, naming what it doesn't know, on an enum
+// number it doesn't know, on a oneof that holds no case it knows, and on an
+// entry of StartJobRequest.requires it doesn't know.
 type EngineServiceClient interface {
 	StartJob(ctx context.Context, in *StartJobRequest, opts ...grpc.CallOption) (*StartJobResponse, error)
-	// For engine sinks that apply in the engine. The runner commits and
-	// recovers a Parquet sink from its staged descriptor.
-	Recover(ctx context.Context, in *RecoverRequest, opts ...grpc.CallOption) (*RecoverResponse, error)
 	// A failed job ends the stream with an openetl.connector.v1.Error in the
 	// status details.
 	Events(ctx context.Context, in *EventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[EventsResponse], error)
-	// The epoch's checkpoint is recorded, so an engine sink that applies in the
-	// engine makes it visible. Idempotent.
-	Commit(ctx context.Context, in *CommitRequest, opts ...grpc.CallOption) (*CommitResponse, error)
 	// Ends the job without draining, and the process exits.
 	Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopResponse, error)
 	// A job with remote_schemas: the runner opens it once, after StartJob and
@@ -70,16 +68,6 @@ func (c *engineServiceClient) StartJob(ctx context.Context, in *StartJobRequest,
 	return out, nil
 }
 
-func (c *engineServiceClient) Recover(ctx context.Context, in *RecoverRequest, opts ...grpc.CallOption) (*RecoverResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RecoverResponse)
-	err := c.cc.Invoke(ctx, EngineService_Recover_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *engineServiceClient) Events(ctx context.Context, in *EventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[EventsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &EngineService_ServiceDesc.Streams[0], EngineService_Events_FullMethodName, cOpts...)
@@ -98,16 +86,6 @@ func (c *engineServiceClient) Events(ctx context.Context, in *EventsRequest, opt
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type EngineService_EventsClient = grpc.ServerStreamingClient[EventsResponse]
-
-func (c *engineServiceClient) Commit(ctx context.Context, in *CommitRequest, opts ...grpc.CallOption) (*CommitResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CommitResponse)
-	err := c.cc.Invoke(ctx, EngineService_Commit_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
 
 func (c *engineServiceClient) Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -139,17 +117,17 @@ type EngineService_SchemasClient = grpc.BidiStreamingClient[SchemasRequest, Sche
 // EngineService is the engine's control channel, served on a Unix socket. One
 // engine process runs one job. The runner calls StartJob, then connects the
 // data edges (frames.proto).
+//
+// The runner and the engine may be of different releases. A receiver of this
+// package's messages, either of them, ignores a field it doesn't know, and
+// fails the job with CONFIG_INVALID, naming what it doesn't know, on an enum
+// number it doesn't know, on a oneof that holds no case it knows, and on an
+// entry of StartJobRequest.requires it doesn't know.
 type EngineServiceServer interface {
 	StartJob(context.Context, *StartJobRequest) (*StartJobResponse, error)
-	// For engine sinks that apply in the engine. The runner commits and
-	// recovers a Parquet sink from its staged descriptor.
-	Recover(context.Context, *RecoverRequest) (*RecoverResponse, error)
 	// A failed job ends the stream with an openetl.connector.v1.Error in the
 	// status details.
 	Events(*EventsRequest, grpc.ServerStreamingServer[EventsResponse]) error
-	// The epoch's checkpoint is recorded, so an engine sink that applies in the
-	// engine makes it visible. Idempotent.
-	Commit(context.Context, *CommitRequest) (*CommitResponse, error)
 	// Ends the job without draining, and the process exits.
 	Stop(context.Context, *StopRequest) (*StopResponse, error)
 	// A job with remote_schemas: the runner opens it once, after StartJob and
@@ -168,14 +146,8 @@ type UnimplementedEngineServiceServer struct{}
 func (UnimplementedEngineServiceServer) StartJob(context.Context, *StartJobRequest) (*StartJobResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartJob not implemented")
 }
-func (UnimplementedEngineServiceServer) Recover(context.Context, *RecoverRequest) (*RecoverResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method Recover not implemented")
-}
 func (UnimplementedEngineServiceServer) Events(*EventsRequest, grpc.ServerStreamingServer[EventsResponse]) error {
 	return status.Error(codes.Unimplemented, "method Events not implemented")
-}
-func (UnimplementedEngineServiceServer) Commit(context.Context, *CommitRequest) (*CommitResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method Commit not implemented")
 }
 func (UnimplementedEngineServiceServer) Stop(context.Context, *StopRequest) (*StopResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Stop not implemented")
@@ -222,24 +194,6 @@ func _EngineService_StartJob_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
-func _EngineService_Recover_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RecoverRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(EngineServiceServer).Recover(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: EngineService_Recover_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(EngineServiceServer).Recover(ctx, req.(*RecoverRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _EngineService_Events_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(EventsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -250,24 +204,6 @@ func _EngineService_Events_Handler(srv interface{}, stream grpc.ServerStream) er
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type EngineService_EventsServer = grpc.ServerStreamingServer[EventsResponse]
-
-func _EngineService_Commit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CommitRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(EngineServiceServer).Commit(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: EngineService_Commit_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(EngineServiceServer).Commit(ctx, req.(*CommitRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
 
 func _EngineService_Stop_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(StopRequest)
@@ -304,14 +240,6 @@ var EngineService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartJob",
 			Handler:    _EngineService_StartJob_Handler,
-		},
-		{
-			MethodName: "Recover",
-			Handler:    _EngineService_Recover_Handler,
-		},
-		{
-			MethodName: "Commit",
-			Handler:    _EngineService_Commit_Handler,
 		},
 		{
 			MethodName: "Stop",

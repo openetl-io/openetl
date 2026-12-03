@@ -35,7 +35,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, mpsc};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 use crate::dataflow::Out;
 use crate::dataflow::keyed;
@@ -755,8 +755,16 @@ fn hello(plan: &Plan, m: &MeshPlan, secret: &[u8], refused: &str) -> Vec<u8> {
         engine: m.engine as u32,
         secret: secret.to_vec(),
         refused: refused.to_owned(),
+        release: crate::VERSION.to_owned(),
     }
     .encode_to_vec()
+}
+
+/// Logs another engine's release where it isn't this engine's.
+fn peer_release(engine: usize, h: &MeshHello) {
+    if h.release != crate::VERSION {
+        info!(engine = engine + 1, release = %h.release, "another engine of the attempt is of another release");
+    }
 }
 
 /// Reads a hello of at most MAX_HELLO bytes, before its sender is known.
@@ -827,6 +835,7 @@ async fn try_dial(
             answer.generation
         )));
     }
+    peer_release(to, &answer);
     Ok(c)
 }
 
@@ -990,6 +999,7 @@ async fn handshake(
         let _ = answer(&mut c, &plan, m, &why).await;
         return Err(why);
     }
+    peer_release(h.engine as usize, &h);
     Ok((h.engine as usize, c))
 }
 

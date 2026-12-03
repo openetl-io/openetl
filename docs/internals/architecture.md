@@ -58,6 +58,19 @@ A runner ([`internal/runner/worker`](../../internal/runner/worker)) registers wi
 
 An attempt ([`internal/runner`](../../internal/runner)) hosts connectors, drives dataflow and coordinates checkpoints. Built-in connectors run inside the runner. External connectors run as separate processes and serve the connector protocol on Unix sockets. [`internal/connectorhost`](../../internal/connectorhost) supplies host services, including HTTP retries and secrets.
 
+## What a component does not know
+
+The control plane, a runner, the coordinator and workers of an attempt, and the engine are separate processes. A component can receive a message that a newer release wrote. The internal protocols, [`openetl.dataplane.v1`](../../proto/openetl/dataplane/v1), [`openetl.attempt.v1`](../../proto/openetl/attempt/v1) and [`openetl.engine.v1`](../../proto/openetl/engine/v1), follow these rules:
+
+- **A field the receiver does not know** is ignored. So is a member of a work's JSON input. `openetl-engine plan` is the exception: it refuses a request with a member it does not know.
+- **An enum number the receiver does not know** fails the work, the attempt or the job with `CONFIG_INVALID`. The error names the field and says that a newer version wrote it. The receiver does not use a default in its place. An error's code is the exception: an error with a code the receiver does not know is not retried.
+- **A oneof that must be set** and holds no case the receiver knows fails the job in the same way. In the attempt protocol, it is out of the protocol and fails the attempt.
+- **A requirement the receiver does not know** fails in the same way, and the error names it. `requires` in `Work`, `Assignment`, `StartJobRequest` and the request of `openetl-engine plan` names behaviors the receiver must implement. A sender names one when an older receiver would ignore a new field and give a different result. A runner reports such a failure of work as not retried. No names are in use.
+
+Each component sends its release in its first exchange with another: a runner in `ReportRunnerRequest`, the control plane in `ReportRunnerResponse` and `PollWorkResponse`, a worker in `Join`, the runner in `StartJobRequest`, the engine in `StartJobResponse`, and each engine of an attempt in `MeshHello`. The receiver logs it. No component refuses another because of its release.
+
+[`internal/platform/known`](../../internal/platform/known) checks what Go components receive, at the point where they receive it: the sync spec, a work's requirements, the attempt protocol's messages and the engine's events. A spec that a component reads from the metadata store goes through [`internal/store/stored`](../../internal/store/stored), which fails the read on an enum value whose name it does not know. `TestReceivedEnumsAreChecked` fails when a message that a runner receives carries an enum and nothing checks it. In the engine, [`known.rs`](../../crates/engine/src/known.rs) reads each enum field's raw number. `clippy.toml` disallows prost's accessors, which give the default for a number they do not know, on every message the engine receives, and a test fails when one is not listed.
+
 ## Around the data path
 
 - **Incidents** ([`internal/heal`](../../internal/heal)) are opened and resolved, and their playbooks run, in the same transaction as the report that shows them.

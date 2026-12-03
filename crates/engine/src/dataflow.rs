@@ -3618,8 +3618,9 @@ pub(crate) mod tests {
         for sink in ["parquet", "staged"] {
             let url = format!("file://{}/{sink}", dir.path().display());
             let mut req = crate::plan::tests::lanes_request(&["a"], 2, 2);
-            req.edges
-                .retain(|e| e.direction() == openetl_proto::engine::v1::EdgeDirection::ToEngine);
+            req.edges.retain(|e| {
+                e.direction == openetl_proto::engine::v1::EdgeDirection::ToEngine as i32
+            });
             req.sink = Some(openetl_proto::engine::v1::SinkPlan {
                 sink: Some(match sink {
                     "parquet" => openetl_proto::engine::v1::sink_plan::Sink::Parquet(
@@ -5398,14 +5399,14 @@ pub(crate) mod tests {
         let cause = holds.holding[0].cause.clone().unwrap();
         assert_eq!(
             (
-                cause.kind(),
+                cause.kind,
                 cause.policy.as_str(),
                 cause.source.as_str(),
                 cause.from.as_str(),
                 cause.to.as_str()
             ),
             (
-                openetl_proto::engine::v1::hold_cause::Kind::Policy,
+                openetl_proto::engine::v1::hold_cause::Kind::Policy as i32,
                 "block",
                 "y",
                 "",
@@ -6059,9 +6060,9 @@ pub(crate) mod tests {
         assert_eq!(holds.holding[0].column, "n");
         let cause = holds.holding[0].cause.clone().unwrap();
         assert_eq!(
-            (cause.kind(), cause.from.as_str(), cause.to.as_str()),
+            (cause.kind, cause.from.as_str(), cause.to.as_str()),
             (
-                openetl_proto::engine::v1::hold_cause::Kind::Policy,
+                openetl_proto::engine::v1::hold_cause::Kind::Policy as i32,
                 "int64",
                 "float64"
             )
@@ -8004,7 +8005,7 @@ pub(crate) mod tests {
             ..Default::default()
         });
         for e in &mut req.edges {
-            if e.direction() == openetl_proto::engine::v1::EdgeDirection::FromEngine {
+            if e.direction == openetl_proto::engine::v1::EdgeDirection::FromEngine as i32 {
                 e.streams.push("a".into());
             }
         }
@@ -8382,7 +8383,7 @@ pub(crate) mod tests {
             });
         }
         for e in &mut req.edges {
-            if e.direction() == openetl_proto::engine::v1::EdgeDirection::FromEngine {
+            if e.direction == openetl_proto::engine::v1::EdgeDirection::FromEngine as i32 {
                 e.streams = vec!["c".into(), "e".into()];
             }
         }

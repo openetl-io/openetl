@@ -29,6 +29,11 @@
 //! The recorded columns are the stream's too, with the declared types over
 //! them.
 //!
+//! A request with a member the engine doesn't know is refused. `requires`
+//! names behaviors the engine must implement to plan it, for what a member
+//! can't say by being there: a request that names one the engine doesn't
+//! know is refused, naming those it doesn't know. None are named today.
+//!
 //! The answer has `statements`, `views`, `notes` and `errors`. Each
 //! statement has where its `INSERT` is (`at`, a line and column from 1), its
 //! `output`, whether it `replaces` the source stream of that name, its
@@ -80,6 +85,8 @@ pub struct Request {
     pub sql: String,
     #[serde(default)]
     pub streams: Vec<RequestStream>,
+    #[serde(default)]
+    pub requires: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -230,8 +237,10 @@ impl From<Position> for At {
 }
 
 /// Plans the request's SQL. Fails only when the request itself is wrong:
-/// a type it doesn't know, or a catalog the planner refuses.
+/// a type or a requirement it doesn't know, or a catalog the planner
+/// refuses.
 pub fn plan(req: &Request) -> Result<Answer, String> {
+    crate::known::requires("the request", &req.requires)?;
     let mut catalog = Catalog::new();
     for s in &req.streams {
         catalog
@@ -682,6 +691,24 @@ mod tests {
         ] {
             assert!(field("c", t).is_err(), "{t}");
         }
+    }
+
+    #[test]
+    fn a_request_the_engine_doesnt_know_is_refused() {
+        let sql = "INSERT INTO customers SELECT * FROM customers";
+        let req: Request =
+            serde_json::from_value(json!({"sql": sql, "streams": [customers()], "requires": []}))
+                .unwrap();
+        plan(&req).unwrap();
+        let req: Request = serde_json::from_value(
+            json!({"sql": sql, "streams": [customers()], "requires": ["x"]}),
+        )
+        .unwrap();
+        let e = plan(&req).unwrap_err();
+        assert!(e.contains(r#"the request requires "x""#), "{e}");
+        assert!(e.contains("newer version"), "{e}");
+        let e = serde_json::from_value::<Request>(json!({"sql": sql, "newer": true})).unwrap_err();
+        assert!(e.to_string().contains("unknown field `newer`"), "{e}");
     }
 
     #[test]

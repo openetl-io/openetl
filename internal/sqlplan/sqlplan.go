@@ -9,10 +9,15 @@ import (
 	"strings"
 )
 
-// Request is what the engine plans.
+// Request is what the engine plans. The engine refuses a request with a
+// member it doesn't know.
 type Request struct {
 	SQL     string   `json:"sql"`
 	Streams []Stream `json:"streams,omitempty"`
+	// Names of behaviors the engine must implement to plan the request, for
+	// what a member can't say by being there: an engine that doesn't know
+	// one refuses the request, naming those it doesn't know. Empty today.
+	Requires []string `json:"requires,omitempty"`
 }
 
 // Stream is a source's stream that statements may read.

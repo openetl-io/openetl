@@ -1,8 +1,9 @@
 # The words openetl_sql::ident writes in double quotes, beside names that
 # aren't plain lower-case identifiers. The list is fixed, so that the names
-# a plan's messages and operator IDs write don't change with the parser's
-# version; reserved.txt has the words the parser needs quoted, and a test
-# fails when one of them isn't here.
+# a plan's messages write don't change with the parser's version; an
+# operator's ID names columns by the canon's own rules (src/canon.rs).
+# reserved.txt has the words the parser needs quoted, and a test fails when
+# one of them isn't here.
 abort
 abs
 absent

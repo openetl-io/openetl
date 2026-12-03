@@ -9,17 +9,17 @@ option go_package = "github.com/openetl-io/openetl/gen/openetl/engine/v1;enginev
 // EngineService is the engine's control channel, served on a Unix socket. One
 // engine process runs one job. The runner calls StartJob, then connects the
 // data edges (frames.proto).
+//
+// The runner and the engine may be of different releases. A receiver of this
+// package's messages, either of them, ignores a field it doesn't know, and
+// fails the job with CONFIG_INVALID, naming what it doesn't know, on an enum
+// number it doesn't know, on a oneof that holds no case it knows, and on an
+// entry of StartJobRequest.requires it doesn't know.
 service EngineService {
   rpc StartJob(StartJobRequest) returns (StartJobResponse);
-  // For engine sinks that apply in the engine. The runner commits and
-  // recovers a Parquet sink from its staged descriptor.
-  rpc Recover(RecoverRequest) returns (RecoverResponse);
   // A failed job ends the stream with an openetl.connector.v1.Error in the
   // status details.
   rpc Events(EventsRequest) returns (stream EventsResponse);
-  // The epoch's checkpoint is recorded, so an engine sink that applies in the
-  // engine makes it visible. Idempotent.
-  rpc Commit(CommitRequest) returns (CommitResponse);
   // Ends the job without draining, and the process exits.
   rpc Stop(StopRequest) returns (StopResponse);
   // A job with remote_schemas: the runner opens it once, after StartJob and
@@ -133,6 +133,12 @@ message StartJobRequest {
   // barrier that changed something writes a run. For tests of runs; the
   // runner leaves it unset.
   optional uint64 state_pending_bytes = 30;
+  // Names of behaviors the engine must implement to run the job, for what
+  // a field can't say by being set: an engine that doesn't know one fails
+  // the job with CONFIG_INVALID, naming those it doesn't know. Empty today.
+  repeated string requires = 31;
+  // The runner's release, such as 0.2.0, or "dev"; the engine logs it.
+  string release = 32;
 }
 
 // WindowSteps are a group window's watermark steps in an epoch, on each of
@@ -545,6 +551,7 @@ enum EdgeDirection {
 }
 
 message SinkPlan {
+  // One is set: a job whose sink has none the engine knows fails.
   oneof sink {
     RunnerSink runner = 1;
     ParquetSink parquet = 2;
@@ -598,21 +605,16 @@ message Limits {
   uint64 scratch_bytes = 3;
 }
 
-message StartJobResponse {}
-
-message RecoverRequest {
-  openetl.connector.v1.Epoch epoch = 1;
-  // As openetl.connector.v1.WriteRecover's.
-  repeated bytes staged = 2;
-}
-
-message RecoverResponse {
-  openetl.connector.v1.Recovery recovery = 1;
+message StartJobResponse {
+  // The engine's release, as openetl-engine --version gives it; the runner
+  // logs it.
+  string release = 1;
 }
 
 message EventsRequest {}
 
 message EventsResponse {
+  // One is set: a response with none the runner knows fails the job.
   oneof event {
     EpochReady epoch_ready = 1;
     Metrics metrics = 2;
@@ -850,14 +852,6 @@ message StreamMetrics {
   // writer lanes'. Unset: it has none yet.
   optional int64 watermark = 8;
 }
-
-message CommitRequest {
-  openetl.connector.v1.Epoch epoch = 1;
-  // Every writer lane's committable, by lane.
-  repeated bytes staged = 2;
-}
-
-message CommitResponse {}
 
 message StopRequest {}
 

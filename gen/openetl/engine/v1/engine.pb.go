@@ -408,8 +408,14 @@ type StartJobRequest struct {
 	// barrier that changed something writes a run. For tests of runs; the
 	// runner leaves it unset.
 	StatePendingBytes *uint64 `protobuf:"varint,30,opt,name=state_pending_bytes,json=statePendingBytes,proto3,oneof" json:"state_pending_bytes,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Names of behaviors the engine must implement to run the job, for what
+	// a field can't say by being set: an engine that doesn't know one fails
+	// the job with CONFIG_INVALID, naming those it doesn't know. Empty today.
+	Requires []string `protobuf:"bytes,31,rep,name=requires,proto3" json:"requires,omitempty"`
+	// The runner's release, such as 0.2.0, or "dev"; the engine logs it.
+	Release       string `protobuf:"bytes,32,opt,name=release,proto3" json:"release,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartJobRequest) Reset() {
@@ -650,6 +656,20 @@ func (x *StartJobRequest) GetStatePendingBytes() uint64 {
 		return *x.StatePendingBytes
 	}
 	return 0
+}
+
+func (x *StartJobRequest) GetRequires() []string {
+	if x != nil {
+		return x.Requires
+	}
+	return nil
+}
+
+func (x *StartJobRequest) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
 }
 
 // WindowSteps are a group window's watermark steps in an epoch, on each of
@@ -2349,6 +2369,8 @@ func (x *Edge) GetLane() uint32 {
 
 type SinkPlan struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// One is set: a job whose sink has none the engine knows fails.
+	//
 	// Types that are valid to be assigned to Sink:
 	//
 	//	*SinkPlan_Runner
@@ -2714,7 +2736,10 @@ func (x *Limits) GetScratchBytes() uint64 {
 }
 
 type StartJobResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The engine's release, as openetl-engine --version gives it; the runner
+	// logs it.
+	Release       string `protobuf:"bytes,1,opt,name=release,proto3" json:"release,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2749,101 +2774,11 @@ func (*StartJobResponse) Descriptor() ([]byte, []int) {
 	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{28}
 }
 
-type RecoverRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Epoch *v1.Epoch              `protobuf:"bytes,1,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// As openetl.connector.v1.WriteRecover's.
-	Staged        [][]byte `protobuf:"bytes,2,rep,name=staged,proto3" json:"staged,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RecoverRequest) Reset() {
-	*x = RecoverRequest{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[29]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RecoverRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RecoverRequest) ProtoMessage() {}
-
-func (x *RecoverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[29]
+func (x *StartJobResponse) GetRelease() string {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+		return x.Release
 	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RecoverRequest.ProtoReflect.Descriptor instead.
-func (*RecoverRequest) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{29}
-}
-
-func (x *RecoverRequest) GetEpoch() *v1.Epoch {
-	if x != nil {
-		return x.Epoch
-	}
-	return nil
-}
-
-func (x *RecoverRequest) GetStaged() [][]byte {
-	if x != nil {
-		return x.Staged
-	}
-	return nil
-}
-
-type RecoverResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Recovery      v1.Recovery            `protobuf:"varint,1,opt,name=recovery,proto3,enum=openetl.connector.v1.Recovery" json:"recovery,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RecoverResponse) Reset() {
-	*x = RecoverResponse{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[30]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RecoverResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RecoverResponse) ProtoMessage() {}
-
-func (x *RecoverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[30]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RecoverResponse.ProtoReflect.Descriptor instead.
-func (*RecoverResponse) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{30}
-}
-
-func (x *RecoverResponse) GetRecovery() v1.Recovery {
-	if x != nil {
-		return x.Recovery
-	}
-	return v1.Recovery(0)
+	return ""
 }
 
 type EventsRequest struct {
@@ -2854,7 +2789,7 @@ type EventsRequest struct {
 
 func (x *EventsRequest) Reset() {
 	*x = EventsRequest{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[31]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2866,7 +2801,7 @@ func (x *EventsRequest) String() string {
 func (*EventsRequest) ProtoMessage() {}
 
 func (x *EventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[31]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2879,11 +2814,13 @@ func (x *EventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventsRequest.ProtoReflect.Descriptor instead.
 func (*EventsRequest) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{31}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{29}
 }
 
 type EventsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// One is set: a response with none the runner knows fails the job.
+	//
 	// Types that are valid to be assigned to Event:
 	//
 	//	*EventsResponse_EpochReady
@@ -2895,7 +2832,7 @@ type EventsResponse struct {
 
 func (x *EventsResponse) Reset() {
 	*x = EventsResponse{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[32]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2907,7 +2844,7 @@ func (x *EventsResponse) String() string {
 func (*EventsResponse) ProtoMessage() {}
 
 func (x *EventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[32]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2920,7 +2857,7 @@ func (x *EventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventsResponse.ProtoReflect.Descriptor instead.
 func (*EventsResponse) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{32}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *EventsResponse) GetEvent() isEventsResponse_Event {
@@ -3012,7 +2949,7 @@ type EpochReady struct {
 
 func (x *EpochReady) Reset() {
 	*x = EpochReady{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[33]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3024,7 +2961,7 @@ func (x *EpochReady) String() string {
 func (*EpochReady) ProtoMessage() {}
 
 func (x *EpochReady) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[33]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3037,7 +2974,7 @@ func (x *EpochReady) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpochReady.ProtoReflect.Descriptor instead.
 func (*EpochReady) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{33}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *EpochReady) GetEpoch() *v1.Epoch {
@@ -3185,7 +3122,7 @@ type OperatorEpoch struct {
 
 func (x *OperatorEpoch) Reset() {
 	*x = OperatorEpoch{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[34]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3197,7 +3134,7 @@ func (x *OperatorEpoch) String() string {
 func (*OperatorEpoch) ProtoMessage() {}
 
 func (x *OperatorEpoch) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[34]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3210,7 +3147,7 @@ func (x *OperatorEpoch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperatorEpoch.ProtoReflect.Descriptor instead.
 func (*OperatorEpoch) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{34}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *OperatorEpoch) GetOperator() string {
@@ -3358,7 +3295,7 @@ type DiskReads struct {
 
 func (x *DiskReads) Reset() {
 	*x = DiskReads{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[35]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3370,7 +3307,7 @@ func (x *DiskReads) String() string {
 func (*DiskReads) ProtoMessage() {}
 
 func (x *DiskReads) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[35]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3383,7 +3320,7 @@ func (x *DiskReads) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskReads.ProtoReflect.Descriptor instead.
 func (*DiskReads) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{35}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *DiskReads) GetCount() uint64 {
@@ -3412,7 +3349,7 @@ type StateRequests struct {
 
 func (x *StateRequests) Reset() {
 	*x = StateRequests{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[36]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3424,7 +3361,7 @@ func (x *StateRequests) String() string {
 func (*StateRequests) ProtoMessage() {}
 
 func (x *StateRequests) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[36]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3437,7 +3374,7 @@ func (x *StateRequests) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateRequests.ProtoReflect.Descriptor instead.
 func (*StateRequests) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{36}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *StateRequests) GetCount() uint64 {
@@ -3465,7 +3402,7 @@ type SplitWatermarks struct {
 
 func (x *SplitWatermarks) Reset() {
 	*x = SplitWatermarks{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[37]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3477,7 +3414,7 @@ func (x *SplitWatermarks) String() string {
 func (*SplitWatermarks) ProtoMessage() {}
 
 func (x *SplitWatermarks) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[37]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3490,7 +3427,7 @@ func (x *SplitWatermarks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SplitWatermarks.ProtoReflect.Descriptor instead.
 func (*SplitWatermarks) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{37}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SplitWatermarks) GetSplits() map[string]int64 {
@@ -3517,7 +3454,7 @@ type StreamHolds struct {
 
 func (x *StreamHolds) Reset() {
 	*x = StreamHolds{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[38]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3529,7 +3466,7 @@ func (x *StreamHolds) String() string {
 func (*StreamHolds) ProtoMessage() {}
 
 func (x *StreamHolds) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[38]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3542,7 +3479,7 @@ func (x *StreamHolds) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamHolds.ProtoReflect.Descriptor instead.
 func (*StreamHolds) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{38}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *StreamHolds) GetHolding() []*ColumnHold {
@@ -3584,7 +3521,7 @@ type CellHolds struct {
 
 func (x *CellHolds) Reset() {
 	*x = CellHolds{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[39]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3596,7 +3533,7 @@ func (x *CellHolds) String() string {
 func (*CellHolds) ProtoMessage() {}
 
 func (x *CellHolds) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[39]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3609,7 +3546,7 @@ func (x *CellHolds) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CellHolds.ProtoReflect.Descriptor instead.
 func (*CellHolds) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{39}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CellHolds) GetCells() uint64 {
@@ -3638,7 +3575,7 @@ type StagedStream struct {
 
 func (x *StagedStream) Reset() {
 	*x = StagedStream{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[40]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3650,7 +3587,7 @@ func (x *StagedStream) String() string {
 func (*StagedStream) ProtoMessage() {}
 
 func (x *StagedStream) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[40]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3663,7 +3600,7 @@ func (x *StagedStream) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StagedStream.ProtoReflect.Descriptor instead.
 func (*StagedStream) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{40}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *StagedStream) GetStream() string {
@@ -3705,7 +3642,7 @@ type QuarantineFile struct {
 
 func (x *QuarantineFile) Reset() {
 	*x = QuarantineFile{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[41]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3717,7 +3654,7 @@ func (x *QuarantineFile) String() string {
 func (*QuarantineFile) ProtoMessage() {}
 
 func (x *QuarantineFile) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[41]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3730,7 +3667,7 @@ func (x *QuarantineFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantineFile.ProtoReflect.Descriptor instead.
 func (*QuarantineFile) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{41}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *QuarantineFile) GetStream() string {
@@ -3787,7 +3724,7 @@ type QuarantineCause struct {
 
 func (x *QuarantineCause) Reset() {
 	*x = QuarantineCause{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[42]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3799,7 +3736,7 @@ func (x *QuarantineCause) String() string {
 func (*QuarantineCause) ProtoMessage() {}
 
 func (x *QuarantineCause) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[42]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3812,7 +3749,7 @@ func (x *QuarantineCause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantineCause.ProtoReflect.Descriptor instead.
 func (*QuarantineCause) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{42}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *QuarantineCause) GetCode() string {
@@ -3871,7 +3808,7 @@ type StateSnapshot struct {
 
 func (x *StateSnapshot) Reset() {
 	*x = StateSnapshot{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[43]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3883,7 +3820,7 @@ func (x *StateSnapshot) String() string {
 func (*StateSnapshot) ProtoMessage() {}
 
 func (x *StateSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[43]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3896,7 +3833,7 @@ func (x *StateSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateSnapshot.ProtoReflect.Descriptor instead.
 func (*StateSnapshot) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{43}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *StateSnapshot) GetOperator() string {
@@ -3952,7 +3889,7 @@ type KeyGroupRange struct {
 
 func (x *KeyGroupRange) Reset() {
 	*x = KeyGroupRange{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[44]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3964,7 +3901,7 @@ func (x *KeyGroupRange) String() string {
 func (*KeyGroupRange) ProtoMessage() {}
 
 func (x *KeyGroupRange) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[44]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3977,7 +3914,7 @@ func (x *KeyGroupRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyGroupRange.ProtoReflect.Descriptor instead.
 func (*KeyGroupRange) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{44}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *KeyGroupRange) GetFirst() uint32 {
@@ -4008,7 +3945,7 @@ type Metrics struct {
 
 func (x *Metrics) Reset() {
 	*x = Metrics{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[45]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4020,7 +3957,7 @@ func (x *Metrics) String() string {
 func (*Metrics) ProtoMessage() {}
 
 func (x *Metrics) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[45]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4033,7 +3970,7 @@ func (x *Metrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Metrics.ProtoReflect.Descriptor instead.
 func (*Metrics) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{45}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *Metrics) GetStreams() []*StreamMetrics {
@@ -4071,7 +4008,7 @@ type LaneMetrics struct {
 
 func (x *LaneMetrics) Reset() {
 	*x = LaneMetrics{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[46]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4083,7 +4020,7 @@ func (x *LaneMetrics) String() string {
 func (*LaneMetrics) ProtoMessage() {}
 
 func (x *LaneMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[46]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4096,7 +4033,7 @@ func (x *LaneMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LaneMetrics.ProtoReflect.Descriptor instead.
 func (*LaneMetrics) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{46}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *LaneMetrics) GetBusyNanos() uint64 {
@@ -4146,7 +4083,7 @@ type StreamMetrics struct {
 
 func (x *StreamMetrics) Reset() {
 	*x = StreamMetrics{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[47]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4158,7 +4095,7 @@ func (x *StreamMetrics) String() string {
 func (*StreamMetrics) ProtoMessage() {}
 
 func (x *StreamMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[47]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4171,7 +4108,7 @@ func (x *StreamMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamMetrics.ProtoReflect.Descriptor instead.
 func (*StreamMetrics) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{47}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *StreamMetrics) GetStream() string {
@@ -4230,95 +4167,6 @@ func (x *StreamMetrics) GetWatermark() int64 {
 	return 0
 }
 
-type CommitRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Epoch *v1.Epoch              `protobuf:"bytes,1,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// Every writer lane's committable, by lane.
-	Staged        [][]byte `protobuf:"bytes,2,rep,name=staged,proto3" json:"staged,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CommitRequest) Reset() {
-	*x = CommitRequest{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[48]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CommitRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CommitRequest) ProtoMessage() {}
-
-func (x *CommitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[48]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CommitRequest.ProtoReflect.Descriptor instead.
-func (*CommitRequest) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{48}
-}
-
-func (x *CommitRequest) GetEpoch() *v1.Epoch {
-	if x != nil {
-		return x.Epoch
-	}
-	return nil
-}
-
-func (x *CommitRequest) GetStaged() [][]byte {
-	if x != nil {
-		return x.Staged
-	}
-	return nil
-}
-
-type CommitResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CommitResponse) Reset() {
-	*x = CommitResponse{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[49]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CommitResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CommitResponse) ProtoMessage() {}
-
-func (x *CommitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[49]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CommitResponse.ProtoReflect.Descriptor instead.
-func (*CommitResponse) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{49}
-}
-
 type StopRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -4327,7 +4175,7 @@ type StopRequest struct {
 
 func (x *StopRequest) Reset() {
 	*x = StopRequest{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[50]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4339,7 +4187,7 @@ func (x *StopRequest) String() string {
 func (*StopRequest) ProtoMessage() {}
 
 func (x *StopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[50]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4352,7 +4200,7 @@ func (x *StopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopRequest.ProtoReflect.Descriptor instead.
 func (*StopRequest) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{50}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{46}
 }
 
 type StopResponse struct {
@@ -4363,7 +4211,7 @@ type StopResponse struct {
 
 func (x *StopResponse) Reset() {
 	*x = StopResponse{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[51]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4375,7 +4223,7 @@ func (x *StopResponse) String() string {
 func (*StopResponse) ProtoMessage() {}
 
 func (x *StopResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[51]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4388,7 +4236,7 @@ func (x *StopResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopResponse.ProtoReflect.Descriptor instead.
 func (*StopResponse) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{51}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{47}
 }
 
 // SchemasRequest is the owner's schema of one of the job's streams: in
@@ -4424,7 +4272,7 @@ type SchemasRequest struct {
 
 func (x *SchemasRequest) Reset() {
 	*x = SchemasRequest{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[52]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4436,7 +4284,7 @@ func (x *SchemasRequest) String() string {
 func (*SchemasRequest) ProtoMessage() {}
 
 func (x *SchemasRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[52]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4449,7 +4297,7 @@ func (x *SchemasRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchemasRequest.ProtoReflect.Descriptor instead.
 func (*SchemasRequest) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{52}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SchemasRequest) GetStream() uint32 {
@@ -4516,7 +4364,7 @@ type SchemasResponse struct {
 
 func (x *SchemasResponse) Reset() {
 	*x = SchemasResponse{}
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[53]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4528,7 +4376,7 @@ func (x *SchemasResponse) String() string {
 func (*SchemasResponse) ProtoMessage() {}
 
 func (x *SchemasResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openetl_engine_v1_engine_proto_msgTypes[53]
+	mi := &file_openetl_engine_v1_engine_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4541,7 +4389,7 @@ func (x *SchemasResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchemasResponse.ProtoReflect.Descriptor instead.
 func (*SchemasResponse) Descriptor() ([]byte, []int) {
-	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{53}
+	return file_openetl_engine_v1_engine_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SchemasResponse) GetStream() uint32 {
@@ -4590,7 +4438,7 @@ var File_openetl_engine_v1_engine_proto protoreflect.FileDescriptor
 
 const file_openetl_engine_v1_engine_proto_rawDesc = "" +
 	"\n" +
-	"\x1eopenetl/engine/v1/engine.proto\x12\x11openetl.engine.v1\x1a&openetl/connector/v1/destination.proto\"\xc4\n" +
+	"\x1eopenetl/engine/v1/engine.proto\x12\x11openetl.engine.v1\x1a&openetl/connector/v1/destination.proto\"\xfa\n" +
 	"\n" +
 	"\x0fStartJobRequest\x12\x1a\n" +
 	"\bpipeline\x18\x01 \x01(\tR\bpipeline\x12\x10\n" +
@@ -4628,7 +4476,9 @@ const file_openetl_engine_v1_engine_proto_rawDesc = "" +
 	"\x0fstate_read_only\x18\x1b \x01(\bR\rstateReadOnly\x12.\n" +
 	"\x13record_window_steps\x18\x1c \x01(\bR\x11recordWindowSteps\x12A\n" +
 	"\fwindow_steps\x18\x1d \x03(\v2\x1e.openetl.engine.v1.WindowStepsR\vwindowSteps\x123\n" +
-	"\x13state_pending_bytes\x18\x1e \x01(\x04H\x00R\x11statePendingBytes\x88\x01\x01B\x16\n" +
+	"\x13state_pending_bytes\x18\x1e \x01(\x04H\x00R\x11statePendingBytes\x88\x01\x01\x12\x1a\n" +
+	"\brequires\x18\x1f \x03(\tR\brequires\x12\x18\n" +
+	"\arelease\x18  \x01(\tR\areleaseB\x16\n" +
 	"\x14_state_pending_bytes\"]\n" +
 	"\vWindowSteps\x12\x1a\n" +
 	"\boperator\x18\x01 \x01(\tR\boperator\x122\n" +
@@ -4801,13 +4651,9 @@ const file_openetl_engine_v1_engine_proto_rawDesc = "" +
 	"\fmemory_bytes\x18\x01 \x01(\x04R\vmemoryBytes\x12\x1f\n" +
 	"\vscratch_dir\x18\x02 \x01(\tR\n" +
 	"scratchDir\x12#\n" +
-	"\rscratch_bytes\x18\x03 \x01(\x04R\fscratchBytes\"\x12\n" +
-	"\x10StartJobResponse\"[\n" +
-	"\x0eRecoverRequest\x121\n" +
-	"\x05epoch\x18\x01 \x01(\v2\x1b.openetl.connector.v1.EpochR\x05epoch\x12\x16\n" +
-	"\x06staged\x18\x02 \x03(\fR\x06staged\"M\n" +
-	"\x0fRecoverResponse\x12:\n" +
-	"\brecovery\x18\x01 \x01(\x0e2\x1e.openetl.connector.v1.RecoveryR\brecovery\"\x0f\n" +
+	"\rscratch_bytes\x18\x03 \x01(\x04R\fscratchBytes\",\n" +
+	"\x10StartJobResponse\x12\x18\n" +
+	"\arelease\x18\x01 \x01(\tR\arelease\"\x0f\n" +
 	"\rEventsRequest\"\x93\x01\n" +
 	"\x0eEventsResponse\x12@\n" +
 	"\vepoch_ready\x18\x01 \x01(\v2\x1d.openetl.engine.v1.EpochReadyH\x00R\n" +
@@ -4951,11 +4797,7 @@ const file_openetl_engine_v1_engine_proto_rawDesc = "" +
 	"cells_held\x18\a \x01(\x04R\tcellsHeld\x12!\n" +
 	"\twatermark\x18\b \x01(\x03H\x00R\twatermark\x88\x01\x01B\f\n" +
 	"\n" +
-	"_watermark\"Z\n" +
-	"\rCommitRequest\x121\n" +
-	"\x05epoch\x18\x01 \x01(\v2\x1b.openetl.connector.v1.EpochR\x05epoch\x12\x16\n" +
-	"\x06staged\x18\x02 \x03(\fR\x06staged\"\x10\n" +
-	"\x0eCommitResponse\"\r\n" +
+	"_watermark\"\r\n" +
 	"\vStopRequest\"\x0e\n" +
 	"\fStopResponse\"\xcc\x01\n" +
 	"\x0eSchemasRequest\x12\x16\n" +
@@ -4991,12 +4833,10 @@ const file_openetl_engine_v1_engine_proto_rawDesc = "" +
 	"\rEdgeDirection\x12\x1e\n" +
 	"\x1aEDGE_DIRECTION_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18EDGE_DIRECTION_TO_ENGINE\x10\x01\x12\x1e\n" +
-	"\x1aEDGE_DIRECTION_FROM_ENGINE\x10\x022\xf5\x03\n" +
+	"\x1aEDGE_DIRECTION_FROM_ENGINE\x10\x022\xd4\x02\n" +
 	"\rEngineService\x12S\n" +
-	"\bStartJob\x12\".openetl.engine.v1.StartJobRequest\x1a#.openetl.engine.v1.StartJobResponse\x12P\n" +
-	"\aRecover\x12!.openetl.engine.v1.RecoverRequest\x1a\".openetl.engine.v1.RecoverResponse\x12O\n" +
-	"\x06Events\x12 .openetl.engine.v1.EventsRequest\x1a!.openetl.engine.v1.EventsResponse0\x01\x12M\n" +
-	"\x06Commit\x12 .openetl.engine.v1.CommitRequest\x1a!.openetl.engine.v1.CommitResponse\x12G\n" +
+	"\bStartJob\x12\".openetl.engine.v1.StartJobRequest\x1a#.openetl.engine.v1.StartJobResponse\x12O\n" +
+	"\x06Events\x12 .openetl.engine.v1.EventsRequest\x1a!.openetl.engine.v1.EventsResponse0\x01\x12G\n" +
 	"\x04Stop\x12\x1e.openetl.engine.v1.StopRequest\x1a\x1f.openetl.engine.v1.StopResponse\x12T\n" +
 	"\aSchemas\x12!.openetl.engine.v1.SchemasRequest\x1a\".openetl.engine.v1.SchemasResponse(\x010\x01B>Z<github.com/openetl-io/openetl/gen/openetl/engine/v1;enginev1b\x06proto3"
 
@@ -5013,7 +4853,7 @@ func file_openetl_engine_v1_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_openetl_engine_v1_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_openetl_engine_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 66)
+var file_openetl_engine_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 62)
 var file_openetl_engine_v1_engine_proto_goTypes = []any{
 	(SchemaPolicy)(0),        // 0: openetl.engine.v1.SchemaPolicy
 	(HeldMode)(0),            // 1: openetl.engine.v1.HeldMode
@@ -5049,54 +4889,49 @@ var file_openetl_engine_v1_engine_proto_goTypes = []any{
 	(*DiscardSink)(nil),      // 31: openetl.engine.v1.DiscardSink
 	(*Limits)(nil),           // 32: openetl.engine.v1.Limits
 	(*StartJobResponse)(nil), // 33: openetl.engine.v1.StartJobResponse
-	(*RecoverRequest)(nil),   // 34: openetl.engine.v1.RecoverRequest
-	(*RecoverResponse)(nil),  // 35: openetl.engine.v1.RecoverResponse
-	(*EventsRequest)(nil),    // 36: openetl.engine.v1.EventsRequest
-	(*EventsResponse)(nil),   // 37: openetl.engine.v1.EventsResponse
-	(*EpochReady)(nil),       // 38: openetl.engine.v1.EpochReady
-	(*OperatorEpoch)(nil),    // 39: openetl.engine.v1.OperatorEpoch
-	(*DiskReads)(nil),        // 40: openetl.engine.v1.DiskReads
-	(*StateRequests)(nil),    // 41: openetl.engine.v1.StateRequests
-	(*SplitWatermarks)(nil),  // 42: openetl.engine.v1.SplitWatermarks
-	(*StreamHolds)(nil),      // 43: openetl.engine.v1.StreamHolds
-	(*CellHolds)(nil),        // 44: openetl.engine.v1.CellHolds
-	(*StagedStream)(nil),     // 45: openetl.engine.v1.StagedStream
-	(*QuarantineFile)(nil),   // 46: openetl.engine.v1.QuarantineFile
-	(*QuarantineCause)(nil),  // 47: openetl.engine.v1.QuarantineCause
-	(*StateSnapshot)(nil),    // 48: openetl.engine.v1.StateSnapshot
-	(*KeyGroupRange)(nil),    // 49: openetl.engine.v1.KeyGroupRange
-	(*Metrics)(nil),          // 50: openetl.engine.v1.Metrics
-	(*LaneMetrics)(nil),      // 51: openetl.engine.v1.LaneMetrics
-	(*StreamMetrics)(nil),    // 52: openetl.engine.v1.StreamMetrics
-	(*CommitRequest)(nil),    // 53: openetl.engine.v1.CommitRequest
-	(*CommitResponse)(nil),   // 54: openetl.engine.v1.CommitResponse
-	(*StopRequest)(nil),      // 55: openetl.engine.v1.StopRequest
-	(*StopResponse)(nil),     // 56: openetl.engine.v1.StopResponse
-	(*SchemasRequest)(nil),   // 57: openetl.engine.v1.SchemasRequest
-	(*SchemasResponse)(nil),  // 58: openetl.engine.v1.SchemasResponse
-	nil,                      // 59: openetl.engine.v1.HoldPlan.ColumnsEntry
-	nil,                      // 60: openetl.engine.v1.Replay.FirstEntry
-	nil,                      // 61: openetl.engine.v1.Replay.FirstCellsEntry
-	nil,                      // 62: openetl.engine.v1.EpochReady.SchemasEntry
-	nil,                      // 63: openetl.engine.v1.EpochReady.HoldsEntry
-	nil,                      // 64: openetl.engine.v1.EpochReady.DeliveredEntry
-	nil,                      // 65: openetl.engine.v1.EpochReady.OutputSchemasEntry
-	nil,                      // 66: openetl.engine.v1.EpochReady.WatermarksEntry
-	nil,                      // 67: openetl.engine.v1.EpochReady.WindowWatermarksEntry
-	nil,                      // 68: openetl.engine.v1.OperatorEpoch.RunsEntry
-	nil,                      // 69: openetl.engine.v1.SplitWatermarks.SplitsEntry
-	nil,                      // 70: openetl.engine.v1.StreamHolds.CellsEntry
-	(*v1.TableLimits)(nil),   // 71: openetl.connector.v1.TableLimits
-	(*v1.Epoch)(nil),         // 72: openetl.connector.v1.Epoch
-	(v1.Recovery)(0),         // 73: openetl.connector.v1.Recovery
-	(*v1.StagedFile)(nil),    // 74: openetl.connector.v1.StagedFile
+	(*EventsRequest)(nil),    // 34: openetl.engine.v1.EventsRequest
+	(*EventsResponse)(nil),   // 35: openetl.engine.v1.EventsResponse
+	(*EpochReady)(nil),       // 36: openetl.engine.v1.EpochReady
+	(*OperatorEpoch)(nil),    // 37: openetl.engine.v1.OperatorEpoch
+	(*DiskReads)(nil),        // 38: openetl.engine.v1.DiskReads
+	(*StateRequests)(nil),    // 39: openetl.engine.v1.StateRequests
+	(*SplitWatermarks)(nil),  // 40: openetl.engine.v1.SplitWatermarks
+	(*StreamHolds)(nil),      // 41: openetl.engine.v1.StreamHolds
+	(*CellHolds)(nil),        // 42: openetl.engine.v1.CellHolds
+	(*StagedStream)(nil),     // 43: openetl.engine.v1.StagedStream
+	(*QuarantineFile)(nil),   // 44: openetl.engine.v1.QuarantineFile
+	(*QuarantineCause)(nil),  // 45: openetl.engine.v1.QuarantineCause
+	(*StateSnapshot)(nil),    // 46: openetl.engine.v1.StateSnapshot
+	(*KeyGroupRange)(nil),    // 47: openetl.engine.v1.KeyGroupRange
+	(*Metrics)(nil),          // 48: openetl.engine.v1.Metrics
+	(*LaneMetrics)(nil),      // 49: openetl.engine.v1.LaneMetrics
+	(*StreamMetrics)(nil),    // 50: openetl.engine.v1.StreamMetrics
+	(*StopRequest)(nil),      // 51: openetl.engine.v1.StopRequest
+	(*StopResponse)(nil),     // 52: openetl.engine.v1.StopResponse
+	(*SchemasRequest)(nil),   // 53: openetl.engine.v1.SchemasRequest
+	(*SchemasResponse)(nil),  // 54: openetl.engine.v1.SchemasResponse
+	nil,                      // 55: openetl.engine.v1.HoldPlan.ColumnsEntry
+	nil,                      // 56: openetl.engine.v1.Replay.FirstEntry
+	nil,                      // 57: openetl.engine.v1.Replay.FirstCellsEntry
+	nil,                      // 58: openetl.engine.v1.EpochReady.SchemasEntry
+	nil,                      // 59: openetl.engine.v1.EpochReady.HoldsEntry
+	nil,                      // 60: openetl.engine.v1.EpochReady.DeliveredEntry
+	nil,                      // 61: openetl.engine.v1.EpochReady.OutputSchemasEntry
+	nil,                      // 62: openetl.engine.v1.EpochReady.WatermarksEntry
+	nil,                      // 63: openetl.engine.v1.EpochReady.WindowWatermarksEntry
+	nil,                      // 64: openetl.engine.v1.OperatorEpoch.RunsEntry
+	nil,                      // 65: openetl.engine.v1.SplitWatermarks.SplitsEntry
+	nil,                      // 66: openetl.engine.v1.StreamHolds.CellsEntry
+	(*v1.TableLimits)(nil),   // 67: openetl.connector.v1.TableLimits
+	(*v1.Epoch)(nil),         // 68: openetl.connector.v1.Epoch
+	(*v1.StagedFile)(nil),    // 69: openetl.connector.v1.StagedFile
 }
 var file_openetl_engine_v1_engine_proto_depIdxs = []int32{
 	17, // 0: openetl.engine.v1.StartJobRequest.streams:type_name -> openetl.engine.v1.StreamPlan
 	26, // 1: openetl.engine.v1.StartJobRequest.edges:type_name -> openetl.engine.v1.Edge
 	27, // 2: openetl.engine.v1.StartJobRequest.sink:type_name -> openetl.engine.v1.SinkPlan
 	32, // 3: openetl.engine.v1.StartJobRequest.limits:type_name -> openetl.engine.v1.Limits
-	48, // 4: openetl.engine.v1.StartJobRequest.restored_snapshots:type_name -> openetl.engine.v1.StateSnapshot
+	46, // 4: openetl.engine.v1.StartJobRequest.restored_snapshots:type_name -> openetl.engine.v1.StateSnapshot
 	16, // 5: openetl.engine.v1.StartJobRequest.naming:type_name -> openetl.engine.v1.Naming
 	0,  // 6: openetl.engine.v1.StartJobRequest.schema_policy:type_name -> openetl.engine.v1.SchemaPolicy
 	17, // 7: openetl.engine.v1.StartJobRequest.outputs:type_name -> openetl.engine.v1.StreamPlan
@@ -5104,7 +4939,7 @@ var file_openetl_engine_v1_engine_proto_depIdxs = []int32{
 	9,  // 9: openetl.engine.v1.StartJobRequest.mesh:type_name -> openetl.engine.v1.Mesh
 	6,  // 10: openetl.engine.v1.StartJobRequest.window_steps:type_name -> openetl.engine.v1.WindowSteps
 	7,  // 11: openetl.engine.v1.WindowSteps.lanes:type_name -> openetl.engine.v1.LaneSteps
-	49, // 12: openetl.engine.v1.LaneSteps.key_groups:type_name -> openetl.engine.v1.KeyGroupRange
+	47, // 12: openetl.engine.v1.LaneSteps.key_groups:type_name -> openetl.engine.v1.KeyGroupRange
 	8,  // 13: openetl.engine.v1.LaneSteps.splits:type_name -> openetl.engine.v1.SplitSteps
 	10, // 14: openetl.engine.v1.Mesh.engines:type_name -> openetl.engine.v1.MeshEngine
 	14, // 15: openetl.engine.v1.Transform.expected_outputs:type_name -> openetl.engine.v1.ExpectedOutput
@@ -5112,83 +4947,76 @@ var file_openetl_engine_v1_engine_proto_depIdxs = []int32{
 	2,  // 17: openetl.engine.v1.StreamPlan.lane:type_name -> openetl.engine.v1.Lane
 	19, // 18: openetl.engine.v1.StreamPlan.holds:type_name -> openetl.engine.v1.HoldPlan
 	15, // 19: openetl.engine.v1.StreamPlan.exchange:type_name -> openetl.engine.v1.Exchange
-	49, // 20: openetl.engine.v1.StreamPlan.key_groups:type_name -> openetl.engine.v1.KeyGroupRange
+	47, // 20: openetl.engine.v1.StreamPlan.key_groups:type_name -> openetl.engine.v1.KeyGroupRange
 	18, // 21: openetl.engine.v1.StreamPlan.event_time:type_name -> openetl.engine.v1.EventTime
 	20, // 22: openetl.engine.v1.HoldPlan.held:type_name -> openetl.engine.v1.Held
-	59, // 23: openetl.engine.v1.HoldPlan.columns:type_name -> openetl.engine.v1.HoldPlan.ColumnsEntry
+	55, // 23: openetl.engine.v1.HoldPlan.columns:type_name -> openetl.engine.v1.HoldPlan.ColumnsEntry
 	21, // 24: openetl.engine.v1.HoldPlan.groups:type_name -> openetl.engine.v1.ColumnGroup
 	22, // 25: openetl.engine.v1.HoldPlan.holding:type_name -> openetl.engine.v1.ColumnHold
-	71, // 26: openetl.engine.v1.HoldPlan.limits:type_name -> openetl.connector.v1.TableLimits
+	67, // 26: openetl.engine.v1.HoldPlan.limits:type_name -> openetl.connector.v1.TableLimits
 	24, // 27: openetl.engine.v1.HoldPlan.replay:type_name -> openetl.engine.v1.Replay
 	1,  // 28: openetl.engine.v1.Held.mode:type_name -> openetl.engine.v1.HeldMode
 	23, // 29: openetl.engine.v1.ColumnHold.cause:type_name -> openetl.engine.v1.HoldCause
 	4,  // 30: openetl.engine.v1.HoldCause.kind:type_name -> openetl.engine.v1.HoldCause.Kind
 	25, // 31: openetl.engine.v1.Replay.from:type_name -> openetl.engine.v1.ReplayProgress
 	22, // 32: openetl.engine.v1.Replay.versioned:type_name -> openetl.engine.v1.ColumnHold
-	60, // 33: openetl.engine.v1.Replay.first:type_name -> openetl.engine.v1.Replay.FirstEntry
-	61, // 34: openetl.engine.v1.Replay.first_cells:type_name -> openetl.engine.v1.Replay.FirstCellsEntry
+	56, // 33: openetl.engine.v1.Replay.first:type_name -> openetl.engine.v1.Replay.FirstEntry
+	57, // 34: openetl.engine.v1.Replay.first_cells:type_name -> openetl.engine.v1.Replay.FirstCellsEntry
 	3,  // 35: openetl.engine.v1.Edge.direction:type_name -> openetl.engine.v1.EdgeDirection
 	28, // 36: openetl.engine.v1.SinkPlan.runner:type_name -> openetl.engine.v1.RunnerSink
 	29, // 37: openetl.engine.v1.SinkPlan.parquet:type_name -> openetl.engine.v1.ParquetSink
 	31, // 38: openetl.engine.v1.SinkPlan.discard:type_name -> openetl.engine.v1.DiscardSink
 	30, // 39: openetl.engine.v1.SinkPlan.staged:type_name -> openetl.engine.v1.StagedSink
-	72, // 40: openetl.engine.v1.RecoverRequest.epoch:type_name -> openetl.connector.v1.Epoch
-	73, // 41: openetl.engine.v1.RecoverResponse.recovery:type_name -> openetl.connector.v1.Recovery
-	38, // 42: openetl.engine.v1.EventsResponse.epoch_ready:type_name -> openetl.engine.v1.EpochReady
-	50, // 43: openetl.engine.v1.EventsResponse.metrics:type_name -> openetl.engine.v1.Metrics
-	72, // 44: openetl.engine.v1.EpochReady.epoch:type_name -> openetl.connector.v1.Epoch
-	48, // 45: openetl.engine.v1.EpochReady.snapshots:type_name -> openetl.engine.v1.StateSnapshot
-	62, // 46: openetl.engine.v1.EpochReady.schemas:type_name -> openetl.engine.v1.EpochReady.SchemasEntry
-	46, // 47: openetl.engine.v1.EpochReady.quarantine:type_name -> openetl.engine.v1.QuarantineFile
-	45, // 48: openetl.engine.v1.EpochReady.files:type_name -> openetl.engine.v1.StagedStream
-	63, // 49: openetl.engine.v1.EpochReady.holds:type_name -> openetl.engine.v1.EpochReady.HoldsEntry
-	64, // 50: openetl.engine.v1.EpochReady.delivered:type_name -> openetl.engine.v1.EpochReady.DeliveredEntry
-	65, // 51: openetl.engine.v1.EpochReady.output_schemas:type_name -> openetl.engine.v1.EpochReady.OutputSchemasEntry
-	66, // 52: openetl.engine.v1.EpochReady.watermarks:type_name -> openetl.engine.v1.EpochReady.WatermarksEntry
-	39, // 53: openetl.engine.v1.EpochReady.operators:type_name -> openetl.engine.v1.OperatorEpoch
-	67, // 54: openetl.engine.v1.EpochReady.window_watermarks:type_name -> openetl.engine.v1.EpochReady.WindowWatermarksEntry
-	68, // 55: openetl.engine.v1.OperatorEpoch.runs:type_name -> openetl.engine.v1.OperatorEpoch.RunsEntry
-	41, // 56: openetl.engine.v1.OperatorEpoch.barrier:type_name -> openetl.engine.v1.StateRequests
-	41, // 57: openetl.engine.v1.OperatorEpoch.lookup:type_name -> openetl.engine.v1.StateRequests
-	41, // 58: openetl.engine.v1.OperatorEpoch.restore:type_name -> openetl.engine.v1.StateRequests
-	41, // 59: openetl.engine.v1.OperatorEpoch.merge_write:type_name -> openetl.engine.v1.StateRequests
-	41, // 60: openetl.engine.v1.OperatorEpoch.merge_read:type_name -> openetl.engine.v1.StateRequests
-	7,  // 61: openetl.engine.v1.OperatorEpoch.steps:type_name -> openetl.engine.v1.LaneSteps
-	40, // 62: openetl.engine.v1.OperatorEpoch.disk:type_name -> openetl.engine.v1.DiskReads
-	69, // 63: openetl.engine.v1.SplitWatermarks.splits:type_name -> openetl.engine.v1.SplitWatermarks.SplitsEntry
-	22, // 64: openetl.engine.v1.StreamHolds.holding:type_name -> openetl.engine.v1.ColumnHold
-	70, // 65: openetl.engine.v1.StreamHolds.cells:type_name -> openetl.engine.v1.StreamHolds.CellsEntry
-	74, // 66: openetl.engine.v1.StreamHolds.files:type_name -> openetl.connector.v1.StagedFile
-	25, // 67: openetl.engine.v1.StreamHolds.replayed:type_name -> openetl.engine.v1.ReplayProgress
-	74, // 68: openetl.engine.v1.StagedStream.files:type_name -> openetl.connector.v1.StagedFile
-	47, // 69: openetl.engine.v1.QuarantineFile.causes:type_name -> openetl.engine.v1.QuarantineCause
-	49, // 70: openetl.engine.v1.StateSnapshot.key_groups:type_name -> openetl.engine.v1.KeyGroupRange
-	52, // 71: openetl.engine.v1.Metrics.streams:type_name -> openetl.engine.v1.StreamMetrics
-	51, // 72: openetl.engine.v1.Metrics.lanes:type_name -> openetl.engine.v1.LaneMetrics
-	72, // 73: openetl.engine.v1.CommitRequest.epoch:type_name -> openetl.connector.v1.Epoch
-	22, // 74: openetl.engine.v1.SchemasRequest.holding:type_name -> openetl.engine.v1.ColumnHold
-	22, // 75: openetl.engine.v1.SchemasResponse.holding:type_name -> openetl.engine.v1.ColumnHold
-	20, // 76: openetl.engine.v1.HoldPlan.ColumnsEntry.value:type_name -> openetl.engine.v1.Held
-	43, // 77: openetl.engine.v1.EpochReady.HoldsEntry.value:type_name -> openetl.engine.v1.StreamHolds
-	42, // 78: openetl.engine.v1.EpochReady.WatermarksEntry.value:type_name -> openetl.engine.v1.SplitWatermarks
-	44, // 79: openetl.engine.v1.StreamHolds.CellsEntry.value:type_name -> openetl.engine.v1.CellHolds
-	5,  // 80: openetl.engine.v1.EngineService.StartJob:input_type -> openetl.engine.v1.StartJobRequest
-	34, // 81: openetl.engine.v1.EngineService.Recover:input_type -> openetl.engine.v1.RecoverRequest
-	36, // 82: openetl.engine.v1.EngineService.Events:input_type -> openetl.engine.v1.EventsRequest
-	53, // 83: openetl.engine.v1.EngineService.Commit:input_type -> openetl.engine.v1.CommitRequest
-	55, // 84: openetl.engine.v1.EngineService.Stop:input_type -> openetl.engine.v1.StopRequest
-	57, // 85: openetl.engine.v1.EngineService.Schemas:input_type -> openetl.engine.v1.SchemasRequest
-	33, // 86: openetl.engine.v1.EngineService.StartJob:output_type -> openetl.engine.v1.StartJobResponse
-	35, // 87: openetl.engine.v1.EngineService.Recover:output_type -> openetl.engine.v1.RecoverResponse
-	37, // 88: openetl.engine.v1.EngineService.Events:output_type -> openetl.engine.v1.EventsResponse
-	54, // 89: openetl.engine.v1.EngineService.Commit:output_type -> openetl.engine.v1.CommitResponse
-	56, // 90: openetl.engine.v1.EngineService.Stop:output_type -> openetl.engine.v1.StopResponse
-	58, // 91: openetl.engine.v1.EngineService.Schemas:output_type -> openetl.engine.v1.SchemasResponse
-	86, // [86:92] is the sub-list for method output_type
-	80, // [80:86] is the sub-list for method input_type
-	80, // [80:80] is the sub-list for extension type_name
-	80, // [80:80] is the sub-list for extension extendee
-	0,  // [0:80] is the sub-list for field type_name
+	36, // 40: openetl.engine.v1.EventsResponse.epoch_ready:type_name -> openetl.engine.v1.EpochReady
+	48, // 41: openetl.engine.v1.EventsResponse.metrics:type_name -> openetl.engine.v1.Metrics
+	68, // 42: openetl.engine.v1.EpochReady.epoch:type_name -> openetl.connector.v1.Epoch
+	46, // 43: openetl.engine.v1.EpochReady.snapshots:type_name -> openetl.engine.v1.StateSnapshot
+	58, // 44: openetl.engine.v1.EpochReady.schemas:type_name -> openetl.engine.v1.EpochReady.SchemasEntry
+	44, // 45: openetl.engine.v1.EpochReady.quarantine:type_name -> openetl.engine.v1.QuarantineFile
+	43, // 46: openetl.engine.v1.EpochReady.files:type_name -> openetl.engine.v1.StagedStream
+	59, // 47: openetl.engine.v1.EpochReady.holds:type_name -> openetl.engine.v1.EpochReady.HoldsEntry
+	60, // 48: openetl.engine.v1.EpochReady.delivered:type_name -> openetl.engine.v1.EpochReady.DeliveredEntry
+	61, // 49: openetl.engine.v1.EpochReady.output_schemas:type_name -> openetl.engine.v1.EpochReady.OutputSchemasEntry
+	62, // 50: openetl.engine.v1.EpochReady.watermarks:type_name -> openetl.engine.v1.EpochReady.WatermarksEntry
+	37, // 51: openetl.engine.v1.EpochReady.operators:type_name -> openetl.engine.v1.OperatorEpoch
+	63, // 52: openetl.engine.v1.EpochReady.window_watermarks:type_name -> openetl.engine.v1.EpochReady.WindowWatermarksEntry
+	64, // 53: openetl.engine.v1.OperatorEpoch.runs:type_name -> openetl.engine.v1.OperatorEpoch.RunsEntry
+	39, // 54: openetl.engine.v1.OperatorEpoch.barrier:type_name -> openetl.engine.v1.StateRequests
+	39, // 55: openetl.engine.v1.OperatorEpoch.lookup:type_name -> openetl.engine.v1.StateRequests
+	39, // 56: openetl.engine.v1.OperatorEpoch.restore:type_name -> openetl.engine.v1.StateRequests
+	39, // 57: openetl.engine.v1.OperatorEpoch.merge_write:type_name -> openetl.engine.v1.StateRequests
+	39, // 58: openetl.engine.v1.OperatorEpoch.merge_read:type_name -> openetl.engine.v1.StateRequests
+	7,  // 59: openetl.engine.v1.OperatorEpoch.steps:type_name -> openetl.engine.v1.LaneSteps
+	38, // 60: openetl.engine.v1.OperatorEpoch.disk:type_name -> openetl.engine.v1.DiskReads
+	65, // 61: openetl.engine.v1.SplitWatermarks.splits:type_name -> openetl.engine.v1.SplitWatermarks.SplitsEntry
+	22, // 62: openetl.engine.v1.StreamHolds.holding:type_name -> openetl.engine.v1.ColumnHold
+	66, // 63: openetl.engine.v1.StreamHolds.cells:type_name -> openetl.engine.v1.StreamHolds.CellsEntry
+	69, // 64: openetl.engine.v1.StreamHolds.files:type_name -> openetl.connector.v1.StagedFile
+	25, // 65: openetl.engine.v1.StreamHolds.replayed:type_name -> openetl.engine.v1.ReplayProgress
+	69, // 66: openetl.engine.v1.StagedStream.files:type_name -> openetl.connector.v1.StagedFile
+	45, // 67: openetl.engine.v1.QuarantineFile.causes:type_name -> openetl.engine.v1.QuarantineCause
+	47, // 68: openetl.engine.v1.StateSnapshot.key_groups:type_name -> openetl.engine.v1.KeyGroupRange
+	50, // 69: openetl.engine.v1.Metrics.streams:type_name -> openetl.engine.v1.StreamMetrics
+	49, // 70: openetl.engine.v1.Metrics.lanes:type_name -> openetl.engine.v1.LaneMetrics
+	22, // 71: openetl.engine.v1.SchemasRequest.holding:type_name -> openetl.engine.v1.ColumnHold
+	22, // 72: openetl.engine.v1.SchemasResponse.holding:type_name -> openetl.engine.v1.ColumnHold
+	20, // 73: openetl.engine.v1.HoldPlan.ColumnsEntry.value:type_name -> openetl.engine.v1.Held
+	41, // 74: openetl.engine.v1.EpochReady.HoldsEntry.value:type_name -> openetl.engine.v1.StreamHolds
+	40, // 75: openetl.engine.v1.EpochReady.WatermarksEntry.value:type_name -> openetl.engine.v1.SplitWatermarks
+	42, // 76: openetl.engine.v1.StreamHolds.CellsEntry.value:type_name -> openetl.engine.v1.CellHolds
+	5,  // 77: openetl.engine.v1.EngineService.StartJob:input_type -> openetl.engine.v1.StartJobRequest
+	34, // 78: openetl.engine.v1.EngineService.Events:input_type -> openetl.engine.v1.EventsRequest
+	51, // 79: openetl.engine.v1.EngineService.Stop:input_type -> openetl.engine.v1.StopRequest
+	53, // 80: openetl.engine.v1.EngineService.Schemas:input_type -> openetl.engine.v1.SchemasRequest
+	33, // 81: openetl.engine.v1.EngineService.StartJob:output_type -> openetl.engine.v1.StartJobResponse
+	35, // 82: openetl.engine.v1.EngineService.Events:output_type -> openetl.engine.v1.EventsResponse
+	52, // 83: openetl.engine.v1.EngineService.Stop:output_type -> openetl.engine.v1.StopResponse
+	54, // 84: openetl.engine.v1.EngineService.Schemas:output_type -> openetl.engine.v1.SchemasResponse
+	81, // [81:85] is the sub-list for method output_type
+	77, // [77:81] is the sub-list for method input_type
+	77, // [77:77] is the sub-list for extension type_name
+	77, // [77:77] is the sub-list for extension extendee
+	0,  // [0:77] is the sub-list for field type_name
 }
 
 func init() { file_openetl_engine_v1_engine_proto_init() }
@@ -5204,19 +5032,19 @@ func file_openetl_engine_v1_engine_proto_init() {
 		(*SinkPlan_Discard)(nil),
 		(*SinkPlan_Staged)(nil),
 	}
-	file_openetl_engine_v1_engine_proto_msgTypes[32].OneofWrappers = []any{
+	file_openetl_engine_v1_engine_proto_msgTypes[30].OneofWrappers = []any{
 		(*EventsResponse_EpochReady)(nil),
 		(*EventsResponse_Metrics)(nil),
 	}
-	file_openetl_engine_v1_engine_proto_msgTypes[34].OneofWrappers = []any{}
-	file_openetl_engine_v1_engine_proto_msgTypes[47].OneofWrappers = []any{}
+	file_openetl_engine_v1_engine_proto_msgTypes[32].OneofWrappers = []any{}
+	file_openetl_engine_v1_engine_proto_msgTypes[45].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_openetl_engine_v1_engine_proto_rawDesc), len(file_openetl_engine_v1_engine_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   66,
+			NumMessages:   62,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

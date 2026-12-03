@@ -24,6 +24,7 @@ import (
 	"github.com/openetl-io/openetl/internal/checkpoint"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/ints"
+	"github.com/openetl-io/openetl/internal/platform/known"
 	"github.com/openetl-io/openetl/internal/runner"
 	"github.com/openetl-io/openetl/internal/runner/attempt"
 	"github.com/openetl-io/openetl/sdk/go/destination"
@@ -87,9 +88,12 @@ func (d *Dataflow) Run(ctx context.Context, plan runner.Plan, in <-chan runner.F
 	req.Passthrough = d.Options.Passthrough
 	req.StatePendingBytes = d.Options.StatePendingBytes
 	req.Limits = p.limits(d.Options)
-	if _, err := p.client.StartJob(ctx, req); err != nil {
+	req.Release = d.Options.Release
+	started, err := p.client.StartJob(ctx, req)
+	if err != nil {
 		return p.explain(ctx, err)
 	}
+	log.Debug("the engine started the job", "engine_release", started.GetRelease())
 	evCtx, evCancel := context.WithCancel(ctx)
 	defer evCancel()
 	events, err := p.client.Events(evCtx, &enginev1.EventsRequest{})
@@ -251,6 +255,12 @@ func relaySchemas(ctx context.Context, st enginev1.EngineService_SchemasClient, 
 			of := names
 			if p.GetInput() {
 				of = inputs
+			}
+			if err == nil {
+				if err := known.Enums("the engine's schema proposal", p); err != nil {
+					failed <- err
+					return
+				}
 			}
 			switch {
 			case errors.Is(err, io.EOF):
@@ -603,6 +613,9 @@ func consumeEvents(stream grpc.ServerStreamingClient[enginev1.EventsResponse], l
 			}
 			return eventsResult{err: fmt.Errorf("engineclient: events: %w", err)}
 		}
+		if err := known.Enums("the engine's event", resp); err != nil {
+			return eventsResult{err: err}
+		}
 		switch e := resp.GetEvent().(type) {
 		case *enginev1.EventsResponse_EpochReady:
 			log.Debug("engine epoch ready", "epoch", e.EpochReady.GetEpoch().GetN())
@@ -611,6 +624,8 @@ func consumeEvents(stream grpc.ServerStreamingClient[enginev1.EventsResponse], l
 			}
 		case *enginev1.EventsResponse_Metrics:
 			counters.record(stream.Context(), e.Metrics)
+		default:
+			return eventsResult{err: errs.New(errs.ConfigInvalid, "engineclient: the engine sent an event this runner doesn't know: it was written by a newer version")}
 		}
 	}
 }
