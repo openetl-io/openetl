@@ -43,6 +43,8 @@ A `SELECT` reads one relation, which its `FROM` names:
 - A view.
 - A subquery in parentheses with an alias, such as `FROM (SELECT …) AS t`, which is read as a view is.
 
+An alias can name every column of what `FROM` reads, in order: `FROM orders AS o (order_id, total)`. The `SELECT` then reads the columns by those names.
+
 A `SELECT` without a `FROM`, one that reads `VALUES`, and one that reads two relations are refused. A statement reads a stream's rows as the source sends them, under the source's column names and with the columns' logical types.
 
 ## Names
@@ -78,6 +80,27 @@ A view's name is one identifier, never qualified. Quote a name that has dots. An
 - A column can be qualified by the alias that `FROM` gives, or, without one, by the name that `FROM` reads: `orders.id` or `public.orders.id`.
 - An output's column names are unique without regard to case.
 - A column that is not a plain column needs a name: write `lower(email) AS email`, not `lower(email)`.
+
+### Reserved words
+
+Some words are SQL keywords that the parser does not read as a name where they stand. Write such a word in double quotes where it names a column, an alias, a stream, a view or an output: `SELECT "user", "table" FROM audit`. A quoted name matches exactly, so write it in the case it has. An alias written with `AS` needs quotes less often than one without it.
+
+These words need double quotes as a name: `all`, `any`, `current_catalog`, `current_date`, `current_time`, `current_timestamp`, `current_user`, `directory`, `distinct`, `exists`, `false`, `from`, `interval`, `lateral`, `local`, `localtime`, `localtimestamp`, `not`, `null`, `returning`, `session_user`, `some`, `table`, `top`, `trim`, `true`, `unnest`, `user`.
+
+Without `AS`, these words need double quotes as an alias too: `analyze`, `and`, `anti`, `array`, `as`, `asof`, `between`, `cluster`, `collate`, `connect`, `cross`, `distribute`, `div`, `end`, `except`, `exclude`, `explain`, `fetch`, `for`, `format`, `full`, `global`, `group`, `having`, `ilike`, `in`, `inner`, `intersect`, `into`, `is`, `join`, `left`, `like`, `limit`, `match`, `match_condition`, `match_recognize`, `member`, `minus`, `natural`, `notnull`, `offset`, `on`, `open`, `operator`, `or`, `order`, `outer`, `output`, `overlaps`, `partition`, `pivot`, `prewhere`, `qualify`, `regexp`, `right`, `rlike`, `sample`, `select`, `semi`, `set`, `settings`, `similar`, `sort`, `start`, `tablesample`, `union`, `unpivot`, `using`, `values`, `view`, `where`, `window`, `with`, `xor`.
+
+[`crates/sql/reserved.txt`](../../crates/sql/reserved.txt) records where each word needs quotes, and `go test ./test/docs` fails when these lists differ from it.
+
+These names have a meaning of their own where they are written without quotes:
+
+| Name | Meaning without quotes |
+|---|---|
+| `source` | Before a stream's name in `FROM`, the source: `FROM source.orders` reads `orders`. `FROM "source.orders"` reads a stream of that name. |
+| `destination` | Before an output's name in `INSERT INTO`, the destination: `INSERT INTO destination.customers` writes `customers`. |
+| `window_start`, `window_end` | In a group window's `SELECT` list and `HAVING`, the bounds of the row's window. `"window_start"` is a column of that name. |
+| `tumble`, `hop`, `session` | In `GROUP BY`, a [group window](./sql-windows.md#windows) |
+| `unnest`, `unnest_outer` | In the `SELECT` list, a row for each element of a list: see [UNNEST](#unnest) |
+| `__openetl_window_start`, `__openetl_window_end` | The engine's own names for a group window's bounds as it groups rows. A statement that reads a column whose name starts with `__openetl_`, or gives a column such a name with `AS`, is refused, quoted or not. |
 
 ## What a statement can do
 

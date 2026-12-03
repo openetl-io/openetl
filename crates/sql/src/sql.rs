@@ -60,7 +60,14 @@ impl Sql {
         let mut errors = Vec::new();
         for s in parsed {
             match item(s) {
-                Ok(i) => items.push(i),
+                Ok(i) => {
+                    let (query, at) = match &i {
+                        Item::View { ident, query, .. } => (query, pos(ident.span)),
+                        Item::Insert { at, query, .. } => (query, *at),
+                    };
+                    errors.extend(crate::surface::check(query, at));
+                    items.push(i);
+                }
                 Err(e) => errors.push(e),
             }
         }
@@ -371,7 +378,37 @@ fn item(s: ast::Statement) -> Result<Item, Error> {
     let at = pos(s.span());
     match s {
         ast::Statement::Insert(insert) => {
-            let at = Position::of(insert.insert_token.0.span).unwrap_or(at);
+            // Every field, so that a parser that adds one doesn't build
+            // until it's classified.
+            let ast::Insert {
+                insert_token,
+                optimizer_hints,
+                or,
+                ignore,
+                into,
+                table,
+                table_alias,
+                columns,
+                overwrite,
+                source,
+                assignments,
+                partitioned,
+                after_columns,
+                has_table_keyword,
+                on,
+                returning,
+                output,
+                replace_into,
+                priority,
+                insert_alias,
+                settings,
+                format_clause,
+                multi_table_insert_type,
+                multi_table_into_clauses,
+                multi_table_when_clauses,
+                multi_table_else_clause,
+            } = insert;
+            let at = Position::of(insert_token.0.span).unwrap_or(at);
             let unsupported = |what: &str| {
                 Error::at(
                     ErrorKind::Unsupported,
@@ -379,35 +416,47 @@ fn item(s: ast::Statement) -> Result<Item, Error> {
                     format!("INSERT INTO takes an output's name and a SELECT, without {what}"),
                 )
             };
-            if !insert.columns.is_empty() {
+            if !columns.is_empty() {
                 return Err(unsupported(
                     "a list of columns: the SELECT names the output's columns",
                 ));
             }
-            if insert.on.is_some() {
+            if on.is_some() {
                 return Err(unsupported("ON CONFLICT"));
             }
-            if insert.returning.is_some() {
+            if returning.is_some() {
                 return Err(unsupported("RETURNING"));
             }
-            if insert.table_alias.is_some()
-                || insert.or.is_some()
-                || insert.ignore
-                || insert.overwrite
-                || !insert.assignments.is_empty()
-                || insert.partitioned.is_some()
-                || !insert.after_columns.is_empty()
-                || insert.insert_alias.is_some()
-                || insert.settings.is_some()
-                || insert.format_clause.is_some()
+            if !into
+                || has_table_keyword
+                || replace_into
+                || !optimizer_hints.is_empty()
+                || table_alias.is_some()
+                || or.is_some()
+                || ignore
+                || overwrite
+                || !assignments.is_empty()
+                || partitioned.is_some()
+                || !after_columns.is_empty()
+                || output.is_some()
+                || priority.is_some()
+                || insert_alias.is_some()
+                || settings.is_some()
+                || format_clause.is_some()
+                || multi_table_insert_type.is_some()
+                || !multi_table_into_clauses.is_empty()
+                || !multi_table_when_clauses.is_empty()
+                || multi_table_else_clause.is_some()
             {
                 return Err(unsupported("anything else"));
             }
-            let target = match &insert.table {
+            let target = match &table {
                 ast::TableObject::TableName(n) => idents(n)?,
-                _ => return Err(unsupported("a table function")),
+                ast::TableObject::TableFunction(_) | ast::TableObject::TableQuery(_) => {
+                    return Err(unsupported("a table function"));
+                }
             };
-            let Some(query) = insert.source else {
+            let Some(query) = source else {
                 return Err(unsupported("a missing SELECT"));
             };
             Ok(Item::Insert {
@@ -417,21 +466,40 @@ fn item(s: ast::Statement) -> Result<Item, Error> {
             })
         }
         ast::Statement::CreateView(v) => {
-            let name_at = pos(v.name.span());
-            if v.or_alter
-                || v.or_replace
-                || v.materialized
-                || v.secure
-                || v.if_not_exists
-                || v.temporary
-                || v.copy_grants
-                || v.with_no_schema_binding
-                || v.comment.is_some()
-                || v.to.is_some()
-                || v.params.is_some()
-                || !v.cluster_by.is_empty()
-                || !v.columns.is_empty()
-                || !matches!(v.options, ast::CreateTableOptions::None)
+            let ast::CreateView {
+                or_alter,
+                or_replace,
+                materialized,
+                secure,
+                name,
+                name_before_not_exists: _,
+                columns,
+                query,
+                options,
+                cluster_by,
+                comment,
+                with_no_schema_binding,
+                if_not_exists,
+                temporary,
+                copy_grants,
+                to,
+                params,
+            } = v;
+            let name_at = pos(name.span());
+            if or_alter
+                || or_replace
+                || materialized
+                || secure
+                || if_not_exists
+                || temporary
+                || copy_grants
+                || with_no_schema_binding
+                || comment.is_some()
+                || to.is_some()
+                || params.is_some()
+                || !cluster_by.is_empty()
+                || !columns.is_empty()
+                || !matches!(options, ast::CreateTableOptions::None)
             {
                 return Err(Error::at(
                     ErrorKind::Unsupported,
@@ -440,7 +508,7 @@ fn item(s: ast::Statement) -> Result<Item, Error> {
                      the SELECT names the view's columns",
                 ));
             }
-            let parts = idents(&v.name)?;
+            let parts = idents(&name)?;
             let [ident] = parts.as_slice() else {
                 return Err(Error::at(
                     ErrorKind::Name,
@@ -458,7 +526,7 @@ fn item(s: ast::Statement) -> Result<Item, Error> {
             Ok(Item::View {
                 name: fold(ident),
                 ident: ident.clone(),
-                query: *v.query,
+                query: *query,
             })
         }
         ast::Statement::Query(_) => Err(Error::at(
@@ -779,14 +847,29 @@ impl<'a> Check<'a> {
     }
 
     fn query(&mut self, q: &mut ast::Query, top: bool) -> Read {
-        if let Some(w) = &q.with {
+        let span = q.span();
+        // Every field, so that a parser that adds one doesn't build until
+        // it's classified.
+        let ast::Query {
+            with,
+            body,
+            order_by,
+            limit_clause,
+            fetch,
+            locks,
+            for_clause,
+            settings,
+            format_clause,
+            pipe_operators,
+        } = q;
+        if let Some(w) = with {
             self.unsupported(
                 w.with_token.0.span,
                 "WITH isn't supported: name the query with CREATE VIEW, before the statements that read it",
             );
             return Read::default();
         }
-        if let Some(o) = &q.order_by {
+        if let Some(o) = order_by {
             let span = match &o.kind {
                 ast::OrderByKind::Expressions(e) => {
                     e.first().map_or(Span::empty(), |e| e.expr.span())
@@ -795,30 +878,35 @@ impl<'a> Check<'a> {
             };
             self.unsupported(span, "a stream has no order, so ORDER BY is refused");
         }
-        if let Some(l) = &q.limit_clause {
+        if let Some(l) = limit_clause {
             self.unsupported(
                 l.span(),
                 "a stream has no end, so LIMIT and OFFSET are refused",
             );
         }
-        if q.fetch.is_some() {
+        if fetch.is_some() {
             self.unsupported(Span::empty(), "a stream has no end, so FETCH is refused");
         }
-        if !q.locks.is_empty()
-            || q.for_clause.is_some()
-            || q.settings.is_some()
-            || q.format_clause.is_some()
-            || !q.pipe_operators.is_empty()
+        if !locks.is_empty()
+            || for_clause.is_some()
+            || settings.is_some()
+            || format_clause.is_some()
+            || !pipe_operators.is_empty()
         {
             self.unsupported(
-                q.span(),
+                span,
                 "a statement is a SELECT, without locks, settings, formats or pipes",
             );
         }
-        match q.body.as_mut() {
+        match body.as_mut() {
             ast::SetExpr::Select(s) => self.select(s, top),
             ast::SetExpr::Query(inner) => self.query(inner, top),
-            ast::SetExpr::SetOperation { right, .. } => {
+            ast::SetExpr::SetOperation {
+                left: _,
+                op: _,
+                set_quantifier: _,
+                right,
+            } => {
                 self.unsupported(right.span(), "UNION, INTERSECT and EXCEPT aren't supported");
                 Read::default()
             }
@@ -826,7 +914,11 @@ impl<'a> Check<'a> {
                 self.unsupported(v.span(), "a statement reads a stream or a view, not VALUES");
                 Read::default()
             }
-            other => {
+            other @ (ast::SetExpr::Insert(_)
+            | ast::SetExpr::Update(_)
+            | ast::SetExpr::Delete(_)
+            | ast::SetExpr::Merge(_)
+            | ast::SetExpr::Table(_)) => {
                 self.unsupported(other.span(), "a statement is a SELECT");
                 Read::default()
             }
@@ -836,16 +928,55 @@ impl<'a> Check<'a> {
     fn select(&mut self, s: &mut ast::Select, top: bool) -> Read {
         let select_span = s.select_token.0.span;
         let as_written = s.projection.clone();
-        if s.top.is_some()
-            || s.into.is_some()
-            || !s.lateral_views.is_empty()
-            || s.prewhere.is_some()
-            || !s.connect_by.is_empty()
-            || !s.cluster_by.is_empty()
-            || !s.distribute_by.is_empty()
-            || !s.sort_by.is_empty()
+        // Every field, so that a parser that adds one doesn't build until
+        // it's classified. The clauses transforms take are checked below.
+        let ast::Select {
+            select_token: _,
+            optimizer_hints,
+            distinct,
+            select_modifiers,
+            top: top_clause,
+            top_before_distinct: _,
+            projection,
+            exclude,
+            into,
+            from: _,
+            lateral_views,
+            prewhere,
+            selection: _,
+            connect_by,
+            group_by: _,
+            cluster_by,
+            distribute_by,
+            sort_by,
+            having: _,
+            named_window: _,
+            qualify: _,
+            window_before_qualify: _,
+            value_table_mode,
+            flavor,
+        } = &*s;
+        if !optimizer_hints.is_empty()
+            || select_modifiers.is_some()
+            || top_clause.is_some()
+            || exclude.is_some()
+            || into.is_some()
+            || !lateral_views.is_empty()
+            || prewhere.is_some()
+            || !connect_by.is_empty()
+            || !cluster_by.is_empty()
+            || !distribute_by.is_empty()
+            || !sort_by.is_empty()
+            || value_table_mode.is_some()
+            || !matches!(flavor, ast::SelectFlavor::Standard)
         {
             self.unsupported(select_span, "this SELECT has clauses transforms don't run");
+        }
+        if matches!(distinct, Some(ast::Distinct::All)) {
+            self.unsupported(select_span, "SELECT ALL isn't supported: write SELECT");
+        }
+        for item in projection {
+            self.select_item(item);
         }
 
         // Before qualified names are rewritten, which moves their spans.
@@ -986,6 +1117,11 @@ impl<'a> Check<'a> {
                 w.0.span,
                 "WINDOW isn't supported: write each OVER (…) in full",
             );
+        } else if let Some((span, ..)) = over_specs.iter().find(|(.., w)| match w {
+            ast::WindowType::NamedWindow(_) => true,
+            ast::WindowType::WindowSpec(spec) => spec.window_name.is_some(),
+        }) {
+            self.unsupported(*span, "WINDOW isn't supported: write each OVER (…) in full");
         }
         if let Some(span) = over_in_where {
             self.unsupported(
@@ -1096,7 +1232,10 @@ impl<'a> Check<'a> {
                 }
             }
         }
-        if s.distinct.is_some() {
+        if matches!(
+            s.distinct,
+            Some(ast::Distinct::Distinct | ast::Distinct::On(_))
+        ) {
             self.later_tier(Class::Updating, select_span, "DISTINCT");
         }
         let later = self.later_tiers.len() > before;
@@ -1189,6 +1328,57 @@ impl<'a> Check<'a> {
         }
     }
 
+    /// Refuses what a SELECT list's `*` or `x.*` writes besides itself, and
+    /// an alias of the engine's. Other items are checked where the list is
+    /// read.
+    fn select_item(&mut self, item: &ast::SelectItem) {
+        let options = match item {
+            ast::SelectItem::ExprWithAlias { expr: _, alias } => {
+                if let Some(m) = crate::surface::engine_name(alias) {
+                    let at = self.at(alias.span);
+                    self.errors.push(Error::at(ErrorKind::Name, at, m));
+                }
+                return;
+            }
+            ast::SelectItem::UnnamedExpr(_)
+            | ast::SelectItem::ExprWithAliases {
+                expr: _,
+                aliases: _,
+            } => return,
+            ast::SelectItem::Wildcard(o) => o,
+            ast::SelectItem::QualifiedWildcard(kind, o) => {
+                match kind {
+                    ast::SelectItemQualifiedWildcardKind::ObjectName(_) => {}
+                    ast::SelectItemQualifiedWildcardKind::Expr(e) => {
+                        self.unsupported(e.span(), "* follows a name, as t.*, not an expression")
+                    }
+                }
+                o
+            }
+        };
+        let ast::WildcardAdditionalOptions {
+            wildcard_token: _,
+            opt_ilike,
+            opt_exclude,
+            opt_except,
+            opt_replace,
+            opt_rename,
+            opt_alias,
+        } = options;
+        if opt_ilike.is_some()
+            || opt_exclude.is_some()
+            || opt_except.is_some()
+            || opt_replace.is_some()
+            || opt_rename.is_some()
+            || opt_alias.is_some()
+        {
+            self.unsupported(
+                item.span(),
+                "* stands alone, without EXCLUDE, EXCEPT, REPLACE, RENAME, ILIKE or an alias: name the columns instead",
+            );
+        }
+    }
+
     /// Gives each unquoted column name in a SELECT's clauses the
     /// spelling of the one column of what FROM reads that it fits without
     /// regard to case, quoted, so binding takes it as it is. A name that fits
@@ -1220,13 +1410,32 @@ impl<'a> Check<'a> {
                 )),
             }
         };
+        // A column's field read with a dot, as s.a or t.s.a.
+        let mut dotted = Vec::new();
+        let is_column = |i: &ast::Ident| match i.quote_style {
+            Some(_) => columns.contains(&i.value),
+            None => columns.iter().any(|c| same(c, &i.value)),
+        };
         let mut visit = |e: &mut ast::Expr| {
             match e {
                 ast::Expr::Identifier(i) => resolve(i),
-                ast::Expr::CompoundIdentifier(p)
-                    if p.len() == 2 && alias.is_some_and(|a| fold(a) == fold(&p[0])) =>
-                {
-                    resolve(&mut p[1]);
+                ast::Expr::CompoundIdentifier(p) => {
+                    let qualified = alias.is_some_and(|a| fold(a) == fold(&p[0]));
+                    match (qualified, p.as_mut_slice()) {
+                        (true, [_, column]) => resolve(column),
+                        (true, [_, column, field, ..]) | (false, [column, field, ..])
+                            if is_column(column) =>
+                        {
+                            dotted.push((
+                                column.span.union(&field.span),
+                                format!(
+                                    "{column}.{field} reads a field with a dot, which transforms don't: write {column}['{}']",
+                                    field.value
+                                ),
+                            ));
+                        }
+                        _ => {}
+                    }
                 }
                 _ => {}
             }
@@ -1242,6 +1451,9 @@ impl<'a> Check<'a> {
         for (span, m) in refused {
             let at = self.at(span);
             self.errors.push(Error::at(ErrorKind::Name, at, m));
+        }
+        for (span, m) in dotted {
+            self.unsupported(span, m);
         }
     }
 
@@ -1396,6 +1608,9 @@ impl<'a> Check<'a> {
                     self.unsupported(span, "FROM takes a stream's or a view's name, and an alias");
                     return Read::default();
                 }
+                if !self.alias(span, alias) {
+                    return Read::default();
+                }
                 let mut read = self.table(name, alias);
                 renamed(&mut read, alias);
                 read
@@ -1404,10 +1619,17 @@ impl<'a> Check<'a> {
                 lateral,
                 subquery,
                 alias,
-                ..
+                sample,
             } => {
                 if *lateral {
                     self.later_tier(Class::Join, span, "LATERAL");
+                    return Read::default();
+                }
+                if sample.is_some() {
+                    self.unsupported(span, "FROM takes a subquery and an alias");
+                    return Read::default();
+                }
+                if !self.alias(span, alias) {
                     return Read::default();
                 }
                 let mut read = self.query(subquery, false);
@@ -1418,10 +1640,18 @@ impl<'a> Check<'a> {
                 read
             }
             ast::TableFactor::NestedJoin {
-                table_with_joins, ..
+                table_with_joins,
+                alias,
             } => {
                 if let Some(j) = table_with_joins.joins.first() {
                     self.later_tier(Class::Join, j.relation.span(), "a join");
+                    return Read::default();
+                }
+                if alias.is_some() {
+                    self.unsupported(
+                        span,
+                        "an alias goes inside the parentheses: FROM (orders AS o)",
+                    );
                     return Read::default();
                 }
                 self.relation(&mut table_with_joins.relation)
@@ -1438,6 +1668,32 @@ impl<'a> Check<'a> {
                 Read::default()
             }
         }
+    }
+
+    /// Whether FROM's alias is a name, with the names of its columns or
+    /// not; refuses it otherwise.
+    fn alias(&mut self, span: Span, alias: &Option<ast::TableAlias>) -> bool {
+        let Some(ast::TableAlias {
+            explicit: _,
+            name: _,
+            columns,
+            at,
+        }) = alias
+        else {
+            return true;
+        };
+        let typed = columns.iter().any(|c| {
+            let ast::TableAliasColumnDef { name: _, data_type } = c;
+            data_type.is_some()
+        });
+        if typed || at.is_some() {
+            self.unsupported(
+                span,
+                "FROM's alias is a name, and the names of the columns, as AS t (a, b), without their types",
+            );
+            return false;
+        }
+        true
     }
 
     fn table(&mut self, name: &mut ast::ObjectName, alias: &mut Option<ast::TableAlias>) -> Read {
