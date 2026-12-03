@@ -163,7 +163,7 @@ func TestObserveAndResolve(t *testing.T) {
 	if !seen.Opened || !seen.Paused || seen.Continuous || !f.paused(t, "") {
 		t.Fatalf("first sighting: %+v, paused %v", seen, f.paused(t, ""))
 	}
-	if as := actions(t, seen.Incident); len(as) != 1 || as[0].Kind != "pause" || as[0].State != "applied" {
+	if as := actions(t, seen.Incident); len(as) != 1 || as[0].Kind != heal.ActionPause || as[0].State != "applied" || as[0].ID == "" {
 		t.Errorf("actions %+v", as)
 	}
 	if got := f.events(t); !slices.Equal(got, []string{events.IncidentOpened, events.PipelinePaused}) {
