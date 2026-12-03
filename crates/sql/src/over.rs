@@ -345,7 +345,7 @@ pub(crate) fn lower(
                 }
             }
         }
-        let identity = dedupe_identity(&kept, keep, at)?;
+        let identity = dedupe_identity(&kept, keep, canon.read(), at)?;
         return Ok(Some(Lowered {
             operator: Operator::Dedupe(Box::new(Dedupe {
                 passes: passes(&rows.operator, &steps),
@@ -401,7 +401,7 @@ pub(crate) fn lower(
     let (steps, _) = after(&above, framed.clone(), None, at)?;
     let (functions, computes): (Vec<OverFunction>, Vec<String>) =
         functions.into_iter().map(|(_, f, c, ..)| (f, c)).unzip();
-    let identity = over_identity(&kept, &functions, &computes, at)?;
+    let identity = over_identity(&kept, &functions, &computes, canon.read(), at)?;
     Ok(Some(Lowered {
         key: crate::lower::follow(&rows.key, &steps),
         operator: Operator::Over(Box::new(Over {
@@ -1055,8 +1055,11 @@ impl Kept<'_> {
         Ok(lines)
     }
 
-    /// The filters and unnests before it.
-    fn before(&self, lines: &mut Vec<String>) {
+    /// The stream's columns its functions and the steps before it read,
+    /// as [`crate::canon::Canon::read`] gives them, then the filters and
+    /// unnests before it.
+    fn rest(&self, lines: &mut Vec<String>, read: Vec<String>) {
+        lines.extend(read);
         for b in self.before {
             lines.push(format!("before {b}"));
         }
@@ -1065,12 +1068,14 @@ impl Kept<'_> {
 
 /// What an `OVER` operator computes and keeps: the output it feeds, the
 /// stream it reads, its time and keys with their types, its functions over
-/// the stream's columns with their frames and types, and the filters and
+/// the stream's columns with their frames and types, the types of the
+/// stream's columns those and the steps before it read, and the filters and
 /// unnests before it.
 fn over_identity(
     k: &Kept,
     functions: &[OverFunction],
     computes: &[String],
+    read: Vec<String>,
     at: &At,
 ) -> Result<crate::Identity, Error> {
     use crate::canon::type_text;
@@ -1085,14 +1090,19 @@ fn over_identity(
             type_text(&f.data_type, at.over)?
         ));
     }
-    k.before(&mut lines);
+    k.rest(&mut lines, read);
     Ok(crate::canon::identity(crate::canon::Kind::Over, &lines))
 }
 
 /// What a dedupe keeps: the output it feeds, the stream it reads, its time
-/// and keys with their types, which row it keeps, and the filters and
-/// unnests before it.
-fn dedupe_identity(k: &Kept, keep: Keep, at: &At) -> Result<crate::Identity, Error> {
+/// and keys with their types, which row it keeps, the types of the stream's
+/// columns the steps before it read, and the filters and unnests before it.
+fn dedupe_identity(
+    k: &Kept,
+    keep: Keep,
+    read: Vec<String>,
+    at: &At,
+) -> Result<crate::Identity, Error> {
     let mut lines = k.lines(at.over)?;
     lines.push(
         match keep {
@@ -1101,6 +1111,6 @@ fn dedupe_identity(k: &Kept, keep: Keep, at: &At) -> Result<crate::Identity, Err
         }
         .to_owned(),
     );
-    k.before(&mut lines);
+    k.rest(&mut lines, read);
     Ok(crate::canon::identity(crate::canon::Kind::Dedupe, &lines))
 }

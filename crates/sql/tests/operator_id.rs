@@ -834,3 +834,33 @@ fn over_and_dedupe_take_an_order_of_their_own() {
     assert!(d.keep.upserts());
     assert_eq!(s.class, openetl_sql::Class::Over);
 }
+
+/// A change of type of a column that only a filter or a function's argument
+/// reads changes what the operator computes, as `region / 2` divides
+/// integers or not, so it changes the ID; a column the operator doesn't
+/// read doesn't.
+#[test]
+fn the_type_of_a_column_it_reads_is_part_of_its_id() {
+    let by = |sql: &str, output: &str| {
+        (
+            id_in(&catalog(DataType::Int64), sql, output),
+            id_in(&catalog(DataType::Float64), sql, output),
+        )
+    };
+    let window = "INSERT INTO revenue SELECT window_start, sum(amount) AS total FROM orders \
+         WHERE region / 2 > 0 GROUP BY tumble(created_at, INTERVAL '1 minute')";
+    let (int, float) = by(window, "revenue");
+    assert_ne!(int, float);
+    let over = "INSERT INTO running SELECT id, sum(amount) FILTER (WHERE region / 2 > 0) \
+         OVER (PARTITION BY country ORDER BY created_at) AS total FROM orders";
+    let (int, float) = by(over, "running");
+    assert_ne!(int, float);
+    let dedupe = "INSERT INTO once SELECT id, country FROM orders WHERE region / 2 > 0 \
+         QUALIFY row_number() OVER (PARTITION BY id ORDER BY created_at DESC) = 1";
+    let (int, float) = by(dedupe, "once");
+    assert_ne!(int, float);
+    let unread = "INSERT INTO revenue SELECT window_start, sum(amount) AS total FROM orders \
+         GROUP BY tumble(created_at, INTERVAL '1 minute')";
+    let (int, float) = by(unread, "revenue");
+    assert_eq!(int, float);
+}

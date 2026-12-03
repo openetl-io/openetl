@@ -14,7 +14,7 @@
 //! DataFusion still decides is which expressions binding gives for the SQL,
 //! and the types it gives them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::ControlFlow;
 use std::sync::{Arc, LazyLock};
 
@@ -132,6 +132,7 @@ const WORDS: &[&str] = &[
     "or",
     "output",
     "range",
+    "reads",
     "rows",
     "similar_to",
     "then",
@@ -210,6 +211,9 @@ pub(crate) struct Canon {
     /// The calls written so far of functions that give another value each
     /// time, as `random()`.
     draws: usize,
+    /// Each stream column read so far, as written, with its type's text: an
+    /// expression's text names its columns and not their types.
+    read: BTreeMap<String, String>,
 }
 
 impl Canon {
@@ -218,7 +222,18 @@ impl Canon {
             at,
             columns: HashMap::new(),
             draws: 0,
+            read: BTreeMap::new(),
         }
+    }
+
+    /// A line for each stream column read so far, with its type, by name:
+    /// so the description changes when one of them changes type, as what
+    /// its expressions compute may.
+    pub(crate) fn read(&self) -> Vec<String> {
+        self.read
+            .iter()
+            .map(|(name, t)| format!("reads {name} {t}"))
+            .collect()
     }
 
     /// `e`, an expression over `node`'s output, as text over the stream's
@@ -384,7 +399,12 @@ impl Canon {
             return Ok(t.clone());
         }
         let text = match node {
-            LogicalPlan::TableScan(s) => ident(s.projected_schema.field(i).name()),
+            LogicalPlan::TableScan(s) => {
+                let f = s.projected_schema.field(i);
+                let name = ident(f.name());
+                self.read.insert(name.clone(), field_text(f, self.at)?);
+                name
+            }
             LogicalPlan::Projection(p) => self.over(&p.expr[i], &p.input)?,
             LogicalPlan::Filter(f) => self.below(&f.input, i)?,
             LogicalPlan::SubqueryAlias(a) => self.below(&a.input, i)?,

@@ -538,6 +538,7 @@ pub(crate) fn lower(
             aggregates: &aggregates,
             computes: &computes,
             before: &before,
+            read: &canon.read(),
         },
         at.statement,
     )?;
@@ -979,11 +980,15 @@ struct Kept<'a> {
     /// What the steps before the window do to the rows: filters and
     /// unnests.
     before: &'a [String],
+    /// The stream's columns the aggregates and the steps before the window
+    /// read, with their types.
+    read: &'a [String],
 }
 
 /// What the operator computes and keeps: the output it feeds, the stream it
 /// reads, its window, its time and keys with their types, its aggregates
-/// over the stream's columns with their types, and the filters and unnests
+/// over the stream's columns with their types, the types of the stream's
+/// columns those and the steps before it read, and the filters and unnests
 /// before it. A projection, a name, a view, the order of GROUP BY or of the
 /// aggregates, and HAVING or anything else after the window don't enter it.
 fn identity(k: &Kept, at: Position) -> Result<crate::Identity, Error> {
@@ -1012,6 +1017,7 @@ fn identity(k: &Kept, at: Position) -> Result<crate::Identity, Error> {
             type_text(&a.data_type, at)?
         ));
     }
+    lines.extend(k.read.iter().cloned());
     for b in k.before {
         lines.push(format!("before {b}"));
     }

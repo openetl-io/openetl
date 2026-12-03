@@ -67,7 +67,7 @@ statement 1:1 latest over
   project c := t.customer, region, amount, rn := CAST(UInt64(1) AS Int64)
   need customer, region
   passes customer -> c, region -> region, amount -> amount
-  operator dedupe-91c6cd1c571506d1
+  operator dedupe-20da6781adca12c9
   | openetl canon 1
   | dedupe
   | output "latest"
@@ -76,6 +76,7 @@ statement 1:1 latest over
   | key customer int64
   | key region utf8
   | keep latest
+  | reads amount decimal128(12, 2)
   | before where (amount > 0::int64)
 
 plan

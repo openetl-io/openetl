@@ -43,7 +43,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-108a28f5d82eb013
+  operator window-f853c16b03c1c372
   | openetl canon 1
   | group_window
   | output o
@@ -51,6 +51,9 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads n int64
+  | reads st struct<a: utf8, b: int64>
+  | reads t utf8
   | before where (coalesce(n, 0::int64) > 0::int64)
   | before where (get_field(st, 'a'::utf8) = 'x'::utf8)
   | before where (get_field(st, 'b'::utf8) = 1::int64)
@@ -93,7 +96,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-62f4496896106087
+  operator window-78dfc45f79825f4b
   | openetl canon 1
   | group_window
   | output o
@@ -101,6 +104,8 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads n int64
+  | reads t utf8
   | before where (ascii(t) > 0::int64)
   | before where (bit_length(t) > 0::int64)
   | before where (btrim(t) = 'x'::utf8)
@@ -166,7 +171,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-bdf1440345af7165
+  operator window-f0c897da090f66fe
   | openetl canon 1
   | group_window
   | output o
@@ -174,6 +179,8 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads f float64
+  | reads n int64
   | before where (abs(f) > 0::int64)
   | before where (acos(f) > 0::int64)
   | before where (acosh(f) > 0::int64)
@@ -242,7 +249,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-ba82c67ee77e3f5f
+  operator window-4cebf02e677cd6a5
   | openetl canon 1
   | group_window
   | output o
@@ -250,6 +257,11 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads at timestamp[us, tz='UTC']
+  | reads day date32
+  | reads i int32
+  | reads n int64
+  | reads t utf8
   | before where (at < now#1@0())
   | before where (at < now#2@0())
   | before where (date_part('MONTH'::utf8, at) > 0::int64)
@@ -290,7 +302,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-4ae5104a4b7c8b02
+  operator window-005fe1d69abf3746
   | openetl canon 1
   | group_window
   | output o
@@ -298,6 +310,8 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads b binary
+  | reads t utf8
   | before where (encode(b, 'hex'::utf8) = 'x'::utf8)
   | before where (md5(t) = 'x'::utf8)
   | before where (uuid#1@0() = t)
@@ -335,7 +349,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-c3a4218c6a6f5e31
+  operator window-2fa047301b1cdbf6
   | openetl canon 1
   | group_window
   | output o
@@ -343,6 +357,9 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads l list<int64>
+  | reads n int64
+  | reads t utf8
   | before where (array_element(l, 1::int64) > 0::int64)
   | before where (array_length(l) > 0::int64)
   | before where (array_position(l, 1::int64) > 0::int64)
@@ -389,7 +406,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-2e1e78e6a14e9c7f
+  operator window-256bfed4cfa6b3a1
   | openetl canon 1
   | group_window
   | output o
@@ -397,6 +414,8 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads j utf8 extension 'arrow.json'
+  | reads n int64
   | before where (cast(json_get(j, 'a'::utf8) as int64) > 0::int64)
   | before where (json_as_text(j, 'a'::utf8) = 'x'::utf8)
   | before where (json_as_text(json_get(j, 'a'::utf8), 'b'::utf8) = 'x'::utf8)
@@ -436,7 +455,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-49cd7b541ecbe1de
+  operator window-8af76247359a1e09
   | openetl canon 1
   | group_window
   | output o
@@ -444,6 +463,13 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads at timestamp[us, tz='UTC']
+  | reads d decimal128(12, 2)
+  | reads day date32
+  | reads f float64
+  | reads n int64
+  | reads on bool
+  | reads t utf8
   | before where (at > (now#1@0() - 0 months 1 days 7200000000000 ns::interval[month_day_nano]))
   | before where (at > (now#2@0() - 1 months 0 days 0 ns::interval[month_day_nano]))
   | before where (at > cast('2020-01-01 00:00:00'::utf8 as timestamp[ns]))
@@ -491,7 +517,7 @@ b") AND s.t != Utf8("it's")
   project window_start := __openetl_window_start, c := count(*) FILTER (WHERE NOT CASE WHEN s.l IS NULL THEN Boolean(NULL) WHEN cardinality(s.l) = UInt64(0) THEN Boolean(true) WHEN s.n IS NULL THEN Boolean(NULL) WHEN array_has(s.l, s.n) THEN Boolean(false) WHEN array_position(s.l, NULL, Int64(1)) IS NOT NULL THEN Boolean(NULL) ELSE Boolean(true) END)
   need 
   passes 
-  operator window-5ae21e0cb6b1d6d4
+  operator window-4b7623ef6469554b
   | openetl canon 1
   | group_window
   | output o
@@ -499,6 +525,9 @@ b") AND s.t != Utf8("it's")
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) FILTER (WHERE eq_any(n, l)) as int64
+  | reads l list<int64>
+  | reads n int64
+  | reads t utf8
   | before where (cast(n as decimal128(10, 2)) > 0::int64)
   | before where (cast(n as float32) > 0::int64)
   | before where (cast(n as float64) > 0::int64)
@@ -538,7 +567,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-21cc4e733dd8b340
+  operator window-67074ac851664fef
   | openetl canon 1
   | group_window
   | output o
@@ -546,6 +575,10 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads i int32
+  | reads n int64
+  | reads on bool
+  | reads t utf8
   | before where ((n % 2::int64) > 1::int64)
   | before where ((n * 2::int64) < 1::int64)
   | before where ((n + 1::int64) = 1::int64)
@@ -586,7 +619,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, c := count(*)
   need 
   passes 
-  operator window-edfdda9ad26277b8
+  operator window-0daf36cc7fe31697
   | openetl canon 1
   | group_window
   | output o
@@ -594,6 +627,10 @@ statement 1:1 o group_window
   | window tumble size 60000000
   | time at timestamp[us, tz='UTC']
   | aggregate count(*) as int64
+  | reads i int32
+  | reads n int64
+  | reads on bool
+  | reads t utf8
   | before where (cast(n as int16) = 1::int64)
   | before where (cast(n as int32) = 1::int64)
   | before where (negative(n) < 0::int64)
@@ -669,7 +706,7 @@ statement 1:1 o group_window
   project window_start := __openetl_window_start, bo, s16, s32, s64, f32, f64, dec, txt, bin, day, c := count(*), c2 := count(k.s64), a := sum(k.s64), b := sum(k.f64), e := sum(k.dec), g := avg(k.f64), h := avg(k.dec), m := min(k.txt), x := max(k.day), y := min(k.bin), z := max(k.f32), ad := CAST(approx_distinct(k.txt) AS Int64), me := median(k.f64), p := percentile_cont(Float64(0.25)) WITHIN GROUP [k.f64 ASC NULLS LAST], pd := percentile_cont(Float64(0.25)) WITHIN GROUP [k.f64 DESC NULLS FIRST]
   need bin, bo, day, dec, f32, f64, s16, s32, s64, txt
   passes bo -> bo, s16 -> s16, s32 -> s32, s64 -> s64, f32 -> f32, f64 -> f64, dec -> dec, txt -> txt, bin -> bin, day -> day
-  operator window-8486c07aa24c2c99
+  operator window-48f57294cc888c2e
   | openetl canon 1
   | group_window
   | output o
@@ -701,6 +738,13 @@ statement 1:1 o group_window
   | aggregate sum(dec) of decimal128(38, 10) as decimal128(38, 10)
   | aggregate sum(f64) of float64 as float64
   | aggregate sum(s64) of int64 as int64
+  | reads bin binary
+  | reads day date32
+  | reads dec decimal128(38, 10)
+  | reads f32 float32
+  | reads f64 float64
+  | reads s64 int64
+  | reads txt utf8
 
 plan
 INSERT INTO o SELECT window_start, count(*) AS c FROM k GROUP BY session(at, INTERVAL '1 hour')

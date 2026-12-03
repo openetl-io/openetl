@@ -96,7 +96,7 @@ A row waits until the stream's watermark passes its event time, so every row of 
 `OVER` keeps state by key group: the rows that wait for the watermark, and each partition's frame. `openetl plan` shows the statement's operator, which keeps the state:
 
 ```text
-    1:1  INSERT INTO running_revenue  over  key id  exchange by region  reads orders; keeps state as operator over-84e41c2357d31b17
+    1:1  INSERT INTO running_revenue  over  key id  exchange by region  reads orders; keeps state as operator over-749bdd341b67154c
 ```
 
 - The engine exchanges the stream's rows by the key groups of the `PARTITION BY` columns, so each partition's rows reach one lane. `OVER` without `PARTITION BY` runs on one lane.
@@ -119,10 +119,10 @@ The operator's ID is a hash of its description, what it computes and keeps, as [
 - `QUALIFY`, and filters and projections after `OVER`.
 - Other statements, and the order of the statements.
 
-Another output name, `PARTITION BY`, function, argument, `FILTER` or frame (but a frame written on `lag`, which `lag` ignores), a filter or `UNNEST` before `OVER`, and a change of type of the event-time column, a `PARTITION BY` column or a function's argument give a new ID. The new operator's state starts empty, and the plan shows it as [Changing a query](./sql-windows.md#changing-a-query) describes:
+Another output name, `PARTITION BY`, function, argument, `FILTER` or frame (but a frame written on `lag`, which `lag` ignores), a filter or `UNNEST` before `OVER`, and a change of type of the event-time column, a `PARTITION BY` column, a function's argument, or a column that a function or a filter before `OVER` reads give a new ID. The new operator's state starts empty, and the plan shows it as [Changing a query](./sql-windows.md#changing-a-query) describes:
 
 ```text
-    1:1  running_revenue  over-84e41c2357d31b17  new  over by created_at on region: lag(amount, 1), sum(amount) range unbounded; keeps each key's frame, and its rows until the watermark passes them; starts empty
+    1:1  running_revenue  over-749bdd341b67154c  new  over by created_at on region: lag(amount, 1), sum(amount) range unbounded; keeps each key's frame, and its rows until the watermark passes them; starts empty
 ```
 
 ## Dedupe
@@ -216,7 +216,7 @@ The dedupe's ID is a hash of its description: the output's name, the stream, the
 - The stream's `dedupe.retention`.
 - Other statements, and the order of the statements.
 
-Another `PARTITION BY`, order, output name, filter or `UNNEST` before the dedupe, or a change of type of the event-time column or a `PARTITION BY` column, gives a new ID, whose state starts empty.
+Another `PARTITION BY`, order, output name, filter or `UNNEST` before the dedupe, or a change of type of the event-time column, a `PARTITION BY` column or a column that a filter before the dedupe reads, gives a new ID, whose state starts empty.
 
 A changed `dedupe.retention` applies to every key that the dedupe keeps: a longer one keeps them longer, and a shorter one forgets those it has passed. A key that a retention forgot stays forgotten. Keys kept with `unbounded` stay kept after a change to a duration. To start the state again, reset the streams that the statement reads.
 
