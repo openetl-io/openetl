@@ -726,7 +726,7 @@ func TestARefusedReleaseIsntSentAgain(t *testing.T) {
 	for _, w := range h.GetWaysOut() {
 		ways = append(ways, w.GetAction().String()+" "+w.GetStatement())
 	}
-	if fmt.Sprint(ways) != `[ACTION_RELEASE ALTER TABLE "orders" ALTER COLUMN "amount" TYPE bigint ACTION_RELEASE_NEW_VERSION  ACTION_DISCARD ]` {
+	if fmt.Sprint(ways) != `[HOLD_WAY_OUT_ACTION_RELEASE ALTER TABLE "orders" ALTER COLUMN "amount" TYPE bigint HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION  HOLD_WAY_OUT_ACTION_DISCARD ]` {
 		t.Errorf("ways out %v", ways)
 	}
 	var next string
