@@ -240,10 +240,14 @@ func sqlOutputs(ctx context.Context, p *apiv1.PipelineSpec, caps destination.Cap
 		return nil, nil, errs.New(errs.ConfigInvalid, "transform.sql: the statements write nothing")
 	}
 	var operators []string
+	aliases := map[string][]string{}
 	for _, st := range a.Statements {
 		if st.Operator != "" {
 			operators = append(operators, st.Operator)
 		}
+		if len(st.OperatorAliases) > 0 {
+			aliases[st.Operator] = st.OperatorAliases
+		}
 	}
-	return &runner.SQLTransform{SQL: t.GetSql(), Expected: expected, Operators: operators}, outputs, nil
+	return &runner.SQLTransform{SQL: t.GetSql(), Expected: expected, Operators: operators, Aliases: aliases}, outputs, nil
 }

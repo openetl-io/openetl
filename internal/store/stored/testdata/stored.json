@@ -422,6 +422,11 @@
           ],
           "name": "name",
           "operator": "operator",
+          "operatorAliases": [
+            "operator_aliases"
+          ],
+          "operatorCanon": 6,
+          "operatorDescription": "operator_description",
           "primaryKey": [
             "primary_key"
           ]
@@ -742,6 +747,9 @@
       "columns": "repeated openetl.api.v1.SchemaColumn",
       "name": "string",
       "operator": "string",
+      "operatorAliases": "repeated string",
+      "operatorCanon": "uint32",
+      "operatorDescription": "string",
       "primaryKey": "repeated string"
     },
     "openetl.api.v1.SqlPlan": {

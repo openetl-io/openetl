@@ -834,8 +834,9 @@ func (j *Job) reset(rec *checkpoint.Record) (*checkpoint.Record, string, []strin
 
 // restart is rec as an attempt that reads streams again from the start
 // restores it, a copy: without their positions, the state of the
-// statements that read them, or the state no statement keeps. The
-// versions of their records stay, as their schemas do.
+// statements that read them, under their IDs or aliases, or the state no
+// statement keeps. The versions of their records stay, as their schemas
+// do.
 func (j *Job) restart(rec *checkpoint.Record, streams []string) *checkpoint.Record {
 	cp := *rec
 	cp.Streams = maps.Clone(rec.Streams)
@@ -854,11 +855,15 @@ func (j *Job) restart(rec *checkpoint.Record, streams []string) *checkpoint.Reco
 	kept := map[string]bool{}
 	if j.SQL != nil {
 		for _, op := range j.SQL.Operators {
-			kept[op] = true
+			for _, id := range append([]string{op}, j.SQL.Aliases[op]...) {
+				kept[id] = true
+			}
 		}
 		for _, e := range j.SQL.Expected {
 			if e.Operator != "" && slices.Contains(streams, e.Input) {
-				kept[e.Operator] = false
+				for _, id := range append([]string{e.Operator}, j.SQL.Aliases[e.Operator]...) {
+					kept[id] = false
+				}
 			}
 		}
 	}

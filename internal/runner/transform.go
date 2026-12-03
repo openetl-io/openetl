@@ -60,9 +60,30 @@ type SQLTransform struct {
 	// The outputs the statements write, as planning gave them for the
 	// pipeline's version.
 	Expected []ExpectedOutput
-	// The stateful operators' IDs, as planning gave them for the pipeline's
-	// version, and as checkpoint.Snapshot.Operator names them.
+	// The stateful operators' IDs, as planning gave them, and as
+	// checkpoint.Snapshot.Operator names them.
 	Operators []string
+	// Each operator's earlier IDs, by its ID, newest first: it adopts the
+	// state a record names under one of them, where the record names none
+	// under its ID.
+	Aliases map[string][]string
+}
+
+// keeps reports whether state a record names under operator is one of t's
+// operators': under its ID, or one of its aliases.
+func (t *SQLTransform) keeps(operator string) bool {
+	if t == nil {
+		return false
+	}
+	if slices.Contains(t.Operators, operator) {
+		return true
+	}
+	for _, as := range t.Aliases {
+		if slices.Contains(as, operator) {
+			return true
+		}
+	}
+	return false
 }
 
 // digest names t's statements, as checkpoint.Record.SQLDigest does; empty

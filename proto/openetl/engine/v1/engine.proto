@@ -223,10 +223,25 @@ message Transform {
   // The outputs the statements write, as planning gave them for the
   // pipeline's version.
   repeated ExpectedOutput expected_outputs = 2;
-  // The stateful operators' IDs, as planning gave them for the pipeline's
-  // version, and as StateSnapshot.operator names them. A plan with other IDs
-  // fails the job with CONFIG_INVALID.
+  // The stateful operators' IDs, as the runner's planning gave them, and as
+  // StateSnapshot.operator names them. A plan with other IDs fails the job
+  // with CONFIG_INVALID.
   repeated string operators = 3;
+  // Earlier IDs of stateful operators, as another version of the rules that
+  // write an operator's description gave them. An operator adopts the state
+  // a restored record names under one of its aliases, the first it names,
+  // where the record names none under its ID; its snapshots are then its
+  // own. An alias that is an operator's ID, or of another kind, or that two
+  // operators have, fails the job with CONFIG_INVALID.
+  repeated OperatorAliases operator_aliases = 4;
+}
+
+// OperatorAliases are a stateful operator's earlier IDs.
+message OperatorAliases {
+  // One of Transform.operators.
+  string operator = 1;
+  // In the order the engine looks for the operator's state under them.
+  repeated string aliases = 2;
 }
 
 message ExpectedOutput {

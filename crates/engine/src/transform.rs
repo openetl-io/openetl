@@ -219,6 +219,9 @@ pub struct Transform {
     sql: Sql,
     pub inputs: Vec<Input>,
     pub statements: Vec<Statement>,
+    /// Each stateful operator's earlier IDs, by its ID, in the order its
+    /// state is looked for under them.
+    aliases: HashMap<String, Vec<String>>,
 }
 
 impl Transform {
@@ -233,7 +236,58 @@ impl Transform {
             sql: parsed,
             inputs,
             statements,
+            aliases: HashMap::new(),
         })
+    }
+
+    /// Takes the plan's aliases of its stateful operators. Refuses an
+    /// alias of an operator the statements don't plan, one that is an
+    /// operator's ID or of another kind, and one two operators have.
+    pub fn adopt(&mut self, t: &TransformPlan) -> Result<(), JobError> {
+        let ids: BTreeSet<String> = self.operators().map(str::to_owned).collect();
+        let kind = |id: &str| id.split_once('-').map(|(k, _)| k.to_owned());
+        let mut claimed = BTreeSet::new();
+        for a in &t.operator_aliases {
+            let bad = |why: &str| {
+                JobError::config(format!(
+                    "transform: operator {}'s aliases {}: {why}",
+                    a.operator,
+                    a.aliases.join(", ")
+                ))
+            };
+            if !ids.contains(&a.operator) || self.aliases.contains_key(&a.operator) {
+                return Err(bad(
+                    "it isn't one of the operators the statements plan, or has aliases twice",
+                ));
+            }
+            for alias in &a.aliases {
+                if ids.contains(alias) || !claimed.insert(alias.clone()) {
+                    return Err(bad(&format!(
+                        "{alias} is an operator's ID, or another operator's alias too"
+                    )));
+                }
+                if alias.is_empty() || kind(alias) != kind(&a.operator) {
+                    return Err(bad(&format!(
+                        "{alias:?} isn't an ID of an operator of its kind"
+                    )));
+                }
+            }
+            self.aliases.insert(a.operator.clone(), a.aliases.clone());
+        }
+        Ok(())
+    }
+
+    /// The operator `id`'s earlier IDs, in the order its state is looked
+    /// for under them.
+    pub fn aliases(&self, id: &str) -> &[String] {
+        self.aliases.get(id).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether state a record names under `operator` is a stateful
+    /// operator's: under its ID, or one of its aliases.
+    pub fn keeps(&self, operator: &str) -> bool {
+        self.operators().any(|o| o == operator)
+            || self.aliases.values().flatten().any(|a| a == operator)
     }
 
     /// The statement planned again with the input it reads at `schema`, as
@@ -350,7 +404,7 @@ impl Transform {
         let got: BTreeSet<&str> = self.operators().collect();
         if want != got {
             return Err(JobError::config(format!(
-                "transform.sql: the pipeline's version has stateful operators {}, and its statements plan {} now; plan and apply the pipeline again",
+                "transform.sql: the runner planned stateful operators {}, and this engine plans {}: the runner and the engine that runs the job name operators otherwise, as engines of different releases can; run them at one release",
                 list(want),
                 list(got)
             )));
@@ -523,15 +577,15 @@ fn plan_statements(
         let (op, keyed) = match s.operator {
             Operator::RowWise(op) => (op, None),
             Operator::GroupWindow(g) => {
-                let id = g.id.clone();
+                let id = g.identity.id.clone();
                 (g.input.clone(), Some((Keyed::Window(Arc::new(*g)), id)))
             }
             Operator::Over(o) => {
-                let id = o.id.clone();
+                let id = o.identity.id.clone();
                 (o.input.clone(), Some((Keyed::Over(Arc::new(*o)), id)))
             }
             Operator::Dedupe(d) => {
-                let id = d.id.clone();
+                let id = d.identity.id.clone();
                 (d.input.clone(), Some((Keyed::Dedupe(Arc::new(*d)), id)))
             }
         };
@@ -750,6 +804,52 @@ mod tests {
         );
         a.dedupe = Some(openetl_state::NEVER);
         Transform::plan(&dedupe(""), vec![a]).unwrap();
+    }
+
+    /// An operator's aliases are taken where each is an ID of its kind that
+    /// no other operator has; state named under one is the operator's.
+    #[test]
+    fn an_operators_aliases_are_its_own() {
+        use openetl_proto::engine::v1::OperatorAliases;
+        let mut a = input("a", &["id"], false);
+        a.schema = Some(Arc::new(Schema::new(vec![
+            Field::new("id", DataType::Int64, false),
+            Field::new("amount", DataType::Int64, true),
+            Field::new(
+                "at",
+                DataType::Timestamp(arrow_schema::TimeUnit::Microsecond, Some("UTC".into())),
+                true,
+            ),
+        ])));
+        a.event_time = Some("at".into());
+        let sql = "INSERT INTO c SELECT id, sum(amount) OVER (PARTITION BY id ORDER BY at) AS total FROM a";
+        let id = Transform::plan(sql, vec![a.clone()])
+            .unwrap()
+            .operators()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+            .remove(0);
+        let with = |aliases: Vec<&str>| TransformPlan {
+            operator_aliases: vec![OperatorAliases {
+                operator: id.clone(),
+                aliases: aliases.into_iter().map(str::to_owned).collect(),
+            }],
+            ..Default::default()
+        };
+        let mut t = Transform::plan(sql, vec![a.clone()]).unwrap();
+        t.adopt(&with(vec!["over-2", "over-1"])).unwrap();
+        assert_eq!(t.aliases(&id), ["over-2", "over-1"]);
+        assert!(t.keeps("over-1") && t.keeps(&id) && !t.keeps("over-3"));
+        for (aliases, what) in [
+            (vec![id.as_str()], "is an operator's ID"),
+            (vec!["over-1", "over-1"], "another operator's alias too"),
+            (vec!["window-1"], "isn't an ID of an operator of its kind"),
+            (vec![""], "isn't an ID of an operator of its kind"),
+        ] {
+            let mut t = Transform::plan(sql, vec![a.clone()]).unwrap();
+            let e = t.adopt(&with(aliases)).unwrap_err();
+            assert!(e.message.contains(what), "{}", e.message);
+        }
     }
 
     #[test]

@@ -199,6 +199,11 @@
               "statements[].need[]"
             ],
             "operator": "statements[].operator",
+            "operator_aliases": [
+              "statements[].operator_aliases[]"
+            ],
+            "operator_canon": 17,
+            "operator_description": "statements[].operator_description",
             "output": "statements[].output",
             "passes": {
               "statements[].passes<key>": "statements[].passes{}"

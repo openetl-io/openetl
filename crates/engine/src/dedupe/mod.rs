@@ -62,8 +62,15 @@ use crate::over::state_error;
 use crate::window::codec::take;
 use crate::window::{Out, steps};
 
-/// The layout of a key's latest row, which the operator's ID covers.
-const LAYOUT: u8 = openetl_sql::DEDUPE_STATE;
+/// The layout of a key's latest row, which each value carries. The
+/// operator's ID doesn't cover it, so an engine may write another and read
+/// both.
+const LAYOUT: u8 = 1;
+
+/// A dedupe's operator in its own state layer, and with its lowest bit
+/// flipped, its marks'. The plan's operator ID doesn't enter it, so state
+/// kept under one ID reads the same under another that adopts it.
+const STATE: OperatorId = OperatorId(6);
 
 /// What a value in the operator's state is: a key's latest row's time and
 /// ID. Partitioned keeps the schemas rows are written under beside them.
@@ -102,12 +109,11 @@ pub struct Operator {
 }
 
 impl Operator {
-    /// `id` is the statement's operator's, `at` where it is, `retention`
-    /// the stream's, in microseconds or NEVER, which a first-row dedupe
-    /// needs, `full_read` whether the stream is read whole each sync, and
-    /// `key_groups` the pipeline's.
+    /// `at` is where the statement is, `retention` the stream's, in
+    /// microseconds or NEVER, which a first-row dedupe needs, `full_read`
+    /// whether the stream is read whole each sync, and `key_groups` the
+    /// pipeline's.
     pub fn new(
-        id: &str,
         at: openetl_sql::Position,
         plan: Arc<openetl_sql::Dedupe>,
         output: &str,
@@ -115,7 +121,7 @@ impl Operator {
         key_groups: u32,
     ) -> Result<Self, JobError> {
         let base = Partitioned::new(
-            id, at, output, &plan.rows, &plan.keys, plan.time, key_groups,
+            STATE, at, output, &plan.rows, &plan.keys, plan.time, key_groups,
         )?;
         let retention = match (plan.keep, retention) {
             (Keep::Latest, _) | (Keep::First, Some(NEVER)) => None,

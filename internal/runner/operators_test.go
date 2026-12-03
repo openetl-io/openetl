@@ -44,6 +44,19 @@ func TestWithoutDropped(t *testing.T) {
 	}
 }
 
+// State a record names under an alias of an operator the job keeps is
+// that operator's, so an attempt keeps it, though the version dropped the
+// alias's ID.
+func TestWithoutDroppedKeepsAnAliasesState(t *testing.T) {
+	rec := &checkpoint.Record{Snapshots: []checkpoint.Snapshot{{Operator: "window-old"}, {Operator: "window-gone"}}}
+	j := &Job{DroppedOperators: []string{"window-old", "window-gone"},
+		SQL: &SQLTransform{Operators: []string{"window-new"}, Aliases: map[string][]string{"window-new": {"window-old"}}}}
+	got, dropped := j.withoutDropped(rec)
+	if !slices.Equal(dropped, []string{"window-gone"}) || len(got.Snapshots) != 1 || got.Snapshots[0].Operator != "window-old" {
+		t.Errorf("dropped %v, kept %v", dropped, got.Snapshots)
+	}
+}
+
 // A redo starts without the state of the version's dropped operators, as
 // the attempt that wrote the epoch did, whether or not that attempt took a
 // reset.
