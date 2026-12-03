@@ -26,11 +26,14 @@ import (
 type memKeys struct {
 	mu   sync.Mutex
 	keys map[uuid.UUID][]db.OrgKey
+	// How many times GetActiveOrgKey was called.
+	activeReads int
 }
 
 func (m *memKeys) GetActiveOrgKey(_ context.Context, org uuid.UUID) (db.OrgKey, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.activeReads++
 	for _, k := range m.keys[org] {
 		if k.Active {
 			return k, nil
@@ -236,7 +239,8 @@ func TestVersions(t *testing.T) {
 	if _, err := k.Open(ctx, org, aad, newer); !errors.Is(err, ErrVersion) || !strings.Contains(err.Error(), "upgrade openetld") {
 		t.Errorf("version 3: %v", err)
 	}
-	for _, bad := range [][]byte{nil, {0, 0, 0, 0, 1}, {2, 0, 0}, sealed[:5+11]} {
+	short := append([]byte{2, 0, 0, 0, 9}, make([]byte, 11)...)
+	for _, bad := range [][]byte{nil, {0, 0, 0, 0, 1}, {2, 0, 0}, sealed[:5+11], short} {
 		if _, err := k.Open(ctx, org, aad, bad); err == nil || errors.Is(err, ErrVersion) || errors.Is(err, ErrNoKey) || !strings.Contains(err.Error(), "not a sealed value") {
 			t.Errorf("% x: %v", bad, err)
 		}
@@ -300,8 +304,15 @@ func TestKeyFiles(t *testing.T) {
 	if _, err := k.Seal(ctx, org, nil, []byte("v")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(ctx, path, keys, []uuid.UUID{org}); err != nil {
-		t.Errorf("reopen: %v", err)
+	reopened, err := Open(ctx, path, keys, []uuid.UUID{org})
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	// Opening unwrapped the org's keys, so sealing needs neither the
+	// database nor the key-encryption key.
+	reads := keys.activeReads
+	if _, err := reopened.Seal(ctx, org, nil, []byte("v")); err != nil || keys.activeReads != reads {
+		t.Errorf("sealing after a reopen read the active key again (%v)", err)
 	}
 
 	if _, err := Open(ctx, filepath.Join(dir, "lost.key"), keys, []uuid.UUID{org}); err == nil || !strings.Contains(err.Error(), "doesn't exist, but secrets were sealed") {
@@ -373,6 +384,35 @@ func TestKEKURLs(t *testing.T) {
 	}
 }
 
+// A local key's ID is its fingerprint however its URL spells the scheme.
+func TestLocalKeyIDs(t *testing.T) {
+	ctx := t.Context()
+	key := base64.URLEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
+	var ids []string
+	for _, scheme := range []string{"base64key", "BASE64KEY", "Base64Key", "secrets+base64key", "secrets+keeper+base64key"} {
+		k, id, err := openKEK(ctx, scheme+"://"+key, true)
+		if err != nil {
+			t.Fatalf("%s: %v", scheme, err)
+		}
+		_ = k.Close()
+		if strings.Contains(id, strings.TrimRight(key, "=")) {
+			t.Errorf("%s: the ID %q holds the key", scheme, id)
+		}
+		ids = append(ids, id)
+	}
+	for _, id := range ids[1:] {
+		if id != ids[0] {
+			t.Errorf("IDs %v differ", ids)
+		}
+	}
+	if _, _, err := openKEK(ctx, "SECRETS+BASE64KEY://", true); err == nil || !strings.Contains(err.Error(), "needs a key") {
+		t.Errorf("an empty key in another spelling: %v", err)
+	}
+	if got := driver("SECRETS+KEEPER+AWSKMS"); got != "awskms" {
+		t.Errorf("driver = %q", got)
+	}
+}
+
 // A KMS key's ID is its URL without the options that don't pick the key.
 func TestKMSIDs(t *testing.T) {
 	for in, want := range map[string]string{
@@ -380,12 +420,13 @@ func TestKMSIDs(t *testing.T) {
 		"awskms:///arn:aws:kms:ap-southeast-2:1:key/k":                        "awskms:///arn:aws:kms:ap-southeast-2:1:key/k",
 		"gcpkms://projects/p/locations/l/keyRings/r/cryptoKeys/k":             "gcpkms://projects/p/locations/l/keyRings/r/cryptoKeys/k",
 		"azurekeyvault://v.vault.azure.net/keys/k?algorithm=RSA-OAEP-256":     "azurekeyvault://v.vault.azure.net/keys/k",
+		"secrets+AWSKMS://alias/openetl?region=us-east-1":                     "awskms://alias/openetl?region=us-east-1",
 	} {
 		u, err := url.Parse(in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := kmsID(u); got != want {
+		if got := kmsID(driver(u.Scheme), u); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
 	}

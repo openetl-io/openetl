@@ -359,7 +359,7 @@ To run workflows on Temporal instead of DBOS, set `OPENETL_ORCHESTRATOR: tempora
 Each release has a version, such as `{{version}}`. Its notes on the [releases page](https://github.com/openetl-io/openetl/releases) list what changed. In the alpha, the pipeline format and the API can change between releases.
 
 1. Read the notes of each release between your version and the new one.
-2. Back up the metadata database and keep a copy of `OPENETL_SECRETS_KEY`. [Back up and restore](./backup-and-restore.md) lists what an installation's state is.
+2. Back up the metadata database and, on DBOS, the DBOS database. Keep a copy of `OPENETL_SECRETS_KEY`. [Back up and restore](./backup-and-restore.md) lists what an installation's state is.
 3. In your `kustomization.yaml`, change the version in `ref=vVERSION` in every URL, and `newTag`, to the new version.
 4. Check the change with `kubectl kustomize .`, then apply it with `kubectl apply -k .`.
 5. Upgrade the CLI to the same version, as [Install the CLI](../get-started/install.md#upgrade) shows.

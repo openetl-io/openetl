@@ -29,9 +29,9 @@ import (
 	gsecrets "gocloud.dev/secrets"
 
 	// The KMS drivers for --secrets-key's URLs.
-	_ "gocloud.dev/secrets/awskms"
-	_ "gocloud.dev/secrets/azurekeyvault"
-	_ "gocloud.dev/secrets/gcpkms"
+	"gocloud.dev/secrets/awskms"
+	"gocloud.dev/secrets/azurekeyvault"
+	"gocloud.dev/secrets/gcpkms"
 	"gocloud.dev/secrets/localsecrets"
 
 	"github.com/openetl-io/openetl/internal/store/db"
@@ -112,6 +112,7 @@ func (k *Keyring) Close() error { return k.kek.Close() }
 const (
 	sealVersion = 2
 	headerSize  = 1 + 4
+	nonceSize   = 12
 )
 
 var (
@@ -136,9 +137,9 @@ func (k *Keyring) Seal(ctx context.Context, org uuid.UUID, aad, value []byte) ([
 	if err != nil {
 		return nil, err
 	}
-	nonce := make([]byte, a.NonceSize())
+	nonce := make([]byte, nonceSize)
 	_, _ = rand.Read(nonce)
-	out := make([]byte, 0, headerSize+len(nonce)+len(value)+a.Overhead())
+	out := make([]byte, 0, headerSize+nonceSize+len(value)+a.Overhead())
 	out = binary.BigEndian.AppendUint32(append(out, sealVersion), id)
 	out = append(out, nonce...)
 	return a.Seal(out, nonce, value, aad), nil
@@ -164,17 +165,13 @@ func (k *Keyring) Open(ctx context.Context, org uuid.UUID, aad, sealed []byte) (
 	case v > sealVersion:
 		return nil, fmt.Errorf("%w: version %d is a newer openetld's; upgrade openetld", ErrVersion, v)
 	}
-	if len(sealed) < headerSize {
-		return nil, errors.New("secrets: not a sealed value")
-	}
-	id := binary.BigEndian.Uint32(sealed[1:headerSize])
-	a, err := k.dataKey(ctx, org, id)
-	if err != nil {
-		return nil, err
-	}
-	n := headerSize + a.NonceSize()
+	n := headerSize + nonceSize
 	if len(sealed) < n {
 		return nil, errors.New("secrets: not a sealed value")
+	}
+	a, err := k.dataKey(ctx, org, binary.BigEndian.Uint32(sealed[1:headerSize]))
+	if err != nil {
+		return nil, err
 	}
 	v, err := a.Open(nil, sealed[headerSize:n], sealed[n:], aad)
 	if err != nil {
@@ -209,13 +206,7 @@ func (k *Keyring) activeKey(ctx context.Context, org uuid.UUID) (uint32, cipher.
 		return 0, nil, err
 	}
 	id, err = keyID(row)
-	if err != nil {
-		return 0, nil, err
-	}
-	k.mu.Lock()
-	k.active[org] = id
-	k.mu.Unlock()
-	return id, a, nil
+	return id, a, err
 }
 
 // addKey gives org a new active data key, unless it has an active key.
@@ -283,6 +274,9 @@ func (k *Keyring) unwrap(ctx context.Context, row db.OrgKey) (cipher.AEAD, error
 	}
 	k.mu.Lock()
 	k.deks[keyRef{row.OrgID, id}] = a
+	if row.Active {
+		k.active[row.OrgID] = id
+	}
 	k.mu.Unlock()
 	return a, nil
 }
@@ -291,7 +285,8 @@ func (k *Keyring) unwrap(ctx context.Context, row db.OrgKey) (cipher.AEAD, error
 // calls it: local: and a fingerprint for a local key, or a KMS key's URL
 // without its options but region.
 func openKEK(ctx context.Context, ref string, create bool) (*gsecrets.Keeper, string, error) {
-	if scheme, rest, ok := strings.Cut(ref, "://"); ok {
+	if s, rest, ok := strings.Cut(ref, "://"); ok {
+		scheme := driver(s)
 		// Don't quote ref in errors: a base64key:// URL is the key.
 		if scheme == localsecrets.Scheme && rest == "" {
 			return nil, "", errors.New("secrets: base64key:// needs a key; without one it makes a new key each start")
@@ -300,20 +295,12 @@ func openKEK(ctx context.Context, ref string, create bool) (*gsecrets.Keeper, st
 		if err != nil {
 			return nil, "", fmt.Errorf("secrets: open the %s:// key: %w", scheme, err)
 		}
-		u, err := url.Parse(ref)
+		id, err := urlID(scheme, ref)
 		if err != nil {
 			_ = k.Close()
-			return nil, "", fmt.Errorf("secrets: the %s:// key's URL doesn't parse", scheme)
+			return nil, "", err
 		}
-		if scheme == localsecrets.Scheme {
-			key, err := localsecrets.Base64Key(u.Host)
-			if err != nil {
-				_ = k.Close()
-				return nil, "", fmt.Errorf("secrets: the %s:// key: %w", scheme, err)
-			}
-			return k, localID(key), nil
-		}
-		return k, kmsID(u), nil
+		return k, id, nil
 	}
 	b, err := os.ReadFile(filepath.Clean(ref))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -340,10 +327,41 @@ func localID(key [32]byte) string {
 	return "local:" + hex.EncodeToString(m.Sum(nil)[:8])
 }
 
+// driver is the driver a key URL's scheme picks, as gocloud.dev/secrets
+// picks it: in any case, and with or without a secrets+ or secrets+keeper+
+// prefix.
+func driver(scheme string) string {
+	scheme = strings.ToLower(scheme)
+	for _, p := range []string{"secrets+keeper+", "secrets+"} {
+		scheme = strings.TrimPrefix(scheme, p)
+	}
+	return scheme
+}
+
+// urlID is what org_keys calls the key that ref, a URL whose scheme picks
+// the driver scheme, names.
+func urlID(scheme, ref string) (string, error) {
+	u, err := url.Parse(ref)
+	if err != nil {
+		return "", fmt.Errorf("secrets: the %s:// key's URL doesn't parse", scheme)
+	}
+	switch scheme {
+	case localsecrets.Scheme:
+		key, err := localsecrets.Base64Key(u.Host)
+		if err != nil {
+			return "", fmt.Errorf("secrets: the %s:// key: %w", scheme, err)
+		}
+		return localID(key), nil
+	case awskms.Scheme, gcpkms.Scheme, azurekeyvault.Scheme:
+		return kmsID(scheme, u), nil
+	}
+	return "", fmt.Errorf("secrets: %s:// keys aren't supported", scheme)
+}
+
 // kmsID names a KMS key by its URL without the options that don't pick the
 // key: all but region, which an AWS key ID or alias depends on.
-func kmsID(u *url.URL) string {
-	id := u.Scheme + "://" + u.Host + u.Path
+func kmsID(scheme string, u *url.URL) string {
+	id := scheme + "://" + u.Host + u.Path
 	if r := u.Query().Get("region"); r != "" {
 		id += "?region=" + url.QueryEscape(r)
 	}
