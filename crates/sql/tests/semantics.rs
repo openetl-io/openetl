@@ -1,7 +1,9 @@
 //! What expressions give on a row, where SQL engines differ: integer
 //! division and remainders, division by zero, overflow, decimals, string
-//! order, regular expressions, and the functions whose names Postgres has
-//! with another meaning. Each value here is what the reference documents.
+//! order, regular expressions, the functions whose names Postgres has with
+//! another meaning, and Postgres's other spellings of types, literals,
+//! `ANY`, `ESCAPE` and slices. Each value here is what the reference
+//! documents.
 
 use std::sync::Arc;
 
@@ -274,5 +276,137 @@ fn functions_postgres_names_otherwise_do_what_they_do_here() {
             "CAST(to_timestamp('2024-01-31 12:34:56') AS VARCHAR)",
             "2024-01-31T12:34:56",
         ),
+    ]);
+}
+
+/// Postgres's other names of types: FLOAT sized as Postgres sizes it, a
+/// VARCHAR(N) that cuts to N characters, NUMERIC as DECIMAL.
+#[test]
+fn other_names_of_types_mean_what_postgres_means() {
+    check(&[
+        ("CAST(0.1 AS FLOAT) = 0.1", "true"),
+        ("CAST(0.1 AS FLOAT(53)) = 0.1", "true"),
+        ("CAST(0.1 AS FLOAT(25)) = 0.1", "true"),
+        ("CAST(0.1 AS FLOAT(24)) = 0.1", "false"),
+        ("CAST(0.1 AS FLOAT(1)) = CAST(0.1 AS REAL)", "true"),
+        ("CAST(0.1 AS FLOAT4) = CAST(0.1 AS REAL)", "true"),
+        ("CAST(0.1 AS FLOAT8) = 0.1", "true"),
+        ("CAST(0.1 AS DOUBLE PRECISION) = 0.1", "true"),
+        ("CAST(u AS VARCHAR(2))", "a_"),
+        ("CAST(e || 'xyz' AS VARCHAR(2))", "éx"),
+        ("CAST(m AS VARCHAR(3))", "922"),
+        ("CAST(n AS VARCHAR(3))", "NULL"),
+        ("TRY_CAST(u AS CHARACTER VARYING(1))", "a"),
+        ("u::CHAR VARYING(10)", "a_c"),
+        ("CAST(u AS CHARACTER VARYING)", "a_c"),
+        ("CAST(p / q AS NUMERIC(3, 2))", "0.33"),
+        ("CAST(CAST('2.5' AS NUMERIC(2, 1)) AS NUMERIC(1))", "3"),
+        ("CAST(CAST('-2.5' AS DEC(2, 1)) AS DECIMAL(1))", "-3"),
+        ("CAST('1.12345678901234' AS NUMERIC)", "1.1234567890"),
+        ("CAST(big AS NUMERIC)", "fails"),
+        (
+            "CAST(ts AS TIMESTAMP WITH TIME ZONE) = CAST(ts AS TIMESTAMPTZ)",
+            "true",
+        ),
+        (
+            "CAST(ts AS TIMESTAMP WITHOUT TIME ZONE) = CAST(ts AS TIMESTAMP)",
+            "true",
+        ),
+    ]);
+}
+
+/// Literals written as Postgres writes them.
+#[test]
+fn literals_postgres_writes_otherwise_are_its_values() {
+    check(&[
+        ("INTERVAL '2' DAY = INTERVAL '2 days'", "true"),
+        ("INTERVAL '-2' HOUR = INTERVAL '-2 hours'", "true"),
+        (
+            "INTERVAL '90' MINUTE = INTERVAL '1 hour 30 minutes'",
+            "true",
+        ),
+        (
+            "INTERVAL '1.5' SECOND = INTERVAL '1500 milliseconds'",
+            "true",
+        ),
+        (
+            "INTERVAL '-.5' SECOND = INTERVAL '-500 milliseconds'",
+            "true",
+        ),
+        ("INTERVAL '2' YEAR = INTERVAL '24 months'", "true"),
+        (
+            "CAST(ts + INTERVAL '2' DAY AS VARCHAR)",
+            "2024-02-02T12:34:56",
+        ),
+        ("CAST(dt + TIME '12:30' AS VARCHAR)", "2024-01-31T12:30:00"),
+        ("CAST(TIME '12:34:56.789' AS VARCHAR)", "12:34:56.789"),
+        ("E'a\\tb' = 'a' || chr(9) || 'b'", "true"),
+        ("E'\\x41\\101\\u00e9\\\\\\''", "AAé\\'"),
+        ("E'it''s'", "it's"),
+        ("'a\\nb'", "a\\nb"),
+        ("$$it's$$", "it's"),
+        ("$q$a$$b$q$", "a$$b"),
+    ]);
+}
+
+/// `= ANY` and `<> ALL` are null where no element decides and one is null,
+/// as in Postgres; li holds a null.
+#[test]
+fn any_and_all_are_null_where_a_null_could_decide() {
+    check(&[
+        ("2 = ANY(li)", "true"),
+        ("a = ANY(li)", "NULL"),
+        ("NULL = ANY(li)", "NULL"),
+        ("a = ANY(ARRAY[1, 2])", "false"),
+        ("a = SOME(ARRAY[7])", "true"),
+        ("a = ANY(li[1:0])", "false"),
+        ("NULL = ANY(li[1:0])", "false"),
+        ("a = ANY(CASE WHEN a > 9 THEN li END)", "NULL"),
+        ("2 <> ALL(li)", "false"),
+        ("a <> ALL(li)", "NULL"),
+        ("a <> ALL(ARRAY[1, 2])", "true"),
+        ("a <> ALL(li[1:0])", "true"),
+    ]);
+}
+
+/// ESCAPE names the character that escapes `%`, `_` and itself; a
+/// backslash is then an ordinary character.
+#[test]
+fn like_escapes_with_the_character_escape_names() {
+    check(&[
+        ("u LIKE 'a!_c' ESCAPE '!'", "true"),
+        ("'abc' LIKE 'a!_c' ESCAPE '!'", "false"),
+        ("u LIKE 'a_c' ESCAPE '!'", "true"),
+        ("'ab' LIKE 'a!b' ESCAPE '!'", "true"),
+        ("'a\\c' LIKE 'a\\c' ESCAPE '!'", "true"),
+        ("'a\\c' LIKE 'a\\c' ESCAPE ''", "true"),
+        ("'ac' LIKE 'a\\c' ESCAPE ''", "false"),
+        ("'a%' LIKE 'a%%' ESCAPE '%'", "true"),
+        ("'a%x' LIKE 'a%%' ESCAPE '%'", "false"),
+        ("'A%' ILIKE 'a!%' ESCAPE '!'", "true"),
+        ("t NOT ILIKE 'A!%' ESCAPE '!'", "true"),
+        ("u LIKE 'a\\_c' ESCAPE '\\'", "true"),
+        ("u LIKE rx ESCAPE '\\'", "false"),
+    ]);
+}
+
+/// A slice counts from 1, takes both ends, and clips them to the list: a
+/// bound before the first element is the first, as in Postgres.
+#[test]
+fn slices_clip_their_bounds_to_the_list() {
+    check(&[
+        ("li[2:3]", "[2, 1]"),
+        ("li[0:2]", "[1, 2]"),
+        ("li[-1:2]", "[1, 2]"),
+        ("li[-2:-1]", "[]"),
+        ("li[4:]", "[, 3]"),
+        ("li[:2]", "[1, 2]"),
+        ("li[3:2]", "[]"),
+        ("li[2:9]", "[2, 1, , 3]"),
+        ("li[6:9]", "[]"),
+        ("li[NULL:2] IS NULL", "true"),
+        ("li[b - 3:b]", "[1, 2]"),
+        ("li[b:z]", "[]"),
+        ("li[z:b]", "[1, 2]"),
     ]);
 }

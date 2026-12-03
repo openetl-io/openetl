@@ -13,7 +13,10 @@ use crate::plan::Class;
 use crate::{Error, ErrorKind, Position};
 
 /// The types `CAST` takes, for messages.
-const CASTS: &str = "BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, their UNSIGNED forms, REAL, DOUBLE, DECIMAL(P, S), VARCHAR, TEXT, BYTEA, DATE, TIME, TIMESTAMP, TIMESTAMP(6), TIMESTAMP(9), TIMESTAMPTZ or INTERVAL";
+const CASTS: &str = "BOOLEAN, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE PRECISION, NUMERIC(P, S), VARCHAR, TEXT, BYTEA, DATE, TIME, TIMESTAMP, TIMESTAMPTZ or INTERVAL, or another name of one of these";
+
+/// The longest `VARCHAR(N)`, as in Postgres.
+const VARCHAR_LONGEST: u64 = 10_485_760;
 
 /// Refuses what a query's expressions write that transforms don't take, at
 /// each place it's written; `at` is the statement's place, for what has
@@ -39,47 +42,63 @@ pub(crate) fn cast_type(t: &ast::DataType) -> Result<(), String> {
     use ast::TimezoneInfo as Z;
     let hint = match t {
         T::Boolean
+        | T::Bool
         | T::TinyInt(None)
         | T::SmallInt(None)
         | T::Int(None)
         | T::Integer(None)
         | T::BigInt(None)
+        | T::Int2(None)
+        | T::Int4(None)
+        | T::Int8(None)
         | T::TinyIntUnsigned(None)
         | T::SmallIntUnsigned(None)
         | T::IntUnsigned(None)
         | T::IntegerUnsigned(None)
         | T::BigIntUnsigned(None)
         | T::Real
+        | T::Float4
         | T::Double(N::None)
-        | T::Decimal(N::PrecisionAndScale(..))
+        | T::DoublePrecision
+        | T::Float8
+        | T::Float(N::None)
+        | T::Decimal(N::None | N::Precision(_) | N::PrecisionAndScale(..))
+        | T::Numeric(N::None | N::Precision(_) | N::PrecisionAndScale(..))
+        | T::Dec(N::None | N::Precision(_) | N::PrecisionAndScale(..))
         | T::Varchar(None)
+        | T::CharacterVarying(None)
+        | T::CharVarying(None)
         | T::Text
         | T::Bytea
         | T::Date
-        | T::Time(None, Z::None)
-        | T::Timestamp(None, Z::None | Z::Tz)
-        | T::Timestamp(Some(6 | 9), Z::None)
+        | T::Time(None, Z::None | Z::WithoutTimeZone)
+        | T::Timestamp(None | Some(6 | 9), Z::None | Z::Tz | Z::WithTimeZone | Z::WithoutTimeZone)
         | T::Interval {
             fields: None,
             precision: None,
         } => return Ok(()),
-        T::Bool => "write BOOLEAN".to_owned(),
+        T::Float(N::Precision(p)) if (1..=53).contains(p) => return Ok(()),
+        T::Varchar(Some(n)) | T::CharacterVarying(Some(n)) | T::CharVarying(Some(n))
+            if length(n).is_some() =>
+        {
+            return Ok(());
+        }
         T::TinyInt(Some(_))
         | T::SmallInt(Some(_))
         | T::Int(Some(_))
         | T::Integer(Some(_))
         | T::BigInt(Some(_))
+        | T::Int2(Some(_))
+        | T::Int4(Some(_))
+        | T::Int8(Some(_))
         | T::TinyIntUnsigned(Some(_))
         | T::SmallIntUnsigned(Some(_))
         | T::IntUnsigned(Some(_))
         | T::IntegerUnsigned(Some(_))
         | T::BigIntUnsigned(Some(_)) => {
-            "an integer type takes no width: write TINYINT, SMALLINT, INTEGER or BIGINT".to_owned()
+            "an integer type takes no width: write SMALLINT, INTEGER or BIGINT".to_owned()
         }
-        T::Int2(_)
-        | T::Int4(_)
-        | T::Int8(_)
-        | T::Int16
+        T::Int16
         | T::Int32
         | T::Int64
         | T::Int128
@@ -107,35 +126,29 @@ pub(crate) fn cast_type(t: &ast::DataType) -> Result<(), String> {
             "write TINYINT UNSIGNED, SMALLINT UNSIGNED, INTEGER UNSIGNED or BIGINT UNSIGNED"
                 .to_owned()
         }
-        T::Float(_)
+        T::Float(N::Precision(_)) => {
+            "FLOAT(P) takes from 1 to 53 bits: FLOAT(1) to FLOAT(24) is REAL, and FLOAT(25) to FLOAT(53) DOUBLE PRECISION".to_owned()
+        }
+        T::Float(N::PrecisionAndScale(..))
         | T::FloatUnsigned(_)
-        | T::Float4
-        | T::Float8
         | T::Float32
         | T::Float64
         | T::RealUnsigned
         | T::Double(N::Precision(_) | N::PrecisionAndScale(..))
         | T::DoubleUnsigned(_)
-        | T::DoublePrecision
         | T::DoublePrecisionUnsigned => {
-            "write REAL for a 32-bit float or DOUBLE for a 64-bit one".to_owned()
+            "write REAL for a 32-bit float or DOUBLE PRECISION for a 64-bit one".to_owned()
         }
-        T::Decimal(N::None | N::Precision(_))
-        | T::Numeric(_)
-        | T::DecimalUnsigned(_)
-        | T::BigNumeric(_)
-        | T::BigDecimal(_)
-        | T::Dec(_)
-        | T::DecUnsigned(_) => "write DECIMAL(P, S), with its precision and scale".to_owned(),
-        T::Varchar(Some(_)) => {
-            "VARCHAR takes no length, as transforms don't cut or pad strings: write VARCHAR, and left(s, n) for the first n characters"
-                .to_owned()
+        T::DecimalUnsigned(_) | T::BigNumeric(_) | T::BigDecimal(_) | T::DecUnsigned(_) => {
+            "write NUMERIC(P, S) or DECIMAL(P, S)".to_owned()
         }
-        T::Character(_)
-        | T::Char(_)
-        | T::CharacterVarying(_)
-        | T::CharVarying(_)
-        | T::Nvarchar(_)
+        T::Varchar(Some(_)) | T::CharacterVarying(Some(_)) | T::CharVarying(Some(_)) => {
+            format!("VARCHAR(N) takes a length from 1 to {VARCHAR_LONGEST} characters")
+        }
+        T::Character(_) | T::Char(_) => {
+            "CHAR pads a string with spaces to its length, which transforms don't: write VARCHAR(N) to cut a string to N characters, and rpad(s, n) to pad it".to_owned()
+        }
+        T::Nvarchar(_)
         | T::CharacterLargeObject(_)
         | T::CharLargeObject(_)
         | T::Clob(_)
@@ -154,10 +167,8 @@ pub(crate) fn cast_type(t: &ast::DataType) -> Result<(), String> {
         | T::Bit(_)
         | T::BitVarying(_)
         | T::VarBit(_) => "write BYTEA".to_owned(),
-        T::Timestamp(None, Z::WithTimeZone) => "write TIMESTAMPTZ".to_owned(),
-        T::Timestamp(None, Z::WithoutTimeZone) => "write TIMESTAMP".to_owned(),
         T::Timestamp(Some(_), _) | T::Datetime(_) | T::Datetime64(..) | T::TimestampNtz(_) => {
-            "write TIMESTAMP, TIMESTAMP(6) for microseconds, TIMESTAMP(9) for nanoseconds, or TIMESTAMPTZ"
+            "write TIMESTAMP or TIMESTAMPTZ, with a precision of 6 for microseconds or 9 for nanoseconds, or none; date_trunc cuts a timestamp to a coarser unit"
                 .to_owned()
         }
         T::Time(_, _) => "write TIME, without a precision or a time zone".to_owned(),
@@ -195,6 +206,249 @@ pub(crate) fn cast_type(t: &ast::DataType) -> Result<(), String> {
         | T::TsQuery => format!("CAST takes {CASTS}"),
     };
     Err(format!("{t} isn't a type transforms take: {hint}"))
+}
+
+/// The length a `VARCHAR(N)` cuts a string to, in characters: None where
+/// it's no length transforms take.
+fn length(n: &ast::CharacterLength) -> Option<i64> {
+    match n {
+        ast::CharacterLength::IntegerLength {
+            length,
+            unit: None | Some(ast::CharLengthUnits::Characters),
+        } if (1..=VARCHAR_LONGEST).contains(length) => i64::try_from(*length).ok(),
+        ast::CharacterLength::IntegerLength { length: _, unit: _ } | ast::CharacterLength::Max => {
+            None
+        }
+    }
+}
+
+/// A `LIKE` pattern that `escape` escapes, as the pattern that a backslash
+/// escapes the same way, which is how `LIKE` reads a pattern without
+/// `ESCAPE`. `escape` is one character, or `''` for none. None where the
+/// pattern stays as it is: an expression, escaped with a backslash.
+fn escaped(pattern: &ast::Expr, escape: &ast::Value) -> Result<Option<String>, String> {
+    let escape = match string(escape).map(|e| {
+        let mut chars = e.chars();
+        (chars.next(), chars.next())
+    }) {
+        Some((c, None)) => c,
+        _ => return Err("ESCAPE takes one character, or '' for none".to_owned()),
+    };
+    let ast::Expr::Value(ast::ValueWithSpan { value, span: _ }) = pattern else {
+        return match escape {
+            Some('\\') => Ok(None),
+            _ => Err(
+                "ESCAPE takes a pattern written as a literal, unless it's ESCAPE '\\': escape % and _ with a backslash in a pattern that isn't"
+                    .to_owned(),
+            ),
+        };
+    };
+    let Some(text) = string(value) else {
+        return Err("LIKE takes a pattern that's text".to_owned());
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if Some(c) == escape {
+            let Some(next) = chars.next() else {
+                return Err("a LIKE pattern doesn't end with its escape character".to_owned());
+            };
+            out.push('\\');
+            out.push(next);
+        } else if c == '\\' {
+            out.push_str("\\\\");
+        } else {
+            out.push(c);
+        }
+    }
+    Ok(Some(out))
+}
+
+/// The text of a string literal.
+fn string(v: &ast::Value) -> Option<&str> {
+    match v {
+        ast::Value::SingleQuotedString(s) | ast::Value::EscapedStringLiteral(s) => Some(s),
+        ast::Value::DollarQuotedString(d) => Some(&d.value),
+        _ => None,
+    }
+}
+
+/// Writes the forms [`check`] takes whose meaning binding doesn't give as
+/// the reference documents it as forms it does, for binding alone: what
+/// the other checks read and their messages quote stays as it's written.
+/// `FLOAT` is sized as Postgres sizes it; `DEC` and `CHARACTER VARYING`,
+/// which binding doesn't know, become `DECIMAL` and `VARCHAR`; a cast to
+/// `VARCHAR(N)` becomes the cast to `VARCHAR`, cut to N characters;
+/// `x = ANY(list)` becomes `NOT (x <> ALL(list))`, whose nulls binding
+/// gives as Postgres does; a `LIKE` pattern with `ESCAPE` becomes the
+/// pattern a backslash escapes; and a slice's bounds are clipped to the
+/// list.
+pub(crate) fn spell(q: &mut ast::Query) {
+    let _ = ast::visit_expressions_mut(q, |e| {
+        spell_expr(e);
+        ControlFlow::<()>::Continue(())
+    });
+}
+
+fn spell_expr(e: &mut ast::Expr) {
+    use ast::DataType as T;
+    use ast::ExactNumberInfo as N;
+    use ast::Expr as E;
+    match e {
+        E::Cast { data_type, .. } => {
+            let cut = match data_type {
+                T::Float(N::None) => {
+                    *data_type = T::DoublePrecision;
+                    None
+                }
+                T::Float(N::Precision(p)) => {
+                    *data_type = match *p <= 24 {
+                        true => T::Real,
+                        false => T::DoublePrecision,
+                    };
+                    None
+                }
+                T::Dec(n) => {
+                    *data_type = T::Decimal(*n);
+                    None
+                }
+                T::CharacterVarying(None) | T::CharVarying(None) => {
+                    *data_type = T::Varchar(None);
+                    None
+                }
+                T::Varchar(Some(n)) | T::CharacterVarying(Some(n)) | T::CharVarying(Some(n)) => {
+                    let n = length(n);
+                    *data_type = T::Varchar(None);
+                    n
+                }
+                _ => None,
+            };
+            if let Some(n) = cut {
+                let cast = std::mem::replace(e, E::value(ast::Value::Null));
+                *e = call("left", vec![cast, number(n)]);
+            }
+        }
+        E::AnyOp {
+            left,
+            compare_op: ast::BinaryOperator::Eq,
+            right,
+            is_some: _,
+        } if !matches!(right.as_ref(), E::Subquery(_)) => {
+            let left = std::mem::replace(left, Box::new(E::value(ast::Value::Null)));
+            let right = std::mem::replace(right, Box::new(E::value(ast::Value::Null)));
+            *e = E::UnaryOp {
+                op: ast::UnaryOperator::Not,
+                expr: Box::new(E::Nested(Box::new(E::AllOp {
+                    left,
+                    compare_op: ast::BinaryOperator::NotEq,
+                    right,
+                }))),
+            };
+        }
+        E::Like {
+            pattern,
+            escape_char,
+            ..
+        }
+        | E::ILike {
+            pattern,
+            escape_char,
+            ..
+        } => {
+            if let Some(escape) = escape_char.take() {
+                match escaped(pattern, &escape.value) {
+                    Ok(Some(p)) => {
+                        let span = pattern.span();
+                        **pattern = E::value(ast::Value::SingleQuotedString(p).with_span(span));
+                    }
+                    Ok(None) => {}
+                    Err(_) => *escape_char = Some(escape),
+                }
+            }
+        }
+        E::CompoundFieldAccess { access_chain, .. } => {
+            for a in access_chain {
+                if let ast::AccessExpr::Subscript(ast::Subscript::Slice {
+                    lower_bound,
+                    upper_bound,
+                    stride: _,
+                }) = a
+                {
+                    *lower_bound = Some(match lower_bound.take() {
+                        Some(b) => below(b, 1, 1),
+                        None => number(1),
+                    });
+                    *upper_bound = Some(match upper_bound.take() {
+                        Some(b) => below(b, 1, 0),
+                        None => number(i64::from(i32::MAX)),
+                    });
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `b`, or `to` where `b` is less than `least`: a literal now, and an
+/// expression as it's evaluated, null where it's null.
+fn below(b: ast::Expr, least: i64, to: i64) -> ast::Expr {
+    if let Some(n) = integer(&b) {
+        return number(if n < least { to } else { n });
+    }
+    ast::Expr::Case {
+        case_token: ast::helpers::attached_token::AttachedToken::empty(),
+        end_token: ast::helpers::attached_token::AttachedToken::empty(),
+        operand: None,
+        conditions: vec![ast::CaseWhen {
+            condition: ast::Expr::BinaryOp {
+                left: Box::new(b.clone()),
+                op: ast::BinaryOperator::Lt,
+                right: Box::new(number(least)),
+            },
+            result: number(to),
+        }],
+        else_result: Some(Box::new(b)),
+    }
+}
+
+/// A whole-number literal's value.
+fn integer(e: &ast::Expr) -> Option<i64> {
+    match e {
+        ast::Expr::Value(ast::ValueWithSpan {
+            value: ast::Value::Number(n, false),
+            span: _,
+        }) => n.parse().ok(),
+        ast::Expr::UnaryOp {
+            op: ast::UnaryOperator::Minus,
+            expr,
+        } => integer(expr).and_then(i64::checked_neg),
+        ast::Expr::Nested(x) => integer(x),
+        _ => None,
+    }
+}
+
+fn number(n: i64) -> ast::Expr {
+    ast::Expr::value(ast::Value::Number(n.to_string(), false))
+}
+
+fn call(name: &str, args: Vec<ast::Expr>) -> ast::Expr {
+    ast::Expr::Function(ast::Function {
+        name: ast::ObjectName(vec![ast::ObjectNamePart::Identifier(ast::Ident::new(name))]),
+        uses_odbc_syntax: false,
+        parameters: ast::FunctionArguments::None,
+        args: ast::FunctionArguments::List(ast::FunctionArgumentList {
+            duplicate_treatment: None,
+            args: args
+                .into_iter()
+                .map(|a| ast::FunctionArg::Unnamed(ast::FunctionArgExpr::Expr(a)))
+                .collect(),
+            clauses: Vec::new(),
+        }),
+        filter: None,
+        null_treatment: None,
+        over: None,
+        within_group: Vec::new(),
+    })
 }
 
 /// Why a column or an alias can't have this name: one that starts with
@@ -310,11 +564,15 @@ impl Surface {
                         ast::AccessExpr::Subscript(ast::Subscript::Slice {
                             lower_bound: _,
                             upper_bound: _,
-                            stride: _,
-                        }) => self.refuse(
-                            span,
-                            "a slice, list[a:b], isn't supported: write array_slice(list, a, b)",
-                        ),
+                            stride,
+                        }) => {
+                            if stride.is_some() {
+                                self.refuse(
+                                    span,
+                                    "a slice takes no step, list[a:b:step]: write list[a:b]",
+                                );
+                            }
+                        }
                         ast::AccessExpr::Dot(_) => self.refuse(
                             span,
                             "a field read with a dot, (x).field, isn't supported: write x['field']",
@@ -332,14 +590,14 @@ impl Surface {
                 negated: _,
                 any,
                 expr: _,
-                pattern: _,
+                pattern,
                 escape_char,
             }
             | E::ILike {
                 negated: _,
                 any,
                 expr: _,
-                pattern: _,
+                pattern,
                 escape_char,
             } => {
                 if *any {
@@ -348,11 +606,10 @@ impl Surface {
                         "LIKE ANY isn't supported: write each LIKE, joined by OR",
                     );
                 }
-                if escape_char.is_some() {
-                    self.refuse(
-                        span,
-                        "ESCAPE isn't supported: a pattern escapes % and _ with a backslash",
-                    );
+                if let Some(escape) = escape_char
+                    && let Err(m) = escaped(pattern, &escape.value)
+                {
+                    self.refuse(span, m);
                 }
             }
             E::SimilarTo {
@@ -374,6 +631,18 @@ impl Surface {
                 span,
                 "REGEXP and RLIKE aren't supported: write s ~ pattern",
             ),
+            // A subquery the SELECT's checks refuse, or a list.
+            E::AnyOp {
+                left: _,
+                compare_op: ast::BinaryOperator::Eq,
+                right: _,
+                is_some: _,
+            }
+            | E::AllOp {
+                left: _,
+                compare_op: ast::BinaryOperator::NotEq,
+                right: _,
+            } => {}
             E::AnyOp {
                 left: _,
                 compare_op: _,
@@ -386,7 +655,7 @@ impl Surface {
                 right: _,
             } => self.refuse(
                 span,
-                "ANY (…) and ALL (…) aren't supported: write IN (…) for a list of values, or array_has(list, x)",
+                "ANY (…) takes =, and ALL (…) takes <>: x = ANY(list) is whether list has x, and x <> ALL(list) whether it hasn't",
             ),
             E::InUnnest {
                 expr: _,
@@ -468,14 +737,19 @@ impl Surface {
                 use ast::TimezoneInfo as Z;
                 let typed = matches!(
                     data_type,
-                    T::Date | T::Timestamp(None, Z::None | Z::Tz)
+                    T::Date
+                        | T::Time(None, Z::None | Z::WithoutTimeZone)
+                        | T::Timestamp(
+                            None,
+                            Z::None | Z::Tz | Z::WithTimeZone | Z::WithoutTimeZone
+                        )
                 );
                 let text = matches!(value.value, ast::Value::SingleQuotedString(_));
                 if !typed || !text || *uses_odbc_syntax {
                     self.refuse(
                         span,
                         format!(
-                            "{data_type} '…' isn't a literal transforms take: write DATE '…', TIMESTAMP '…' or TIMESTAMPTZ '…', or a CAST"
+                            "{data_type} '…' isn't a literal transforms take: write DATE '…', TIME '…', TIMESTAMP '…' or TIMESTAMPTZ '…', or a CAST"
                         ),
                     );
                 }
@@ -634,11 +908,13 @@ impl Surface {
     fn value(&mut self, span: Span, v: &ast::Value) {
         use ast::Value as V;
         let m = match v {
-            V::Number(_, false) | V::SingleQuotedString(_) | V::Boolean(_) | V::Null => return,
+            V::Number(_, false)
+            | V::SingleQuotedString(_)
+            | V::EscapedStringLiteral(_)
+            | V::DollarQuotedString(_)
+            | V::Boolean(_)
+            | V::Null => return,
             V::Number(_, true) => "a number takes no suffix",
-            V::EscapedStringLiteral(_) => {
-                "E'…' isn't supported: write '…', with '' for a quote, and chr(n) for a character by its code"
-            }
             V::HexStringLiteral(_)
             | V::SingleQuotedByteStringLiteral(_)
             | V::DoubleQuotedByteStringLiteral(_)
@@ -646,8 +922,7 @@ impl Surface {
             | V::TripleDoubleQuotedByteStringLiteral(_) => {
                 "X'…' and B'…' aren't supported: decode('…', 'hex') gives binary"
             }
-            V::DollarQuotedString(_)
-            | V::TripleSingleQuotedString(_)
+            V::TripleSingleQuotedString(_)
             | V::TripleDoubleQuotedString(_)
             | V::UnicodeStringLiteral(_)
             | V::SingleQuotedRawStringLiteral(_)
@@ -657,7 +932,9 @@ impl Surface {
             | V::NationalStringLiteral(_)
             | V::QuoteDelimitedStringLiteral(_)
             | V::NationalQuoteDelimitedStringLiteral(_)
-            | V::DoubleQuotedString(_) => "a string is written '…', with '' for a quote",
+            | V::DoubleQuotedString(_) => {
+                "a string is written '…', with '' for a quote, or E'…' with escapes"
+            }
             V::Placeholder(_) => "a parameter, such as $1, isn't supported",
         };
         self.refuse(span, m);
@@ -671,22 +948,49 @@ impl Surface {
             last_field,
             fractional_seconds_precision,
         } = i;
-        let quoted = matches!(
-            value.as_ref(),
-            ast::Expr::Value(ast::ValueWithSpan {
-                value: ast::Value::SingleQuotedString(_),
-                span: _,
-            })
-        );
-        if !quoted
-            || leading_field.is_some()
-            || leading_precision.is_some()
+        let ast::Expr::Value(ast::ValueWithSpan {
+            value: ast::Value::SingleQuotedString(text),
+            span: _,
+        }) = value.as_ref()
+        else {
+            self.refuse(
+                span,
+                "an INTERVAL's value is quoted, such as INTERVAL '1 hour' or INTERVAL '1' HOUR",
+            );
+            return;
+        };
+        if leading_precision.is_some()
             || last_field.is_some()
             || fractional_seconds_precision.is_some()
         {
             self.refuse(
                 span,
-                "an INTERVAL is written with its units inside the quotes, such as INTERVAL '1 hour'",
+                "an INTERVAL takes one unit, such as INTERVAL '2' DAY, without a precision or TO: write INTERVAL '1 year 2 months' for more than one",
+            );
+            return;
+        }
+        use ast::DateTimeField as F;
+        let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+        let unsigned = text.strip_prefix('-').unwrap_or(text);
+        let ok = match leading_field {
+            None => true,
+            Some(F::Year | F::Month | F::Day | F::Hour | F::Minute) => digits(unsigned),
+            Some(F::Second) => match unsigned.split_once('.') {
+                Some((whole, fraction)) => (whole.is_empty() || digits(whole)) && digits(fraction),
+                None => digits(unsigned),
+            },
+            Some(_) => {
+                self.refuse(
+                    span,
+                    "an INTERVAL's unit after the quotes is YEAR, MONTH, DAY, HOUR, MINUTE or SECOND: write others inside the quotes, such as INTERVAL '2 weeks'",
+                );
+                return;
+            }
+        };
+        if !ok {
+            self.refuse(
+                span,
+                "an INTERVAL with its unit after the quotes takes a whole number, or a number of seconds, such as INTERVAL '2' DAY: write INTERVAL '1 day 12 hours' for more than one unit",
             );
         }
     }
@@ -909,82 +1213,120 @@ mod tests {
                 "@ isn't an operator transforms take: abs(x) is the absolute value",
             ),
             (
-                "CAST(x AS FLOAT)",
-                "FLOAT isn't a type transforms take: write REAL for a 32-bit float or DOUBLE for a 64-bit one",
+                "CAST(x AS FLOAT(54))",
+                "FLOAT(54) isn't a type transforms take: FLOAT(P) takes from 1 to 53 bits: FLOAT(1) to FLOAT(24) is REAL, and FLOAT(25) to FLOAT(53) DOUBLE PRECISION",
             ),
             (
-                "CAST(x AS DOUBLE PRECISION)",
-                "DOUBLE PRECISION isn't a type transforms take: write REAL for a 32-bit float or DOUBLE for a 64-bit one",
+                "CAST(x AS FLOAT(0))",
+                "FLOAT(0) isn't a type transforms take: FLOAT(P) takes from 1 to 53 bits: FLOAT(1) to FLOAT(24) is REAL, and FLOAT(25) to FLOAT(53) DOUBLE PRECISION",
             ),
             (
-                "CAST(x AS NUMERIC(5, 2))",
-                "NUMERIC(5,2) isn't a type transforms take: write DECIMAL(P, S), with its precision and scale",
+                "CAST(x AS DOUBLE(10))",
+                "DOUBLE(10) isn't a type transforms take: write REAL for a 32-bit float or DOUBLE PRECISION for a 64-bit one",
             ),
             (
-                "CAST(x AS DECIMAL)",
-                "DECIMAL isn't a type transforms take: write DECIMAL(P, S), with its precision and scale",
+                "CAST(x AS INT64)",
+                "INT64 isn't a type transforms take: write SMALLINT, INTEGER or BIGINT",
             ),
             (
-                "CAST(x AS INT4)",
-                "INT4 isn't a type transforms take: write SMALLINT, INTEGER or BIGINT",
+                "CAST(x AS INT4(5))",
+                "INT4(5) isn't a type transforms take: an integer type takes no width: write SMALLINT, INTEGER or BIGINT",
             ),
             (
-                "CAST(s AS VARCHAR(10))",
-                "VARCHAR(10) isn't a type transforms take: VARCHAR takes no length, as transforms don't cut or pad strings: write VARCHAR, and left(s, n) for the first n characters",
+                "CAST(s AS VARCHAR(0))",
+                "VARCHAR(0) isn't a type transforms take: VARCHAR(N) takes a length from 1 to 10485760 characters",
+            ),
+            (
+                "CAST(s AS VARCHAR(10485761))",
+                "VARCHAR(10485761) isn't a type transforms take: VARCHAR(N) takes a length from 1 to 10485760 characters",
             ),
             (
                 "CAST(s AS CHAR)",
-                "CHAR isn't a type transforms take: write VARCHAR or TEXT",
+                "CHAR isn't a type transforms take: CHAR pads a string with spaces to its length, which transforms don't: write VARCHAR(N) to cut a string to N characters, and rpad(s, n) to pad it",
+            ),
+            (
+                "CAST(s AS CHARACTER(5))",
+                "CHARACTER(5) isn't a type transforms take: CHAR pads a string with spaces to its length, which transforms don't: write VARCHAR(N) to cut a string to N characters, and rpad(s, n) to pad it",
             ),
             (
                 "CAST(s AS JSON)",
                 "JSON isn't a type transforms take: JSON and UUID aren't types casts take: a cast of a JSON value reads it as the type it names",
             ),
             (
-                "CAST(ts AS TIMESTAMP WITH TIME ZONE)",
-                "TIMESTAMP WITH TIME ZONE isn't a type transforms take: write TIMESTAMPTZ",
+                "CAST(ts AS TIME WITH TIME ZONE)",
+                "TIME WITH TIME ZONE isn't a type transforms take: write TIME, without a precision or a time zone",
             ),
             (
                 "CAST(ts AS TIMESTAMP(3))",
-                "TIMESTAMP(3) isn't a type transforms take: write TIMESTAMP, TIMESTAMP(6) for microseconds, TIMESTAMP(9) for nanoseconds, or TIMESTAMPTZ",
+                "TIMESTAMP(3) isn't a type transforms take: write TIMESTAMP or TIMESTAMPTZ, with a precision of 6 for microseconds or 9 for nanoseconds, or none; date_trunc cuts a timestamp to a coarser unit",
             ),
             (
                 "CAST(li AS BIGINT[])",
-                "BIGINT[] isn't a type transforms take: CAST takes BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, their UNSIGNED forms, REAL, DOUBLE, DECIMAL(P, S), VARCHAR, TEXT, BYTEA, DATE, TIME, TIMESTAMP, TIMESTAMP(6), TIMESTAMP(9), TIMESTAMPTZ or INTERVAL",
+                "BIGINT[] isn't a type transforms take: CAST takes BOOLEAN, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE PRECISION, NUMERIC(P, S), VARCHAR, TEXT, BYTEA, DATE, TIME, TIMESTAMP, TIMESTAMPTZ or INTERVAL, or another name of one of these",
             ),
             (
-                "TIME '12:00'",
-                "TIME '…' isn't a literal transforms take: write DATE '…', TIMESTAMP '…' or TIMESTAMPTZ '…', or a CAST",
+                "TIME WITH TIME ZONE '12:00'",
+                "TIME WITH TIME ZONE '…' isn't a literal transforms take: write DATE '…', TIME '…', TIMESTAMP '…' or TIMESTAMPTZ '…', or a CAST",
             ),
             (
-                "INTERVAL '1' DAY",
-                "an INTERVAL is written with its units inside the quotes, such as INTERVAL '1 hour'",
+                "INTERVAL '1.5' DAY",
+                "an INTERVAL with its unit after the quotes takes a whole number, or a number of seconds, such as INTERVAL '2' DAY: write INTERVAL '1 day 12 hours' for more than one unit",
             ),
             (
-                "E'a'",
-                "E'…' isn't supported: write '…', with '' for a quote, and chr(n) for a character by its code",
+                "INTERVAL '1.' SECOND",
+                "an INTERVAL with its unit after the quotes takes a whole number, or a number of seconds, such as INTERVAL '2' DAY: write INTERVAL '1 day 12 hours' for more than one unit",
             ),
-            ("$$a$$", "a string is written '…', with '' for a quote"),
-            ("N'a'", "a string is written '…', with '' for a quote"),
+            (
+                "INTERVAL '1 day' DAY",
+                "an INTERVAL with its unit after the quotes takes a whole number, or a number of seconds, such as INTERVAL '2' DAY: write INTERVAL '1 day 12 hours' for more than one unit",
+            ),
+            (
+                "INTERVAL '1' WEEK",
+                "an INTERVAL's unit after the quotes is YEAR, MONTH, DAY, HOUR, MINUTE or SECOND: write others inside the quotes, such as INTERVAL '2 weeks'",
+            ),
+            (
+                "INTERVAL '1-2' YEAR TO MONTH",
+                "an INTERVAL takes one unit, such as INTERVAL '2' DAY, without a precision or TO: write INTERVAL '1 year 2 months' for more than one",
+            ),
+            (
+                "INTERVAL 1 DAY",
+                "an INTERVAL's value is quoted, such as INTERVAL '1 hour' or INTERVAL '1' HOUR",
+            ),
+            (
+                "N'a'",
+                "a string is written '…', with '' for a quote, or E'…' with escapes",
+            ),
             (
                 "X'0A'",
                 "X'…' and B'…' aren't supported: decode('…', 'hex') gives binary",
             ),
             (
-                "x = ANY(li)",
-                "ANY (…) and ALL (…) aren't supported: write IN (…) for a list of values, or array_has(list, x)",
+                "x > ANY(li)",
+                "ANY (…) takes =, and ALL (…) takes <>: x = ANY(list) is whether list has x, and x <> ALL(list) whether it hasn't",
+            ),
+            (
+                "x = ALL(li)",
+                "ANY (…) takes =, and ALL (…) takes <>: x = ANY(list) is whether list has x, and x <> ALL(list) whether it hasn't",
             ),
             (
                 "s COLLATE \"C\"",
                 "COLLATE isn't supported: strings compare by their bytes, in UTF-8",
             ),
             (
-                "s LIKE 'a!%' ESCAPE '!'",
-                "ESCAPE isn't supported: a pattern escapes % and _ with a backslash",
+                "s LIKE s ESCAPE '!'",
+                "ESCAPE takes a pattern written as a literal, unless it's ESCAPE '\\': escape % and _ with a backslash in a pattern that isn't",
             ),
             (
-                "li[1:2]",
-                "a slice, list[a:b], isn't supported: write array_slice(list, a, b)",
+                "s LIKE 'a!' ESCAPE '!'",
+                "a LIKE pattern doesn't end with its escape character",
+            ),
+            (
+                "s ILIKE 'a' ESCAPE '!!'",
+                "ESCAPE takes one character, or '' for none",
+            ),
+            (
+                "li[1:2:1]",
+                "a slice takes no step, list[a:b:step]: write list[a:b]",
             ),
             (
                 "(x, x) = (1, 2)",
@@ -1113,6 +1455,28 @@ mod tests {
             "CAST(ts AS TIME) IS NULL",
             "sum(x) OVER (PARTITION BY s ORDER BY ts ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)",
             "count(*) FILTER (WHERE x > 1) OVER (ORDER BY ts RANGE BETWEEN INTERVAL '1 hour' PRECEDING AND CURRENT ROW)",
+            "CAST(x AS BOOL)",
+            "CAST(x AS INT2) + CAST(x AS INT4) + x::INT8",
+            "CAST(x AS FLOAT4) + CAST(x AS FLOAT8) + x::DOUBLE PRECISION",
+            "CAST(x AS FLOAT) + CAST(x AS FLOAT(24)) + x::FLOAT(53)",
+            "CAST(x AS NUMERIC) + CAST(x AS NUMERIC(10)) + x::NUMERIC(12, 2)",
+            "CAST(x AS DECIMAL) + CAST(x AS DEC(10)) + x::DECIMAL(10)",
+            "CAST(s AS VARCHAR(3)) || CAST(s AS CHARACTER VARYING(3)) || s::CHAR VARYING",
+            "CAST(ts AS TIMESTAMP WITH TIME ZONE) = ts::TIMESTAMP WITHOUT TIME ZONE",
+            "CAST(ts AS TIMESTAMPTZ(6)) = CAST(ts AS TIMESTAMP(9) WITH TIME ZONE)",
+            "CAST(ts AS TIME WITHOUT TIME ZONE) IS NULL",
+            "TIME '12:00' IS NULL",
+            "TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00+00'",
+            "TIMESTAMP WITHOUT TIME ZONE '2026-01-01 00:00:00'",
+            "INTERVAL '2' YEAR + INTERVAL '-1' MONTH + INTERVAL '3' DAY + INTERVAL '4' HOUR + INTERVAL '5' MINUTE + INTERVAL '1.5' SECOND",
+            "E'a\\n\\'b'",
+            "$$a$$ || $q$b$q$",
+            "x = ANY(li) OR x = SOME(li) OR x <> ALL(li) OR x = ANY(ARRAY[1, 2])",
+            "s LIKE 'a!%' ESCAPE '!' OR s NOT ILIKE 'a\\%' ESCAPE '\\' OR s LIKE s ESCAPE '\\' OR s LIKE 'a' ESCAPE ''",
+            "li[1:2]",
+            "li[:2]",
+            "li[2:]",
+            "li[x:x + 1]",
         ];
         let wrong: Vec<String> = forms
             .iter()
