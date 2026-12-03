@@ -537,6 +537,9 @@ func (d *schemaDoc) typeOf(p *object, owner *section, path string) (string, erro
 		return d.link("object", s), nil
 	case t == "string" || t == "integer" || t == "number" || t == "boolean":
 		return t, nil
+	case len(p.keys) == 1 && p.has("description"):
+		// Nothing but a description: any JSON value.
+		return "any JSON value", nil
 	}
 	return "", fmt.Errorf("%s has no type refdocs can name", at(path))
 }

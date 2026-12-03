@@ -24,7 +24,7 @@ func (s *Server) applyWebhook(ctx context.Context, q *db.Queries, doc *spec.Docu
 	w := doc.Webhook
 	for _, p := range w.GetEvents() {
 		if err := events.CheckPattern(p); err != nil {
-			return nil, invalid("events: %v", err)
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "events: %v", err)
 		}
 	}
 	if err := s.checkSecretsExist(ctx, q, wsID, doc.Workspace, w.GetSecrets()); err != nil {
@@ -194,7 +194,7 @@ func (s *Server) TestWebhook(ctx context.Context, req *connect.Request[apiv1.Tes
 		return nil, err
 	}
 	if r.Disabled {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(req.Msg.GetName()+" is disabled; enable it first"))
+		return nil, fail(apiv1.ErrorReason_WEBHOOK_DISABLED, "%s is disabled; enable it first", req.Msg.GetName())
 	}
 	delivery, err := uuid.NewV7()
 	if err != nil {
@@ -233,7 +233,7 @@ func (s *Server) ListWebhookDeliveries(ctx context.Context, req *connect.Request
 		t, err1 := time.Parse(time.RFC3339Nano, at)
 		u, err2 := uuid.Parse(id)
 		if err1 != nil || err2 != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		params.BeforeTime, params.BeforeID = &t, u
 	}

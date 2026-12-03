@@ -160,7 +160,7 @@ func TestPipelineSQLSettings(t *testing.T) {
 	}
 	changes := map[string]bool{}
 	for _, p := range plans {
-		changes[p.GetName()] = p.GetTypeChanges()
+		changes[p.GetName()] = p.GetTypeChanges() == apiv1.TypeChanges_TYPE_CHANGES_ALLOW
 	}
 	if !changes["orders"] || !changes["customers"] || changes["contacts"] {
 		t.Errorf("type changes %v: customers' output and orders, passed through, take theirs; contacts the destination's", changes)

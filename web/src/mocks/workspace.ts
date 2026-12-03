@@ -56,7 +56,7 @@ export const incidents: Incident[] = [
     sync: latestSync("billing-to-warehouse"),
     firstSeenTime: ago(4 * 60 + 10),
     lastSeenTime: ago(52),
-    actions: [{ kind: HealActionKind.PAUSE, state: HealActionState.PROPOSED, description: "Pause the pipeline until the grant is fixed", time: ago(52) }],
+    actions: [{ id: "019a4b2e-5a10-7c00-8000-000000000001", kind: HealActionKind.PAUSE, state: HealActionState.PROPOSED, description: "Pause the pipeline until the grant is fixed", time: ago(52) }],
   }),
   create(IncidentSchema, {
     name: `${ws}/pipelines/products-to-warehouse/incidents/91ab`,

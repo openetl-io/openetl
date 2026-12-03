@@ -108,7 +108,7 @@ func (s *Server) ReportCheckpoint(ctx context.Context, req *connect.Request[data
 	m := req.Msg
 	id, err := uuid.Parse(m.GetPipelineId())
 	if err != nil {
-		return nil, invalid("pipeline_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "pipeline_id: %v", err)
 	}
 	if err := s.pipelineOnDataPlane(ctx, id); err != nil {
 		return nil, err
@@ -304,7 +304,7 @@ func (s *Server) checkLag(ctx context.Context, pipeline uuid.UUID, sync db.Sync,
 			Workspace: names.WorkspaceID, Type: typ, Pipeline: names.Name,
 			Data: events.Lag{
 				Pipeline: name, Sync: name + "/syncs/" + sync.ID.String(), LagSeconds: lag.Seconds(),
-				ThresholdSeconds: threshold.Seconds(), Since: since, Stream: worst.GetStream(),
+				ThresholdSeconds: threshold.Seconds(), SinceTime: since, Stream: worst.GetStream(),
 			},
 		})
 		return err
@@ -508,7 +508,7 @@ func (s *Server) ListCheckpoints(ctx context.Context, req *connect.Request[apiv1
 		epoch, err1 := strconv.ParseInt(e, 10, 64)
 		gen, err2 := strconv.ParseInt(g, 10, 64)
 		if !ok || err1 != nil || err2 != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		params.BeforeEpoch, params.BeforeGeneration = &epoch, gen
 	}

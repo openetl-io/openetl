@@ -785,19 +785,19 @@ func (SchemaPolicy) EnumDescriptor() ([]byte, []int) {
 	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{13}
 }
 
-// From lowest to highest: at least once, exactly once within, effectively
-// once, exactly once.
+// From lowest to highest, in the order of their numbers: at least once,
+// exactly once within, effectively once, exactly once.
 type DeliveryLevel int32
 
 const (
-	DeliveryLevel_DELIVERY_LEVEL_UNSPECIFIED      DeliveryLevel = 0
-	DeliveryLevel_DELIVERY_LEVEL_AT_LEAST_ONCE    DeliveryLevel = 1
-	DeliveryLevel_DELIVERY_LEVEL_EFFECTIVELY_ONCE DeliveryLevel = 2
-	DeliveryLevel_DELIVERY_LEVEL_EXACTLY_ONCE     DeliveryLevel = 3
+	DeliveryLevel_DELIVERY_LEVEL_UNSPECIFIED   DeliveryLevel = 0
+	DeliveryLevel_DELIVERY_LEVEL_AT_LEAST_ONCE DeliveryLevel = 1
 	// A first-row dedupe's output with a retention: a row of a key less than
 	// the retention, in event time, after the key's first row isn't written,
 	// and one at or after it can be written as the key's next first row.
-	DeliveryLevel_DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN DeliveryLevel = 4
+	DeliveryLevel_DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN DeliveryLevel = 2
+	DeliveryLevel_DELIVERY_LEVEL_EFFECTIVELY_ONCE    DeliveryLevel = 3
+	DeliveryLevel_DELIVERY_LEVEL_EXACTLY_ONCE        DeliveryLevel = 4
 )
 
 // Enum value maps for DeliveryLevel.
@@ -805,16 +805,16 @@ var (
 	DeliveryLevel_name = map[int32]string{
 		0: "DELIVERY_LEVEL_UNSPECIFIED",
 		1: "DELIVERY_LEVEL_AT_LEAST_ONCE",
-		2: "DELIVERY_LEVEL_EFFECTIVELY_ONCE",
-		3: "DELIVERY_LEVEL_EXACTLY_ONCE",
-		4: "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+		2: "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+		3: "DELIVERY_LEVEL_EFFECTIVELY_ONCE",
+		4: "DELIVERY_LEVEL_EXACTLY_ONCE",
 	}
 	DeliveryLevel_value = map[string]int32{
 		"DELIVERY_LEVEL_UNSPECIFIED":         0,
 		"DELIVERY_LEVEL_AT_LEAST_ONCE":       1,
-		"DELIVERY_LEVEL_EFFECTIVELY_ONCE":    2,
-		"DELIVERY_LEVEL_EXACTLY_ONCE":        3,
-		"DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN": 4,
+		"DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN": 2,
+		"DELIVERY_LEVEL_EFFECTIVELY_ONCE":    3,
+		"DELIVERY_LEVEL_EXACTLY_ONCE":        4,
 	}
 )
 
@@ -963,6 +963,64 @@ func (OperatorChange) EnumDescriptor() ([]byte, []int) {
 	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{16}
 }
 
+// ApplyDedupe is which of a stream's rows a destination's apply skips by
+// _openetl_id, so a row read again isn't written twice.
+type ApplyDedupe int32
+
+const (
+	ApplyDedupe_APPLY_DEDUPE_UNSPECIFIED ApplyDedupe = 0
+	// Every row is written.
+	ApplyDedupe_APPLY_DEDUPE_NONE ApplyDedupe = 1
+	// One row of each _openetl_id in the epoch.
+	ApplyDedupe_APPLY_DEDUPE_EPOCH ApplyDedupe = 2
+	// One row of each _openetl_id in the epoch, and only IDs the target
+	// doesn't have yet.
+	ApplyDedupe_APPLY_DEDUPE_TARGET ApplyDedupe = 3
+)
+
+// Enum value maps for ApplyDedupe.
+var (
+	ApplyDedupe_name = map[int32]string{
+		0: "APPLY_DEDUPE_UNSPECIFIED",
+		1: "APPLY_DEDUPE_NONE",
+		2: "APPLY_DEDUPE_EPOCH",
+		3: "APPLY_DEDUPE_TARGET",
+	}
+	ApplyDedupe_value = map[string]int32{
+		"APPLY_DEDUPE_UNSPECIFIED": 0,
+		"APPLY_DEDUPE_NONE":        1,
+		"APPLY_DEDUPE_EPOCH":       2,
+		"APPLY_DEDUPE_TARGET":      3,
+	}
+)
+
+func (x ApplyDedupe) Enum() *ApplyDedupe {
+	p := new(ApplyDedupe)
+	*p = x
+	return p
+}
+
+func (x ApplyDedupe) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ApplyDedupe) Descriptor() protoreflect.EnumDescriptor {
+	return file_openetl_api_v1_pipeline_proto_enumTypes[17].Descriptor()
+}
+
+func (ApplyDedupe) Type() protoreflect.EnumType {
+	return &file_openetl_api_v1_pipeline_proto_enumTypes[17]
+}
+
+func (x ApplyDedupe) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ApplyDedupe.Descriptor instead.
+func (ApplyDedupe) EnumDescriptor() ([]byte, []int) {
+	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{17}
+}
+
 type PartitioningKind int32
 
 const (
@@ -1009,11 +1067,11 @@ func (x PartitioningKind) String() string {
 }
 
 func (PartitioningKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_openetl_api_v1_pipeline_proto_enumTypes[17].Descriptor()
+	return file_openetl_api_v1_pipeline_proto_enumTypes[18].Descriptor()
 }
 
 func (PartitioningKind) Type() protoreflect.EnumType {
-	return &file_openetl_api_v1_pipeline_proto_enumTypes[17]
+	return &file_openetl_api_v1_pipeline_proto_enumTypes[18]
 }
 
 func (x PartitioningKind) Number() protoreflect.EnumNumber {
@@ -1022,7 +1080,7 @@ func (x PartitioningKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PartitioningKind.Descriptor instead.
 func (PartitioningKind) EnumDescriptor() ([]byte, []int) {
-	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{17}
+	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{18}
 }
 
 type PlanOperatorKind int32
@@ -1060,11 +1118,11 @@ func (x PlanOperatorKind) String() string {
 }
 
 func (PlanOperatorKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_openetl_api_v1_pipeline_proto_enumTypes[18].Descriptor()
+	return file_openetl_api_v1_pipeline_proto_enumTypes[19].Descriptor()
 }
 
 func (PlanOperatorKind) Type() protoreflect.EnumType {
-	return &file_openetl_api_v1_pipeline_proto_enumTypes[18]
+	return &file_openetl_api_v1_pipeline_proto_enumTypes[19]
 }
 
 func (x PlanOperatorKind) Number() protoreflect.EnumNumber {
@@ -1073,129 +1131,129 @@ func (x PlanOperatorKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PlanOperatorKind.Descriptor instead.
 func (PlanOperatorKind) EnumDescriptor() ([]byte, []int) {
-	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{18}
+	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{19}
 }
 
-type HoldCause_Kind int32
+type HoldCauseKind int32
 
 const (
-	HoldCause_KIND_UNSPECIFIED HoldCause_Kind = 0
+	HoldCauseKind_HOLD_CAUSE_KIND_UNSPECIFIED HoldCauseKind = 0
 	// The schema policy doesn't take the change.
-	HoldCause_KIND_POLICY HoldCause_Kind = 1
+	HoldCauseKind_HOLD_CAUSE_KIND_POLICY HoldCauseKind = 1
 	// The destination refused the change.
-	HoldCause_KIND_REFUSED HoldCause_Kind = 2
+	HoldCauseKind_HOLD_CAUSE_KIND_REFUSED HoldCauseKind = 2
 	// The destination can't change the column's type.
-	HoldCause_KIND_FIXED HoldCause_Kind = 3
+	HoldCauseKind_HOLD_CAUSE_KIND_FIXED HoldCauseKind = 3
 	// The destination takes no more columns.
-	HoldCause_KIND_COLUMN_LIMIT HoldCause_Kind = 4
+	HoldCauseKind_HOLD_CAUSE_KIND_COLUMN_LIMIT HoldCauseKind = 4
 	// Held with another column.
-	HoldCause_KIND_GROUP HoldCause_Kind = 5
+	HoldCauseKind_HOLD_CAUSE_KIND_GROUP HoldCauseKind = 5
 	// Values that don't fit the column's type: a cell hold.
-	HoldCause_KIND_VALUE HoldCause_Kind = 6
+	HoldCauseKind_HOLD_CAUSE_KIND_VALUE HoldCauseKind = 6
 )
 
-// Enum value maps for HoldCause_Kind.
+// Enum value maps for HoldCauseKind.
 var (
-	HoldCause_Kind_name = map[int32]string{
-		0: "KIND_UNSPECIFIED",
-		1: "KIND_POLICY",
-		2: "KIND_REFUSED",
-		3: "KIND_FIXED",
-		4: "KIND_COLUMN_LIMIT",
-		5: "KIND_GROUP",
-		6: "KIND_VALUE",
+	HoldCauseKind_name = map[int32]string{
+		0: "HOLD_CAUSE_KIND_UNSPECIFIED",
+		1: "HOLD_CAUSE_KIND_POLICY",
+		2: "HOLD_CAUSE_KIND_REFUSED",
+		3: "HOLD_CAUSE_KIND_FIXED",
+		4: "HOLD_CAUSE_KIND_COLUMN_LIMIT",
+		5: "HOLD_CAUSE_KIND_GROUP",
+		6: "HOLD_CAUSE_KIND_VALUE",
 	}
-	HoldCause_Kind_value = map[string]int32{
-		"KIND_UNSPECIFIED":  0,
-		"KIND_POLICY":       1,
-		"KIND_REFUSED":      2,
-		"KIND_FIXED":        3,
-		"KIND_COLUMN_LIMIT": 4,
-		"KIND_GROUP":        5,
-		"KIND_VALUE":        6,
+	HoldCauseKind_value = map[string]int32{
+		"HOLD_CAUSE_KIND_UNSPECIFIED":  0,
+		"HOLD_CAUSE_KIND_POLICY":       1,
+		"HOLD_CAUSE_KIND_REFUSED":      2,
+		"HOLD_CAUSE_KIND_FIXED":        3,
+		"HOLD_CAUSE_KIND_COLUMN_LIMIT": 4,
+		"HOLD_CAUSE_KIND_GROUP":        5,
+		"HOLD_CAUSE_KIND_VALUE":        6,
 	}
 )
 
-func (x HoldCause_Kind) Enum() *HoldCause_Kind {
-	p := new(HoldCause_Kind)
+func (x HoldCauseKind) Enum() *HoldCauseKind {
+	p := new(HoldCauseKind)
 	*p = x
 	return p
 }
 
-func (x HoldCause_Kind) String() string {
+func (x HoldCauseKind) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (HoldCause_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_openetl_api_v1_pipeline_proto_enumTypes[19].Descriptor()
-}
-
-func (HoldCause_Kind) Type() protoreflect.EnumType {
-	return &file_openetl_api_v1_pipeline_proto_enumTypes[19]
-}
-
-func (x HoldCause_Kind) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use HoldCause_Kind.Descriptor instead.
-func (HoldCause_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{90, 0}
-}
-
-type HoldWayOut_Action int32
-
-const (
-	HoldWayOut_ACTION_UNSPECIFIED HoldWayOut_Action = 0
-	// ReleaseHold: the held values are patched in.
-	HoldWayOut_ACTION_RELEASE HoldWayOut_Action = 1
-	// ReleaseHold with new_version.
-	HoldWayOut_ACTION_RELEASE_NEW_VERSION HoldWayOut_Action = 2
-	// DiscardHold.
-	HoldWayOut_ACTION_DISCARD HoldWayOut_Action = 3
-)
-
-// Enum value maps for HoldWayOut_Action.
-var (
-	HoldWayOut_Action_name = map[int32]string{
-		0: "ACTION_UNSPECIFIED",
-		1: "ACTION_RELEASE",
-		2: "ACTION_RELEASE_NEW_VERSION",
-		3: "ACTION_DISCARD",
-	}
-	HoldWayOut_Action_value = map[string]int32{
-		"ACTION_UNSPECIFIED":         0,
-		"ACTION_RELEASE":             1,
-		"ACTION_RELEASE_NEW_VERSION": 2,
-		"ACTION_DISCARD":             3,
-	}
-)
-
-func (x HoldWayOut_Action) Enum() *HoldWayOut_Action {
-	p := new(HoldWayOut_Action)
-	*p = x
-	return p
-}
-
-func (x HoldWayOut_Action) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (HoldWayOut_Action) Descriptor() protoreflect.EnumDescriptor {
+func (HoldCauseKind) Descriptor() protoreflect.EnumDescriptor {
 	return file_openetl_api_v1_pipeline_proto_enumTypes[20].Descriptor()
 }
 
-func (HoldWayOut_Action) Type() protoreflect.EnumType {
+func (HoldCauseKind) Type() protoreflect.EnumType {
 	return &file_openetl_api_v1_pipeline_proto_enumTypes[20]
 }
 
-func (x HoldWayOut_Action) Number() protoreflect.EnumNumber {
+func (x HoldCauseKind) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use HoldWayOut_Action.Descriptor instead.
-func (HoldWayOut_Action) EnumDescriptor() ([]byte, []int) {
-	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{92, 0}
+// Deprecated: Use HoldCauseKind.Descriptor instead.
+func (HoldCauseKind) EnumDescriptor() ([]byte, []int) {
+	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{20}
+}
+
+type HoldWayOutAction int32
+
+const (
+	HoldWayOutAction_HOLD_WAY_OUT_ACTION_UNSPECIFIED HoldWayOutAction = 0
+	// ReleaseHold: the held values are patched in.
+	HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE HoldWayOutAction = 1
+	// ReleaseHold with new_version.
+	HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION HoldWayOutAction = 2
+	// DiscardHold.
+	HoldWayOutAction_HOLD_WAY_OUT_ACTION_DISCARD HoldWayOutAction = 3
+)
+
+// Enum value maps for HoldWayOutAction.
+var (
+	HoldWayOutAction_name = map[int32]string{
+		0: "HOLD_WAY_OUT_ACTION_UNSPECIFIED",
+		1: "HOLD_WAY_OUT_ACTION_RELEASE",
+		2: "HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION",
+		3: "HOLD_WAY_OUT_ACTION_DISCARD",
+	}
+	HoldWayOutAction_value = map[string]int32{
+		"HOLD_WAY_OUT_ACTION_UNSPECIFIED":         0,
+		"HOLD_WAY_OUT_ACTION_RELEASE":             1,
+		"HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION": 2,
+		"HOLD_WAY_OUT_ACTION_DISCARD":             3,
+	}
+)
+
+func (x HoldWayOutAction) Enum() *HoldWayOutAction {
+	p := new(HoldWayOutAction)
+	*p = x
+	return p
+}
+
+func (x HoldWayOutAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HoldWayOutAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_openetl_api_v1_pipeline_proto_enumTypes[21].Descriptor()
+}
+
+func (HoldWayOutAction) Type() protoreflect.EnumType {
+	return &file_openetl_api_v1_pipeline_proto_enumTypes[21]
+}
+
+func (x HoldWayOutAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HoldWayOutAction.Descriptor instead.
+func (HoldWayOutAction) EnumDescriptor() ([]byte, []int) {
+	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{21}
 }
 
 // PipelineVersion is a pipeline's spec with what it pins. Syncs run exactly
@@ -6541,8 +6599,8 @@ type StreamPlan struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Level DeliveryLevel          `protobuf:"varint,2,opt,name=level,proto3,enum=openetl.api.v1.DeliveryLevel" json:"level,omitempty"`
-	// Deduped on _openetl_id at apply.
-	Dedupe bool `protobuf:"varint,3,opt,name=dedupe,proto3" json:"dedupe,omitempty"`
+	// Which of its rows the destination's apply skips by _openetl_id.
+	Dedupe ApplyDedupe `protobuf:"varint,3,opt,name=dedupe,proto3,enum=openetl.api.v1.ApplyDedupe" json:"dedupe,omitempty"`
 	// What sets the level.
 	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	// Rows with the same content become one row: within each epoch, and
@@ -6551,9 +6609,10 @@ type StreamPlan struct {
 	// destination.write, or with none, overwrite for a full refresh into a
 	// destination that has it, and append otherwise.
 	Write WriteMode `protobuf:"varint,6,opt,name=write,proto3,enum=openetl.api.v1.WriteMode" json:"write,omitempty"`
-	// The destination changes a column's type itself when the stream's
-	// widens, rather than refusing it.
-	TypeChanges bool `protobuf:"varint,7,opt,name=type_changes,json=typeChanges,proto3" json:"type_changes,omitempty"`
+	// What the destination does when a column's type widens in the stream:
+	// the stream's type_changes, or else destination.type_changes, or else
+	// refuse. Never unspecified.
+	TypeChanges TypeChanges `protobuf:"varint,7,opt,name=type_changes,json=typeChanges,proto3,enum=openetl.api.v1.TypeChanges" json:"type_changes,omitempty"`
 	// Paused on its own, so syncs skip it.
 	Paused bool `protobuf:"varint,8,opt,name=paused,proto3" json:"paused,omitempty"`
 	// Its entry in destination.tables; empty: its name, through
@@ -6614,11 +6673,11 @@ func (x *StreamPlan) GetLevel() DeliveryLevel {
 	return DeliveryLevel_DELIVERY_LEVEL_UNSPECIFIED
 }
 
-func (x *StreamPlan) GetDedupe() bool {
+func (x *StreamPlan) GetDedupe() ApplyDedupe {
 	if x != nil {
 		return x.Dedupe
 	}
-	return false
+	return ApplyDedupe_APPLY_DEDUPE_UNSPECIFIED
 }
 
 func (x *StreamPlan) GetReason() string {
@@ -6642,11 +6701,11 @@ func (x *StreamPlan) GetWrite() WriteMode {
 	return WriteMode_WRITE_MODE_UNSPECIFIED
 }
 
-func (x *StreamPlan) GetTypeChanges() bool {
+func (x *StreamPlan) GetTypeChanges() TypeChanges {
 	if x != nil {
 		return x.TypeChanges
 	}
-	return false
+	return TypeChanges_TYPE_CHANGES_UNSPECIFIED
 }
 
 func (x *StreamPlan) GetPaused() bool {
@@ -7991,24 +8050,25 @@ func (x *Hold) GetWaysOut() []*HoldWayOut {
 // HoldCause is why a column, or its cells, are held.
 type HoldCause struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Kind  HoldCause_Kind         `protobuf:"varint,1,opt,name=kind,proto3,enum=openetl.api.v1.HoldCause_Kind" json:"kind,omitempty"`
+	Kind  HoldCauseKind          `protobuf:"varint,1,opt,name=kind,proto3,enum=openetl.api.v1.HoldCauseKind" json:"kind,omitempty"`
 	// The column's name in the source.
 	SourceColumn string `protobuf:"bytes,2,opt,name=source_column,json=sourceColumn,proto3" json:"source_column,omitempty"`
 	// The change, in logical types. from is empty for a column the
 	// destination doesn't have.
 	From string `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
 	To   string `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
-	// KIND_POLICY's schema policy.
+	// HOLD_CAUSE_KIND_POLICY's schema policy.
 	Policy string `protobuf:"bytes,5,opt,name=policy,proto3" json:"policy,omitempty"`
-	// KIND_GROUP's column.
+	// HOLD_CAUSE_KIND_GROUP's column.
 	With string `protobuf:"bytes,6,opt,name=with,proto3" json:"with,omitempty"`
-	// KIND_REFUSED's: what the destination can't do, the change in its type
-	// names, and a statement that makes it take the change, if it gave one.
+	// HOLD_CAUSE_KIND_REFUSED's: what the destination can't do, the change
+	// in its type names, and a statement that makes it take the change, if
+	// it gave one.
 	Refusal  string `protobuf:"bytes,7,opt,name=refusal,proto3" json:"refusal,omitempty"`
 	FromType string `protobuf:"bytes,8,opt,name=from_type,json=fromType,proto3" json:"from_type,omitempty"`
 	ToType   string `protobuf:"bytes,9,opt,name=to_type,json=toType,proto3" json:"to_type,omitempty"`
 	Fix      string `protobuf:"bytes,10,opt,name=fix,proto3" json:"fix,omitempty"`
-	// KIND_VALUE's: why the first held value doesn't fit.
+	// HOLD_CAUSE_KIND_VALUE's: why the first held value doesn't fit.
 	Value         string `protobuf:"bytes,11,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -8044,11 +8104,11 @@ func (*HoldCause) Descriptor() ([]byte, []int) {
 	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{90}
 }
 
-func (x *HoldCause) GetKind() HoldCause_Kind {
+func (x *HoldCause) GetKind() HoldCauseKind {
 	if x != nil {
 		return x.Kind
 	}
-	return HoldCause_KIND_UNSPECIFIED
+	return HoldCauseKind_HOLD_CAUSE_KIND_UNSPECIFIED
 }
 
 func (x *HoldCause) GetSourceColumn() string {
@@ -8168,7 +8228,7 @@ func (x *HoldRefusal) GetReason() string {
 // HoldWayOut is one way to clear a hold.
 type HoldWayOut struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
-	Action HoldWayOut_Action      `protobuf:"varint,1,opt,name=action,proto3,enum=openetl.api.v1.HoldWayOut_Action" json:"action,omitempty"`
+	Action HoldWayOutAction       `protobuf:"varint,1,opt,name=action,proto3,enum=openetl.api.v1.HoldWayOutAction" json:"action,omitempty"`
 	// What to do before the action, if anything, as a sentence.
 	First string `protobuf:"bytes,2,opt,name=first,proto3" json:"first,omitempty"`
 	// A statement to run on the destination first, as the destination gave
@@ -8210,11 +8270,11 @@ func (*HoldWayOut) Descriptor() ([]byte, []int) {
 	return file_openetl_api_v1_pipeline_proto_rawDescGZIP(), []int{92}
 }
 
-func (x *HoldWayOut) GetAction() HoldWayOut_Action {
+func (x *HoldWayOut) GetAction() HoldWayOutAction {
 	if x != nil {
 		return x.Action
 	}
-	return HoldWayOut_ACTION_UNSPECIFIED
+	return HoldWayOutAction_HOLD_WAY_OUT_ACTION_UNSPECIFIED
 }
 
 func (x *HoldWayOut) GetFirst() string {
@@ -8242,6 +8302,8 @@ type ListHoldsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// workspaces/{workspace}/pipelines/{pipeline}
 	Parent        string `protobuf:"bytes,1,opt,name=parent,proto3" json:"parent,omitempty"`
+	PageSize      int32  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8283,9 +8345,24 @@ func (x *ListHoldsRequest) GetParent() string {
 	return ""
 }
 
+func (x *ListHoldsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListHoldsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListHoldsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Holds         []*Hold                `protobuf:"bytes,1,rep,name=holds,proto3" json:"holds,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8325,6 +8402,13 @@ func (x *ListHoldsResponse) GetHolds() []*Hold {
 		return x.Holds
 	}
 	return nil
+}
+
+func (x *ListHoldsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 type ReleaseHoldRequest struct {
@@ -9432,16 +9516,16 @@ const file_openetl_api_v1_pipeline_proto_rawDesc = "" +
 	"PlanChange\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x16\n" +
 	"\x06before\x18\x02 \x01(\tR\x06before\x12\x14\n" +
-	"\x05after\x18\x03 \x01(\tR\x05after\"\xa1\x03\n" +
+	"\x05after\x18\x03 \x01(\tR\x05after\"\xdb\x03\n" +
 	"\n" +
 	"StreamPlan\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x123\n" +
-	"\x05level\x18\x02 \x01(\x0e2\x1d.openetl.api.v1.DeliveryLevelR\x05level\x12\x16\n" +
-	"\x06dedupe\x18\x03 \x01(\bR\x06dedupe\x12\x16\n" +
+	"\x05level\x18\x02 \x01(\x0e2\x1d.openetl.api.v1.DeliveryLevelR\x05level\x123\n" +
+	"\x06dedupe\x18\x03 \x01(\x0e2\x1b.openetl.api.v1.ApplyDedupeR\x06dedupe\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1a\n" +
 	"\bcollapse\x18\x05 \x01(\bR\bcollapse\x12/\n" +
-	"\x05write\x18\x06 \x01(\x0e2\x19.openetl.api.v1.WriteModeR\x05write\x12!\n" +
-	"\ftype_changes\x18\a \x01(\bR\vtypeChanges\x12\x16\n" +
+	"\x05write\x18\x06 \x01(\x0e2\x19.openetl.api.v1.WriteModeR\x05write\x12>\n" +
+	"\ftype_changes\x18\a \x01(\x0e2\x1b.openetl.api.v1.TypeChangesR\vtypeChanges\x12\x16\n" +
 	"\x06paused\x18\b \x01(\bR\x06paused\x12\x14\n" +
 	"\x05table\x18\t \x01(\tR\x05table\x12@\n" +
 	"\fpartitioning\x18\n" +
@@ -9566,9 +9650,9 @@ const file_openetl_api_v1_pipeline_proto_rawDesc = "" +
 	"\apending\x18\v \x01(\bR\apending\x12/\n" +
 	"\x05cause\x18\f \x01(\v2\x19.openetl.api.v1.HoldCauseR\x05cause\x125\n" +
 	"\arefused\x18\r \x01(\v2\x1b.openetl.api.v1.HoldRefusalR\arefused\x125\n" +
-	"\bways_out\x18\x0e \x03(\v2\x1a.openetl.api.v1.HoldWayOutR\awaysOut\"\xb5\x03\n" +
-	"\tHoldCause\x122\n" +
-	"\x04kind\x18\x01 \x01(\x0e2\x1e.openetl.api.v1.HoldCause.KindR\x04kind\x12#\n" +
+	"\bways_out\x18\x0e \x03(\v2\x1a.openetl.api.v1.HoldWayOutR\awaysOut\"\xab\x02\n" +
+	"\tHoldCause\x121\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1d.openetl.api.v1.HoldCauseKindR\x04kind\x12#\n" +
 	"\rsource_column\x18\x02 \x01(\tR\fsourceColumn\x12\x12\n" +
 	"\x04from\x18\x03 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x04 \x01(\tR\x02to\x12\x16\n" +
@@ -9579,35 +9663,23 @@ const file_openetl_api_v1_pipeline_proto_rawDesc = "" +
 	"\ato_type\x18\t \x01(\tR\x06toType\x12\x10\n" +
 	"\x03fix\x18\n" +
 	" \x01(\tR\x03fix\x12\x14\n" +
-	"\x05value\x18\v \x01(\tR\x05value\"\x86\x01\n" +
-	"\x04Kind\x12\x14\n" +
-	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0f\n" +
-	"\vKIND_POLICY\x10\x01\x12\x10\n" +
-	"\fKIND_REFUSED\x10\x02\x12\x0e\n" +
-	"\n" +
-	"KIND_FIXED\x10\x03\x12\x15\n" +
-	"\x11KIND_COLUMN_LIMIT\x10\x04\x12\x0e\n" +
-	"\n" +
-	"KIND_GROUP\x10\x05\x12\x0e\n" +
-	"\n" +
-	"KIND_VALUE\x10\x06\"%\n" +
+	"\x05value\x18\v \x01(\tR\x05value\"%\n" +
 	"\vHoldRefusal\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xfd\x01\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x92\x01\n" +
 	"\n" +
-	"HoldWayOut\x129\n" +
-	"\x06action\x18\x01 \x01(\x0e2!.openetl.api.v1.HoldWayOut.ActionR\x06action\x12\x14\n" +
+	"HoldWayOut\x128\n" +
+	"\x06action\x18\x01 \x01(\x0e2 .openetl.api.v1.HoldWayOutActionR\x06action\x12\x14\n" +
 	"\x05first\x18\x02 \x01(\tR\x05first\x12\x1c\n" +
 	"\tstatement\x18\x03 \x01(\tR\tstatement\x12\x16\n" +
-	"\x06effect\x18\x04 \x01(\tR\x06effect\"h\n" +
-	"\x06Action\x12\x16\n" +
-	"\x12ACTION_UNSPECIFIED\x10\x00\x12\x12\n" +
-	"\x0eACTION_RELEASE\x10\x01\x12\x1e\n" +
-	"\x1aACTION_RELEASE_NEW_VERSION\x10\x02\x12\x12\n" +
-	"\x0eACTION_DISCARD\x10\x03\"*\n" +
+	"\x06effect\x18\x04 \x01(\tR\x06effect\"f\n" +
 	"\x10ListHoldsRequest\x12\x16\n" +
-	"\x06parent\x18\x01 \x01(\tR\x06parent\"?\n" +
+	"\x06parent\x18\x01 \x01(\tR\x06parent\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"g\n" +
 	"\x11ListHoldsResponse\x12*\n" +
-	"\x05holds\x18\x01 \x03(\v2\x14.openetl.api.v1.HoldR\x05holds\"}\n" +
+	"\x05holds\x18\x01 \x03(\v2\x14.openetl.api.v1.HoldR\x05holds\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"}\n" +
 	"\x12ReleaseHoldRequest\x12\x16\n" +
 	"\x06parent\x18\x01 \x01(\tR\x06parent\x12\x16\n" +
 	"\x06stream\x18\x02 \x01(\tR\x06stream\x12\x16\n" +
@@ -9728,10 +9800,10 @@ const file_openetl_api_v1_pipeline_proto_rawDesc = "" +
 	"\x18SCHEMA_POLICY_IGNORE_NEW\x10\x04*\xbf\x01\n" +
 	"\rDeliveryLevel\x12\x1e\n" +
 	"\x1aDELIVERY_LEVEL_UNSPECIFIED\x10\x00\x12 \n" +
-	"\x1cDELIVERY_LEVEL_AT_LEAST_ONCE\x10\x01\x12#\n" +
-	"\x1fDELIVERY_LEVEL_EFFECTIVELY_ONCE\x10\x02\x12\x1f\n" +
-	"\x1bDELIVERY_LEVEL_EXACTLY_ONCE\x10\x03\x12&\n" +
-	"\"DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN\x10\x04*_\n" +
+	"\x1cDELIVERY_LEVEL_AT_LEAST_ONCE\x10\x01\x12&\n" +
+	"\"DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN\x10\x02\x12#\n" +
+	"\x1fDELIVERY_LEVEL_EFFECTIVELY_ONCE\x10\x03\x12\x1f\n" +
+	"\x1bDELIVERY_LEVEL_EXACTLY_ONCE\x10\x04*_\n" +
 	"\vCommitScope\x12\x1c\n" +
 	"\x18COMMIT_SCOPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15COMMIT_SCOPE_PIPELINE\x10\x01\x12\x17\n" +
@@ -9741,7 +9813,12 @@ const file_openetl_api_v1_pipeline_proto_rawDesc = "" +
 	"\x14OPERATOR_CHANGE_KEPT\x10\x01\x12\x17\n" +
 	"\x13OPERATOR_CHANGE_NEW\x10\x02\x12\x1b\n" +
 	"\x17OPERATOR_CHANGE_CHANGED\x10\x03\x12\x1b\n" +
-	"\x17OPERATOR_CHANGE_DROPPED\x10\x04*\xb0\x01\n" +
+	"\x17OPERATOR_CHANGE_DROPPED\x10\x04*s\n" +
+	"\vApplyDedupe\x12\x1c\n" +
+	"\x18APPLY_DEDUPE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11APPLY_DEDUPE_NONE\x10\x01\x12\x16\n" +
+	"\x12APPLY_DEDUPE_EPOCH\x10\x02\x12\x17\n" +
+	"\x13APPLY_DEDUPE_TARGET\x10\x03*\xb0\x01\n" +
 	"\x10PartitioningKind\x12!\n" +
 	"\x1dPARTITIONING_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PARTITIONING_KIND_NONE\x10\x01\x12\x1c\n" +
@@ -9751,7 +9828,20 @@ const file_openetl_api_v1_pipeline_proto_rawDesc = "" +
 	"\x10PlanOperatorKind\x12\"\n" +
 	"\x1ePLAN_OPERATOR_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cPLAN_OPERATOR_KIND_STATEMENT\x10\x01\x12\x1d\n" +
-	"\x19PLAN_OPERATOR_KIND_WRITER\x10\x022\xce\x19\n" +
+	"\x19PLAN_OPERATOR_KIND_WRITER\x10\x02*\xdc\x01\n" +
+	"\rHoldCauseKind\x12\x1f\n" +
+	"\x1bHOLD_CAUSE_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16HOLD_CAUSE_KIND_POLICY\x10\x01\x12\x1b\n" +
+	"\x17HOLD_CAUSE_KIND_REFUSED\x10\x02\x12\x19\n" +
+	"\x15HOLD_CAUSE_KIND_FIXED\x10\x03\x12 \n" +
+	"\x1cHOLD_CAUSE_KIND_COLUMN_LIMIT\x10\x04\x12\x19\n" +
+	"\x15HOLD_CAUSE_KIND_GROUP\x10\x05\x12\x19\n" +
+	"\x15HOLD_CAUSE_KIND_VALUE\x10\x06*\xa6\x01\n" +
+	"\x10HoldWayOutAction\x12#\n" +
+	"\x1fHOLD_WAY_OUT_ACTION_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bHOLD_WAY_OUT_ACTION_RELEASE\x10\x01\x12+\n" +
+	"'HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION\x10\x02\x12\x1f\n" +
+	"\x1bHOLD_WAY_OUT_ACTION_DISCARD\x10\x032\xce\x19\n" +
 	"\x0fPipelineService\x12\x83\x01\n" +
 	"\vGetPipeline\x12\".openetl.api.v1.GetPipelineRequest\x1a#.openetl.api.v1.GetPipelineResponse\"+\x82\xd3\xe4\x93\x02%\x12#/v1/{name=workspaces/*/pipelines/*}\x12\x89\x01\n" +
 	"\rListPipelines\x12$.openetl.api.v1.ListPipelinesRequest\x1a%.openetl.api.v1.ListPipelinesResponse\"+\x82\xd3\xe4\x93\x02%\x12#/v1/{parent=workspaces/*}/pipelines\x12\x8c\x01\n" +
@@ -9787,7 +9877,7 @@ func file_openetl_api_v1_pipeline_proto_rawDescGZIP() []byte {
 	return file_openetl_api_v1_pipeline_proto_rawDescData
 }
 
-var file_openetl_api_v1_pipeline_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
+var file_openetl_api_v1_pipeline_proto_enumTypes = make([]protoimpl.EnumInfo, 22)
 var file_openetl_api_v1_pipeline_proto_msgTypes = make([]protoimpl.MessageInfo, 113)
 var file_openetl_api_v1_pipeline_proto_goTypes = []any{
 	(Passthrough)(0),                       // 0: openetl.api.v1.Passthrough
@@ -9807,346 +9897,349 @@ var file_openetl_api_v1_pipeline_proto_goTypes = []any{
 	(DeliveryLevel)(0),                     // 14: openetl.api.v1.DeliveryLevel
 	(CommitScope)(0),                       // 15: openetl.api.v1.CommitScope
 	(OperatorChange)(0),                    // 16: openetl.api.v1.OperatorChange
-	(PartitioningKind)(0),                  // 17: openetl.api.v1.PartitioningKind
-	(PlanOperatorKind)(0),                  // 18: openetl.api.v1.PlanOperatorKind
-	(HoldCause_Kind)(0),                    // 19: openetl.api.v1.HoldCause.Kind
-	(HoldWayOut_Action)(0),                 // 20: openetl.api.v1.HoldWayOut.Action
-	(*PipelineVersion)(nil),                // 21: openetl.api.v1.PipelineVersion
-	(*SqlPlan)(nil),                        // 22: openetl.api.v1.SqlPlan
-	(*SqlOutput)(nil),                      // 23: openetl.api.v1.SqlOutput
-	(*PinnedConfig)(nil),                   // 24: openetl.api.v1.PinnedConfig
-	(*Pipeline)(nil),                       // 25: openetl.api.v1.Pipeline
-	(*PausedStream)(nil),                   // 26: openetl.api.v1.PausedStream
-	(*PipelineOverride)(nil),               // 27: openetl.api.v1.PipelineOverride
-	(*PipelineStatus)(nil),                 // 28: openetl.api.v1.PipelineStatus
-	(*JobScaling)(nil),                     // 29: openetl.api.v1.JobScaling
-	(*PipelineSpec)(nil),                   // 30: openetl.api.v1.PipelineSpec
-	(*Quarantine)(nil),                     // 31: openetl.api.v1.Quarantine
-	(*JobResources)(nil),                   // 32: openetl.api.v1.JobResources
-	(*SparkAccess)(nil),                    // 33: openetl.api.v1.SparkAccess
-	(*FlinkAccess)(nil),                    // 34: openetl.api.v1.FlinkAccess
-	(*Transform)(nil),                      // 35: openetl.api.v1.Transform
-	(*SqlTransform)(nil),                   // 36: openetl.api.v1.SqlTransform
-	(*SparkTransform)(nil),                 // 37: openetl.api.v1.SparkTransform
-	(*FlinkTransform)(nil),                 // 38: openetl.api.v1.FlinkTransform
-	(*FlinkCode)(nil),                      // 39: openetl.api.v1.FlinkCode
-	(*TransformOutput)(nil),                // 40: openetl.api.v1.TransformOutput
-	(*Heal)(nil),                           // 41: openetl.api.v1.Heal
-	(*PostSyncStep)(nil),                   // 42: openetl.api.v1.PostSyncStep
-	(*DbtStep)(nil),                        // 43: openetl.api.v1.DbtStep
-	(*SparkStep)(nil),                      // 44: openetl.api.v1.SparkStep
-	(*SparkCode)(nil),                      // 45: openetl.api.v1.SparkCode
-	(*Types)(nil),                          // 46: openetl.api.v1.Types
-	(*Schedule)(nil),                       // 47: openetl.api.v1.Schedule
-	(*PipelineSource)(nil),                 // 48: openetl.api.v1.PipelineSource
-	(*PipelineStream)(nil),                 // 49: openetl.api.v1.PipelineStream
-	(*Dedupe)(nil),                         // 50: openetl.api.v1.Dedupe
-	(*Watermark)(nil),                      // 51: openetl.api.v1.Watermark
-	(*Held)(nil),                           // 52: openetl.api.v1.Held
-	(*ColumnGroup)(nil),                    // 53: openetl.api.v1.ColumnGroup
-	(*PipelineColumn)(nil),                 // 54: openetl.api.v1.PipelineColumn
-	(*PipelineDestination)(nil),            // 55: openetl.api.v1.PipelineDestination
-	(*Delivery)(nil),                       // 56: openetl.api.v1.Delivery
-	(*Commit)(nil),                         // 57: openetl.api.v1.Commit
-	(*GetPipelineRequest)(nil),             // 58: openetl.api.v1.GetPipelineRequest
-	(*GetPipelineResponse)(nil),            // 59: openetl.api.v1.GetPipelineResponse
-	(*ListPipelinesRequest)(nil),           // 60: openetl.api.v1.ListPipelinesRequest
-	(*ListPipelinesResponse)(nil),          // 61: openetl.api.v1.ListPipelinesResponse
-	(*DeletePipelineRequest)(nil),          // 62: openetl.api.v1.DeletePipelineRequest
-	(*DeletePipelineResponse)(nil),         // 63: openetl.api.v1.DeletePipelineResponse
-	(*PausePipelineRequest)(nil),           // 64: openetl.api.v1.PausePipelineRequest
-	(*PausePipelineResponse)(nil),          // 65: openetl.api.v1.PausePipelineResponse
-	(*ResetPipelineRequest)(nil),           // 66: openetl.api.v1.ResetPipelineRequest
-	(*ResetPipelineResponse)(nil),          // 67: openetl.api.v1.ResetPipelineResponse
-	(*RewindPipelineRequest)(nil),          // 68: openetl.api.v1.RewindPipelineRequest
-	(*RewindPipelineResponse)(nil),         // 69: openetl.api.v1.RewindPipelineResponse
-	(*RescalePipelineRequest)(nil),         // 70: openetl.api.v1.RescalePipelineRequest
-	(*RescalePipelineResponse)(nil),        // 71: openetl.api.v1.RescalePipelineResponse
-	(*ResumePipelineRequest)(nil),          // 72: openetl.api.v1.ResumePipelineRequest
-	(*ResumePipelineResponse)(nil),         // 73: openetl.api.v1.ResumePipelineResponse
-	(*RemovePipelineOverrideRequest)(nil),  // 74: openetl.api.v1.RemovePipelineOverrideRequest
-	(*RemovePipelineOverrideResponse)(nil), // 75: openetl.api.v1.RemovePipelineOverrideResponse
-	(*SyncPipelineRequest)(nil),            // 76: openetl.api.v1.SyncPipelineRequest
-	(*SyncPipelineResponse)(nil),           // 77: openetl.api.v1.SyncPipelineResponse
-	(*ListPipelineVersionsRequest)(nil),    // 78: openetl.api.v1.ListPipelineVersionsRequest
-	(*ListPipelineVersionsResponse)(nil),   // 79: openetl.api.v1.ListPipelineVersionsResponse
-	(*GetPipelineVersionRequest)(nil),      // 80: openetl.api.v1.GetPipelineVersionRequest
-	(*GetPipelineVersionResponse)(nil),     // 81: openetl.api.v1.GetPipelineVersionResponse
-	(*GetPipelinePlanRequest)(nil),         // 82: openetl.api.v1.GetPipelinePlanRequest
-	(*GetPipelinePlanResponse)(nil),        // 83: openetl.api.v1.GetPipelinePlanResponse
-	(*PipelinePlan)(nil),                   // 84: openetl.api.v1.PipelinePlan
-	(*TransformPlan)(nil),                  // 85: openetl.api.v1.TransformPlan
-	(*OperatorPlan)(nil),                   // 86: openetl.api.v1.OperatorPlan
-	(*StatementPlan)(nil),                  // 87: openetl.api.v1.StatementPlan
-	(*ViewPlan)(nil),                       // 88: openetl.api.v1.ViewPlan
-	(*JobPlan)(nil),                        // 89: openetl.api.v1.JobPlan
-	(*PreflightPipelineRequest)(nil),       // 90: openetl.api.v1.PreflightPipelineRequest
-	(*PreflightPipelineResponse)(nil),      // 91: openetl.api.v1.PreflightPipelineResponse
-	(*PreflightResult)(nil),                // 92: openetl.api.v1.PreflightResult
-	(*PreflightPart)(nil),                  // 93: openetl.api.v1.PreflightPart
-	(*PlanWarning)(nil),                    // 94: openetl.api.v1.PlanWarning
-	(*PlanChange)(nil),                     // 95: openetl.api.v1.PlanChange
-	(*StreamPlan)(nil),                     // 96: openetl.api.v1.StreamPlan
-	(*Partitioning)(nil),                   // 97: openetl.api.v1.Partitioning
-	(*PlanOperator)(nil),                   // 98: openetl.api.v1.PlanOperator
-	(*StreamSchema)(nil),                   // 99: openetl.api.v1.StreamSchema
-	(*SchemaColumn)(nil),                   // 100: openetl.api.v1.SchemaColumn
-	(*ListStreamSchemasRequest)(nil),       // 101: openetl.api.v1.ListStreamSchemasRequest
-	(*ListStreamSchemasResponse)(nil),      // 102: openetl.api.v1.ListStreamSchemasResponse
-	(*Checkpoint)(nil),                     // 103: openetl.api.v1.Checkpoint
-	(*OperatorStats)(nil),                  // 104: openetl.api.v1.OperatorStats
-	(*DiskReads)(nil),                      // 105: openetl.api.v1.DiskReads
-	(*StateRequests)(nil),                  // 106: openetl.api.v1.StateRequests
-	(*CheckpointStream)(nil),               // 107: openetl.api.v1.CheckpointStream
-	(*ListCheckpointsRequest)(nil),         // 108: openetl.api.v1.ListCheckpointsRequest
-	(*ListCheckpointsResponse)(nil),        // 109: openetl.api.v1.ListCheckpointsResponse
-	(*Hold)(nil),                           // 110: openetl.api.v1.Hold
-	(*HoldCause)(nil),                      // 111: openetl.api.v1.HoldCause
-	(*HoldRefusal)(nil),                    // 112: openetl.api.v1.HoldRefusal
-	(*HoldWayOut)(nil),                     // 113: openetl.api.v1.HoldWayOut
-	(*ListHoldsRequest)(nil),               // 114: openetl.api.v1.ListHoldsRequest
-	(*ListHoldsResponse)(nil),              // 115: openetl.api.v1.ListHoldsResponse
-	(*ReleaseHoldRequest)(nil),             // 116: openetl.api.v1.ReleaseHoldRequest
-	(*ReleaseHoldResponse)(nil),            // 117: openetl.api.v1.ReleaseHoldResponse
-	(*DiscardHoldRequest)(nil),             // 118: openetl.api.v1.DiscardHoldRequest
-	(*DiscardHoldResponse)(nil),            // 119: openetl.api.v1.DiscardHoldResponse
-	(*QuarantineFile)(nil),                 // 120: openetl.api.v1.QuarantineFile
-	(*QuarantineCause)(nil),                // 121: openetl.api.v1.QuarantineCause
-	(*ListQuarantineRequest)(nil),          // 122: openetl.api.v1.ListQuarantineRequest
-	(*ListQuarantineResponse)(nil),         // 123: openetl.api.v1.ListQuarantineResponse
-	(*ReadQuarantineFileRequest)(nil),      // 124: openetl.api.v1.ReadQuarantineFileRequest
-	(*ReadQuarantineFileResponse)(nil),     // 125: openetl.api.v1.ReadQuarantineFileResponse
-	nil,                                    // 126: openetl.api.v1.PipelineVersion.DbtEntry
-	nil,                                    // 127: openetl.api.v1.PipelineVersion.SparkClustersEntry
-	nil,                                    // 128: openetl.api.v1.PipelineVersion.FlinkClustersEntry
-	nil,                                    // 129: openetl.api.v1.SparkTransform.ConfEntry
-	nil,                                    // 130: openetl.api.v1.FlinkTransform.ConfEntry
-	nil,                                    // 131: openetl.api.v1.SparkStep.ConfEntry
-	nil,                                    // 132: openetl.api.v1.PipelineStream.ColumnsEntry
-	nil,                                    // 133: openetl.api.v1.PipelineDestination.TablesEntry
-	(*timestamppb.Timestamp)(nil),          // 134: google.protobuf.Timestamp
-	(*ConnectorConfig)(nil),                // 135: openetl.api.v1.ConnectorConfig
-	(*Sync)(nil),                           // 136: openetl.api.v1.Sync
-	(*JobSize)(nil),                        // 137: openetl.api.v1.JobSize
-	(*durationpb.Duration)(nil),            // 138: google.protobuf.Duration
-	(*structpb.Struct)(nil),                // 139: google.protobuf.Struct
-	(SyncMode)(0),                          // 140: openetl.api.v1.SyncMode
-	(JobSizeReason)(0),                     // 141: openetl.api.v1.JobSizeReason
-	(*CheckItem)(nil),                      // 142: openetl.api.v1.CheckItem
-	(*Usage)(nil),                          // 143: openetl.api.v1.Usage
+	(ApplyDedupe)(0),                       // 17: openetl.api.v1.ApplyDedupe
+	(PartitioningKind)(0),                  // 18: openetl.api.v1.PartitioningKind
+	(PlanOperatorKind)(0),                  // 19: openetl.api.v1.PlanOperatorKind
+	(HoldCauseKind)(0),                     // 20: openetl.api.v1.HoldCauseKind
+	(HoldWayOutAction)(0),                  // 21: openetl.api.v1.HoldWayOutAction
+	(*PipelineVersion)(nil),                // 22: openetl.api.v1.PipelineVersion
+	(*SqlPlan)(nil),                        // 23: openetl.api.v1.SqlPlan
+	(*SqlOutput)(nil),                      // 24: openetl.api.v1.SqlOutput
+	(*PinnedConfig)(nil),                   // 25: openetl.api.v1.PinnedConfig
+	(*Pipeline)(nil),                       // 26: openetl.api.v1.Pipeline
+	(*PausedStream)(nil),                   // 27: openetl.api.v1.PausedStream
+	(*PipelineOverride)(nil),               // 28: openetl.api.v1.PipelineOverride
+	(*PipelineStatus)(nil),                 // 29: openetl.api.v1.PipelineStatus
+	(*JobScaling)(nil),                     // 30: openetl.api.v1.JobScaling
+	(*PipelineSpec)(nil),                   // 31: openetl.api.v1.PipelineSpec
+	(*Quarantine)(nil),                     // 32: openetl.api.v1.Quarantine
+	(*JobResources)(nil),                   // 33: openetl.api.v1.JobResources
+	(*SparkAccess)(nil),                    // 34: openetl.api.v1.SparkAccess
+	(*FlinkAccess)(nil),                    // 35: openetl.api.v1.FlinkAccess
+	(*Transform)(nil),                      // 36: openetl.api.v1.Transform
+	(*SqlTransform)(nil),                   // 37: openetl.api.v1.SqlTransform
+	(*SparkTransform)(nil),                 // 38: openetl.api.v1.SparkTransform
+	(*FlinkTransform)(nil),                 // 39: openetl.api.v1.FlinkTransform
+	(*FlinkCode)(nil),                      // 40: openetl.api.v1.FlinkCode
+	(*TransformOutput)(nil),                // 41: openetl.api.v1.TransformOutput
+	(*Heal)(nil),                           // 42: openetl.api.v1.Heal
+	(*PostSyncStep)(nil),                   // 43: openetl.api.v1.PostSyncStep
+	(*DbtStep)(nil),                        // 44: openetl.api.v1.DbtStep
+	(*SparkStep)(nil),                      // 45: openetl.api.v1.SparkStep
+	(*SparkCode)(nil),                      // 46: openetl.api.v1.SparkCode
+	(*Types)(nil),                          // 47: openetl.api.v1.Types
+	(*Schedule)(nil),                       // 48: openetl.api.v1.Schedule
+	(*PipelineSource)(nil),                 // 49: openetl.api.v1.PipelineSource
+	(*PipelineStream)(nil),                 // 50: openetl.api.v1.PipelineStream
+	(*Dedupe)(nil),                         // 51: openetl.api.v1.Dedupe
+	(*Watermark)(nil),                      // 52: openetl.api.v1.Watermark
+	(*Held)(nil),                           // 53: openetl.api.v1.Held
+	(*ColumnGroup)(nil),                    // 54: openetl.api.v1.ColumnGroup
+	(*PipelineColumn)(nil),                 // 55: openetl.api.v1.PipelineColumn
+	(*PipelineDestination)(nil),            // 56: openetl.api.v1.PipelineDestination
+	(*Delivery)(nil),                       // 57: openetl.api.v1.Delivery
+	(*Commit)(nil),                         // 58: openetl.api.v1.Commit
+	(*GetPipelineRequest)(nil),             // 59: openetl.api.v1.GetPipelineRequest
+	(*GetPipelineResponse)(nil),            // 60: openetl.api.v1.GetPipelineResponse
+	(*ListPipelinesRequest)(nil),           // 61: openetl.api.v1.ListPipelinesRequest
+	(*ListPipelinesResponse)(nil),          // 62: openetl.api.v1.ListPipelinesResponse
+	(*DeletePipelineRequest)(nil),          // 63: openetl.api.v1.DeletePipelineRequest
+	(*DeletePipelineResponse)(nil),         // 64: openetl.api.v1.DeletePipelineResponse
+	(*PausePipelineRequest)(nil),           // 65: openetl.api.v1.PausePipelineRequest
+	(*PausePipelineResponse)(nil),          // 66: openetl.api.v1.PausePipelineResponse
+	(*ResetPipelineRequest)(nil),           // 67: openetl.api.v1.ResetPipelineRequest
+	(*ResetPipelineResponse)(nil),          // 68: openetl.api.v1.ResetPipelineResponse
+	(*RewindPipelineRequest)(nil),          // 69: openetl.api.v1.RewindPipelineRequest
+	(*RewindPipelineResponse)(nil),         // 70: openetl.api.v1.RewindPipelineResponse
+	(*RescalePipelineRequest)(nil),         // 71: openetl.api.v1.RescalePipelineRequest
+	(*RescalePipelineResponse)(nil),        // 72: openetl.api.v1.RescalePipelineResponse
+	(*ResumePipelineRequest)(nil),          // 73: openetl.api.v1.ResumePipelineRequest
+	(*ResumePipelineResponse)(nil),         // 74: openetl.api.v1.ResumePipelineResponse
+	(*RemovePipelineOverrideRequest)(nil),  // 75: openetl.api.v1.RemovePipelineOverrideRequest
+	(*RemovePipelineOverrideResponse)(nil), // 76: openetl.api.v1.RemovePipelineOverrideResponse
+	(*SyncPipelineRequest)(nil),            // 77: openetl.api.v1.SyncPipelineRequest
+	(*SyncPipelineResponse)(nil),           // 78: openetl.api.v1.SyncPipelineResponse
+	(*ListPipelineVersionsRequest)(nil),    // 79: openetl.api.v1.ListPipelineVersionsRequest
+	(*ListPipelineVersionsResponse)(nil),   // 80: openetl.api.v1.ListPipelineVersionsResponse
+	(*GetPipelineVersionRequest)(nil),      // 81: openetl.api.v1.GetPipelineVersionRequest
+	(*GetPipelineVersionResponse)(nil),     // 82: openetl.api.v1.GetPipelineVersionResponse
+	(*GetPipelinePlanRequest)(nil),         // 83: openetl.api.v1.GetPipelinePlanRequest
+	(*GetPipelinePlanResponse)(nil),        // 84: openetl.api.v1.GetPipelinePlanResponse
+	(*PipelinePlan)(nil),                   // 85: openetl.api.v1.PipelinePlan
+	(*TransformPlan)(nil),                  // 86: openetl.api.v1.TransformPlan
+	(*OperatorPlan)(nil),                   // 87: openetl.api.v1.OperatorPlan
+	(*StatementPlan)(nil),                  // 88: openetl.api.v1.StatementPlan
+	(*ViewPlan)(nil),                       // 89: openetl.api.v1.ViewPlan
+	(*JobPlan)(nil),                        // 90: openetl.api.v1.JobPlan
+	(*PreflightPipelineRequest)(nil),       // 91: openetl.api.v1.PreflightPipelineRequest
+	(*PreflightPipelineResponse)(nil),      // 92: openetl.api.v1.PreflightPipelineResponse
+	(*PreflightResult)(nil),                // 93: openetl.api.v1.PreflightResult
+	(*PreflightPart)(nil),                  // 94: openetl.api.v1.PreflightPart
+	(*PlanWarning)(nil),                    // 95: openetl.api.v1.PlanWarning
+	(*PlanChange)(nil),                     // 96: openetl.api.v1.PlanChange
+	(*StreamPlan)(nil),                     // 97: openetl.api.v1.StreamPlan
+	(*Partitioning)(nil),                   // 98: openetl.api.v1.Partitioning
+	(*PlanOperator)(nil),                   // 99: openetl.api.v1.PlanOperator
+	(*StreamSchema)(nil),                   // 100: openetl.api.v1.StreamSchema
+	(*SchemaColumn)(nil),                   // 101: openetl.api.v1.SchemaColumn
+	(*ListStreamSchemasRequest)(nil),       // 102: openetl.api.v1.ListStreamSchemasRequest
+	(*ListStreamSchemasResponse)(nil),      // 103: openetl.api.v1.ListStreamSchemasResponse
+	(*Checkpoint)(nil),                     // 104: openetl.api.v1.Checkpoint
+	(*OperatorStats)(nil),                  // 105: openetl.api.v1.OperatorStats
+	(*DiskReads)(nil),                      // 106: openetl.api.v1.DiskReads
+	(*StateRequests)(nil),                  // 107: openetl.api.v1.StateRequests
+	(*CheckpointStream)(nil),               // 108: openetl.api.v1.CheckpointStream
+	(*ListCheckpointsRequest)(nil),         // 109: openetl.api.v1.ListCheckpointsRequest
+	(*ListCheckpointsResponse)(nil),        // 110: openetl.api.v1.ListCheckpointsResponse
+	(*Hold)(nil),                           // 111: openetl.api.v1.Hold
+	(*HoldCause)(nil),                      // 112: openetl.api.v1.HoldCause
+	(*HoldRefusal)(nil),                    // 113: openetl.api.v1.HoldRefusal
+	(*HoldWayOut)(nil),                     // 114: openetl.api.v1.HoldWayOut
+	(*ListHoldsRequest)(nil),               // 115: openetl.api.v1.ListHoldsRequest
+	(*ListHoldsResponse)(nil),              // 116: openetl.api.v1.ListHoldsResponse
+	(*ReleaseHoldRequest)(nil),             // 117: openetl.api.v1.ReleaseHoldRequest
+	(*ReleaseHoldResponse)(nil),            // 118: openetl.api.v1.ReleaseHoldResponse
+	(*DiscardHoldRequest)(nil),             // 119: openetl.api.v1.DiscardHoldRequest
+	(*DiscardHoldResponse)(nil),            // 120: openetl.api.v1.DiscardHoldResponse
+	(*QuarantineFile)(nil),                 // 121: openetl.api.v1.QuarantineFile
+	(*QuarantineCause)(nil),                // 122: openetl.api.v1.QuarantineCause
+	(*ListQuarantineRequest)(nil),          // 123: openetl.api.v1.ListQuarantineRequest
+	(*ListQuarantineResponse)(nil),         // 124: openetl.api.v1.ListQuarantineResponse
+	(*ReadQuarantineFileRequest)(nil),      // 125: openetl.api.v1.ReadQuarantineFileRequest
+	(*ReadQuarantineFileResponse)(nil),     // 126: openetl.api.v1.ReadQuarantineFileResponse
+	nil,                                    // 127: openetl.api.v1.PipelineVersion.DbtEntry
+	nil,                                    // 128: openetl.api.v1.PipelineVersion.SparkClustersEntry
+	nil,                                    // 129: openetl.api.v1.PipelineVersion.FlinkClustersEntry
+	nil,                                    // 130: openetl.api.v1.SparkTransform.ConfEntry
+	nil,                                    // 131: openetl.api.v1.FlinkTransform.ConfEntry
+	nil,                                    // 132: openetl.api.v1.SparkStep.ConfEntry
+	nil,                                    // 133: openetl.api.v1.PipelineStream.ColumnsEntry
+	nil,                                    // 134: openetl.api.v1.PipelineDestination.TablesEntry
+	(*timestamppb.Timestamp)(nil),          // 135: google.protobuf.Timestamp
+	(*ConnectorConfig)(nil),                // 136: openetl.api.v1.ConnectorConfig
+	(*Sync)(nil),                           // 137: openetl.api.v1.Sync
+	(*JobSize)(nil),                        // 138: openetl.api.v1.JobSize
+	(*durationpb.Duration)(nil),            // 139: google.protobuf.Duration
+	(*structpb.Struct)(nil),                // 140: google.protobuf.Struct
+	(SyncMode)(0),                          // 141: openetl.api.v1.SyncMode
+	(JobSizeReason)(0),                     // 142: openetl.api.v1.JobSizeReason
+	(*CheckItem)(nil),                      // 143: openetl.api.v1.CheckItem
+	(*Usage)(nil),                          // 144: openetl.api.v1.Usage
 }
 var file_openetl_api_v1_pipeline_proto_depIdxs = []int32{
-	30,  // 0: openetl.api.v1.PipelineVersion.spec:type_name -> openetl.api.v1.PipelineSpec
-	24,  // 1: openetl.api.v1.PipelineVersion.source:type_name -> openetl.api.v1.PinnedConfig
-	24,  // 2: openetl.api.v1.PipelineVersion.destination:type_name -> openetl.api.v1.PinnedConfig
-	126, // 3: openetl.api.v1.PipelineVersion.dbt:type_name -> openetl.api.v1.PipelineVersion.DbtEntry
-	127, // 4: openetl.api.v1.PipelineVersion.spark_clusters:type_name -> openetl.api.v1.PipelineVersion.SparkClustersEntry
-	128, // 5: openetl.api.v1.PipelineVersion.flink_clusters:type_name -> openetl.api.v1.PipelineVersion.FlinkClustersEntry
-	134, // 6: openetl.api.v1.PipelineVersion.create_time:type_name -> google.protobuf.Timestamp
-	22,  // 7: openetl.api.v1.PipelineVersion.sql_plan:type_name -> openetl.api.v1.SqlPlan
-	23,  // 8: openetl.api.v1.SqlPlan.outputs:type_name -> openetl.api.v1.SqlOutput
-	100, // 9: openetl.api.v1.SqlOutput.columns:type_name -> openetl.api.v1.SchemaColumn
-	135, // 10: openetl.api.v1.PinnedConfig.spec:type_name -> openetl.api.v1.ConnectorConfig
-	30,  // 11: openetl.api.v1.Pipeline.spec:type_name -> openetl.api.v1.PipelineSpec
-	134, // 12: openetl.api.v1.Pipeline.create_time:type_name -> google.protobuf.Timestamp
-	134, // 13: openetl.api.v1.Pipeline.update_time:type_name -> google.protobuf.Timestamp
-	28,  // 14: openetl.api.v1.Pipeline.status:type_name -> openetl.api.v1.PipelineStatus
-	26,  // 15: openetl.api.v1.Pipeline.paused_streams:type_name -> openetl.api.v1.PausedStream
-	27,  // 16: openetl.api.v1.Pipeline.overrides:type_name -> openetl.api.v1.PipelineOverride
-	134, // 17: openetl.api.v1.PausedStream.create_time:type_name -> google.protobuf.Timestamp
-	134, // 18: openetl.api.v1.PipelineOverride.update_time:type_name -> google.protobuf.Timestamp
-	136, // 19: openetl.api.v1.PipelineStatus.last_sync:type_name -> openetl.api.v1.Sync
-	134, // 20: openetl.api.v1.PipelineStatus.last_success_time:type_name -> google.protobuf.Timestamp
-	29,  // 21: openetl.api.v1.PipelineStatus.scaling:type_name -> openetl.api.v1.JobScaling
-	137, // 22: openetl.api.v1.JobScaling.size:type_name -> openetl.api.v1.JobSize
-	134, // 23: openetl.api.v1.JobScaling.rescale_time:type_name -> google.protobuf.Timestamp
+	31,  // 0: openetl.api.v1.PipelineVersion.spec:type_name -> openetl.api.v1.PipelineSpec
+	25,  // 1: openetl.api.v1.PipelineVersion.source:type_name -> openetl.api.v1.PinnedConfig
+	25,  // 2: openetl.api.v1.PipelineVersion.destination:type_name -> openetl.api.v1.PinnedConfig
+	127, // 3: openetl.api.v1.PipelineVersion.dbt:type_name -> openetl.api.v1.PipelineVersion.DbtEntry
+	128, // 4: openetl.api.v1.PipelineVersion.spark_clusters:type_name -> openetl.api.v1.PipelineVersion.SparkClustersEntry
+	129, // 5: openetl.api.v1.PipelineVersion.flink_clusters:type_name -> openetl.api.v1.PipelineVersion.FlinkClustersEntry
+	135, // 6: openetl.api.v1.PipelineVersion.create_time:type_name -> google.protobuf.Timestamp
+	23,  // 7: openetl.api.v1.PipelineVersion.sql_plan:type_name -> openetl.api.v1.SqlPlan
+	24,  // 8: openetl.api.v1.SqlPlan.outputs:type_name -> openetl.api.v1.SqlOutput
+	101, // 9: openetl.api.v1.SqlOutput.columns:type_name -> openetl.api.v1.SchemaColumn
+	136, // 10: openetl.api.v1.PinnedConfig.spec:type_name -> openetl.api.v1.ConnectorConfig
+	31,  // 11: openetl.api.v1.Pipeline.spec:type_name -> openetl.api.v1.PipelineSpec
+	135, // 12: openetl.api.v1.Pipeline.create_time:type_name -> google.protobuf.Timestamp
+	135, // 13: openetl.api.v1.Pipeline.update_time:type_name -> google.protobuf.Timestamp
+	29,  // 14: openetl.api.v1.Pipeline.status:type_name -> openetl.api.v1.PipelineStatus
+	27,  // 15: openetl.api.v1.Pipeline.paused_streams:type_name -> openetl.api.v1.PausedStream
+	28,  // 16: openetl.api.v1.Pipeline.overrides:type_name -> openetl.api.v1.PipelineOverride
+	135, // 17: openetl.api.v1.PausedStream.create_time:type_name -> google.protobuf.Timestamp
+	135, // 18: openetl.api.v1.PipelineOverride.update_time:type_name -> google.protobuf.Timestamp
+	137, // 19: openetl.api.v1.PipelineStatus.last_sync:type_name -> openetl.api.v1.Sync
+	135, // 20: openetl.api.v1.PipelineStatus.last_success_time:type_name -> google.protobuf.Timestamp
+	30,  // 21: openetl.api.v1.PipelineStatus.scaling:type_name -> openetl.api.v1.JobScaling
+	138, // 22: openetl.api.v1.JobScaling.size:type_name -> openetl.api.v1.JobSize
+	135, // 23: openetl.api.v1.JobScaling.rescale_time:type_name -> google.protobuf.Timestamp
 	4,   // 24: openetl.api.v1.PipelineSpec.mode:type_name -> openetl.api.v1.PipelineMode
-	47,  // 25: openetl.api.v1.PipelineSpec.schedule:type_name -> openetl.api.v1.Schedule
-	48,  // 26: openetl.api.v1.PipelineSpec.source:type_name -> openetl.api.v1.PipelineSource
-	55,  // 27: openetl.api.v1.PipelineSpec.destination:type_name -> openetl.api.v1.PipelineDestination
+	48,  // 25: openetl.api.v1.PipelineSpec.schedule:type_name -> openetl.api.v1.Schedule
+	49,  // 26: openetl.api.v1.PipelineSpec.source:type_name -> openetl.api.v1.PipelineSource
+	56,  // 27: openetl.api.v1.PipelineSpec.destination:type_name -> openetl.api.v1.PipelineDestination
 	13,  // 28: openetl.api.v1.PipelineSpec.schema_policy:type_name -> openetl.api.v1.SchemaPolicy
-	56,  // 29: openetl.api.v1.PipelineSpec.delivery:type_name -> openetl.api.v1.Delivery
-	46,  // 30: openetl.api.v1.PipelineSpec.types:type_name -> openetl.api.v1.Types
-	42,  // 31: openetl.api.v1.PipelineSpec.post_sync:type_name -> openetl.api.v1.PostSyncStep
-	41,  // 32: openetl.api.v1.PipelineSpec.heal:type_name -> openetl.api.v1.Heal
-	35,  // 33: openetl.api.v1.PipelineSpec.transform:type_name -> openetl.api.v1.Transform
-	33,  // 34: openetl.api.v1.PipelineSpec.spark_access:type_name -> openetl.api.v1.SparkAccess
-	34,  // 35: openetl.api.v1.PipelineSpec.flink_access:type_name -> openetl.api.v1.FlinkAccess
-	32,  // 36: openetl.api.v1.PipelineSpec.resources:type_name -> openetl.api.v1.JobResources
-	31,  // 37: openetl.api.v1.PipelineSpec.quarantine:type_name -> openetl.api.v1.Quarantine
-	138, // 38: openetl.api.v1.Quarantine.retention:type_name -> google.protobuf.Duration
-	137, // 39: openetl.api.v1.JobResources.size:type_name -> openetl.api.v1.JobSize
-	137, // 40: openetl.api.v1.JobResources.min:type_name -> openetl.api.v1.JobSize
-	137, // 41: openetl.api.v1.JobResources.max:type_name -> openetl.api.v1.JobSize
-	138, // 42: openetl.api.v1.JobResources.finish_within:type_name -> google.protobuf.Duration
-	139, // 43: openetl.api.v1.SparkAccess.keys:type_name -> google.protobuf.Struct
-	139, // 44: openetl.api.v1.FlinkAccess.keys:type_name -> google.protobuf.Struct
-	37,  // 45: openetl.api.v1.Transform.spark:type_name -> openetl.api.v1.SparkTransform
-	38,  // 46: openetl.api.v1.Transform.flink:type_name -> openetl.api.v1.FlinkTransform
-	36,  // 47: openetl.api.v1.Transform.sql:type_name -> openetl.api.v1.SqlTransform
+	57,  // 29: openetl.api.v1.PipelineSpec.delivery:type_name -> openetl.api.v1.Delivery
+	47,  // 30: openetl.api.v1.PipelineSpec.types:type_name -> openetl.api.v1.Types
+	43,  // 31: openetl.api.v1.PipelineSpec.post_sync:type_name -> openetl.api.v1.PostSyncStep
+	42,  // 32: openetl.api.v1.PipelineSpec.heal:type_name -> openetl.api.v1.Heal
+	36,  // 33: openetl.api.v1.PipelineSpec.transform:type_name -> openetl.api.v1.Transform
+	34,  // 34: openetl.api.v1.PipelineSpec.spark_access:type_name -> openetl.api.v1.SparkAccess
+	35,  // 35: openetl.api.v1.PipelineSpec.flink_access:type_name -> openetl.api.v1.FlinkAccess
+	33,  // 36: openetl.api.v1.PipelineSpec.resources:type_name -> openetl.api.v1.JobResources
+	32,  // 37: openetl.api.v1.PipelineSpec.quarantine:type_name -> openetl.api.v1.Quarantine
+	139, // 38: openetl.api.v1.Quarantine.retention:type_name -> google.protobuf.Duration
+	138, // 39: openetl.api.v1.JobResources.size:type_name -> openetl.api.v1.JobSize
+	138, // 40: openetl.api.v1.JobResources.min:type_name -> openetl.api.v1.JobSize
+	138, // 41: openetl.api.v1.JobResources.max:type_name -> openetl.api.v1.JobSize
+	139, // 42: openetl.api.v1.JobResources.finish_within:type_name -> google.protobuf.Duration
+	140, // 43: openetl.api.v1.SparkAccess.keys:type_name -> google.protobuf.Struct
+	140, // 44: openetl.api.v1.FlinkAccess.keys:type_name -> google.protobuf.Struct
+	38,  // 45: openetl.api.v1.Transform.spark:type_name -> openetl.api.v1.SparkTransform
+	39,  // 46: openetl.api.v1.Transform.flink:type_name -> openetl.api.v1.FlinkTransform
+	37,  // 47: openetl.api.v1.Transform.sql:type_name -> openetl.api.v1.SqlTransform
 	0,   // 48: openetl.api.v1.SqlTransform.passthrough:type_name -> openetl.api.v1.Passthrough
-	45,  // 49: openetl.api.v1.SparkTransform.code:type_name -> openetl.api.v1.SparkCode
-	129, // 50: openetl.api.v1.SparkTransform.conf:type_name -> openetl.api.v1.SparkTransform.ConfEntry
-	40,  // 51: openetl.api.v1.SparkTransform.outputs:type_name -> openetl.api.v1.TransformOutput
-	39,  // 52: openetl.api.v1.FlinkTransform.code:type_name -> openetl.api.v1.FlinkCode
-	130, // 53: openetl.api.v1.FlinkTransform.conf:type_name -> openetl.api.v1.FlinkTransform.ConfEntry
-	40,  // 54: openetl.api.v1.FlinkTransform.outputs:type_name -> openetl.api.v1.TransformOutput
+	46,  // 49: openetl.api.v1.SparkTransform.code:type_name -> openetl.api.v1.SparkCode
+	130, // 50: openetl.api.v1.SparkTransform.conf:type_name -> openetl.api.v1.SparkTransform.ConfEntry
+	41,  // 51: openetl.api.v1.SparkTransform.outputs:type_name -> openetl.api.v1.TransformOutput
+	40,  // 52: openetl.api.v1.FlinkTransform.code:type_name -> openetl.api.v1.FlinkCode
+	131, // 53: openetl.api.v1.FlinkTransform.conf:type_name -> openetl.api.v1.FlinkTransform.ConfEntry
+	41,  // 54: openetl.api.v1.FlinkTransform.outputs:type_name -> openetl.api.v1.TransformOutput
 	12,  // 55: openetl.api.v1.TransformOutput.write:type_name -> openetl.api.v1.WriteMode
 	14,  // 56: openetl.api.v1.TransformOutput.require:type_name -> openetl.api.v1.DeliveryLevel
 	1,   // 57: openetl.api.v1.Heal.mode:type_name -> openetl.api.v1.HealMode
-	43,  // 58: openetl.api.v1.PostSyncStep.dbt:type_name -> openetl.api.v1.DbtStep
-	44,  // 59: openetl.api.v1.PostSyncStep.spark:type_name -> openetl.api.v1.SparkStep
+	44,  // 58: openetl.api.v1.PostSyncStep.dbt:type_name -> openetl.api.v1.DbtStep
+	45,  // 59: openetl.api.v1.PostSyncStep.spark:type_name -> openetl.api.v1.SparkStep
 	2,   // 60: openetl.api.v1.DbtStep.command:type_name -> openetl.api.v1.DbtCommand
-	45,  // 61: openetl.api.v1.SparkStep.code:type_name -> openetl.api.v1.SparkCode
-	131, // 62: openetl.api.v1.SparkStep.conf:type_name -> openetl.api.v1.SparkStep.ConfEntry
+	46,  // 61: openetl.api.v1.SparkStep.code:type_name -> openetl.api.v1.SparkCode
+	132, // 62: openetl.api.v1.SparkStep.conf:type_name -> openetl.api.v1.SparkStep.ConfEntry
 	3,   // 63: openetl.api.v1.Types.infinity:type_name -> openetl.api.v1.Infinity
-	138, // 64: openetl.api.v1.Schedule.every:type_name -> google.protobuf.Duration
-	138, // 65: openetl.api.v1.Schedule.jitter:type_name -> google.protobuf.Duration
-	49,  // 66: openetl.api.v1.PipelineSource.streams:type_name -> openetl.api.v1.PipelineStream
-	140, // 67: openetl.api.v1.PipelineStream.sync:type_name -> openetl.api.v1.SyncMode
-	132, // 68: openetl.api.v1.PipelineStream.columns:type_name -> openetl.api.v1.PipelineStream.ColumnsEntry
+	139, // 64: openetl.api.v1.Schedule.every:type_name -> google.protobuf.Duration
+	139, // 65: openetl.api.v1.Schedule.jitter:type_name -> google.protobuf.Duration
+	50,  // 66: openetl.api.v1.PipelineSource.streams:type_name -> openetl.api.v1.PipelineStream
+	141, // 67: openetl.api.v1.PipelineStream.sync:type_name -> openetl.api.v1.SyncMode
+	133, // 68: openetl.api.v1.PipelineStream.columns:type_name -> openetl.api.v1.PipelineStream.ColumnsEntry
 	8,   // 69: openetl.api.v1.PipelineStream.timestamps:type_name -> openetl.api.v1.TimestampUnit
 	14,  // 70: openetl.api.v1.PipelineStream.require:type_name -> openetl.api.v1.DeliveryLevel
 	6,   // 71: openetl.api.v1.PipelineStream.unfit_values:type_name -> openetl.api.v1.UnfitValues
-	52,  // 72: openetl.api.v1.PipelineStream.held:type_name -> openetl.api.v1.Held
-	53,  // 73: openetl.api.v1.PipelineStream.groups:type_name -> openetl.api.v1.ColumnGroup
+	53,  // 72: openetl.api.v1.PipelineStream.held:type_name -> openetl.api.v1.Held
+	54,  // 73: openetl.api.v1.PipelineStream.groups:type_name -> openetl.api.v1.ColumnGroup
 	5,   // 74: openetl.api.v1.PipelineStream.type_changes:type_name -> openetl.api.v1.TypeChanges
-	51,  // 75: openetl.api.v1.PipelineStream.watermark:type_name -> openetl.api.v1.Watermark
-	50,  // 76: openetl.api.v1.PipelineStream.dedupe:type_name -> openetl.api.v1.Dedupe
-	138, // 77: openetl.api.v1.Dedupe.retention:type_name -> google.protobuf.Duration
-	138, // 78: openetl.api.v1.Watermark.delay:type_name -> google.protobuf.Duration
-	138, // 79: openetl.api.v1.Watermark.lateness:type_name -> google.protobuf.Duration
+	52,  // 75: openetl.api.v1.PipelineStream.watermark:type_name -> openetl.api.v1.Watermark
+	51,  // 76: openetl.api.v1.PipelineStream.dedupe:type_name -> openetl.api.v1.Dedupe
+	139, // 77: openetl.api.v1.Dedupe.retention:type_name -> google.protobuf.Duration
+	139, // 78: openetl.api.v1.Watermark.delay:type_name -> google.protobuf.Duration
+	139, // 79: openetl.api.v1.Watermark.lateness:type_name -> google.protobuf.Duration
 	7,   // 80: openetl.api.v1.Held.mode:type_name -> openetl.api.v1.HeldMode
 	9,   // 81: openetl.api.v1.PipelineColumn.type:type_name -> openetl.api.v1.ColumnType
-	52,  // 82: openetl.api.v1.PipelineColumn.held:type_name -> openetl.api.v1.Held
+	53,  // 82: openetl.api.v1.PipelineColumn.held:type_name -> openetl.api.v1.Held
 	12,  // 83: openetl.api.v1.PipelineDestination.write:type_name -> openetl.api.v1.WriteMode
 	11,  // 84: openetl.api.v1.PipelineDestination.naming:type_name -> openetl.api.v1.Naming
 	10,  // 85: openetl.api.v1.PipelineDestination.deletes:type_name -> openetl.api.v1.DeleteMode
 	5,   // 86: openetl.api.v1.PipelineDestination.type_changes:type_name -> openetl.api.v1.TypeChanges
-	133, // 87: openetl.api.v1.PipelineDestination.tables:type_name -> openetl.api.v1.PipelineDestination.TablesEntry
+	134, // 87: openetl.api.v1.PipelineDestination.tables:type_name -> openetl.api.v1.PipelineDestination.TablesEntry
 	14,  // 88: openetl.api.v1.Delivery.require:type_name -> openetl.api.v1.DeliveryLevel
-	57,  // 89: openetl.api.v1.Delivery.commit:type_name -> openetl.api.v1.Commit
-	138, // 90: openetl.api.v1.Delivery.resume_point_timeout:type_name -> google.protobuf.Duration
-	138, // 91: openetl.api.v1.Commit.interval:type_name -> google.protobuf.Duration
+	58,  // 89: openetl.api.v1.Delivery.commit:type_name -> openetl.api.v1.Commit
+	139, // 90: openetl.api.v1.Delivery.resume_point_timeout:type_name -> google.protobuf.Duration
+	139, // 91: openetl.api.v1.Commit.interval:type_name -> google.protobuf.Duration
 	15,  // 92: openetl.api.v1.Commit.scope:type_name -> openetl.api.v1.CommitScope
-	25,  // 93: openetl.api.v1.GetPipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
-	25,  // 94: openetl.api.v1.ListPipelinesResponse.pipelines:type_name -> openetl.api.v1.Pipeline
-	25,  // 95: openetl.api.v1.PausePipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
-	25,  // 96: openetl.api.v1.ResetPipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
-	25,  // 97: openetl.api.v1.RewindPipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
-	137, // 98: openetl.api.v1.RescalePipelineRequest.size:type_name -> openetl.api.v1.JobSize
-	25,  // 99: openetl.api.v1.RescalePipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
-	25,  // 100: openetl.api.v1.ResumePipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
-	25,  // 101: openetl.api.v1.RemovePipelineOverrideResponse.pipeline:type_name -> openetl.api.v1.Pipeline
-	21,  // 102: openetl.api.v1.ListPipelineVersionsResponse.pipeline_versions:type_name -> openetl.api.v1.PipelineVersion
-	21,  // 103: openetl.api.v1.GetPipelineVersionResponse.pipeline_version:type_name -> openetl.api.v1.PipelineVersion
-	84,  // 104: openetl.api.v1.GetPipelinePlanResponse.plan:type_name -> openetl.api.v1.PipelinePlan
-	95,  // 105: openetl.api.v1.PipelinePlan.changes:type_name -> openetl.api.v1.PlanChange
-	96,  // 106: openetl.api.v1.PipelinePlan.streams:type_name -> openetl.api.v1.StreamPlan
-	94,  // 107: openetl.api.v1.PipelinePlan.warnings:type_name -> openetl.api.v1.PlanWarning
-	89,  // 108: openetl.api.v1.PipelinePlan.job:type_name -> openetl.api.v1.JobPlan
-	27,  // 109: openetl.api.v1.PipelinePlan.overrides:type_name -> openetl.api.v1.PipelineOverride
-	85,  // 110: openetl.api.v1.PipelinePlan.transform:type_name -> openetl.api.v1.TransformPlan
-	87,  // 111: openetl.api.v1.TransformPlan.statements:type_name -> openetl.api.v1.StatementPlan
-	88,  // 112: openetl.api.v1.TransformPlan.views:type_name -> openetl.api.v1.ViewPlan
-	86,  // 113: openetl.api.v1.TransformPlan.operators:type_name -> openetl.api.v1.OperatorPlan
-	138, // 114: openetl.api.v1.OperatorPlan.size:type_name -> google.protobuf.Duration
-	138, // 115: openetl.api.v1.OperatorPlan.slide:type_name -> google.protobuf.Duration
-	138, // 116: openetl.api.v1.OperatorPlan.lateness:type_name -> google.protobuf.Duration
-	138, // 117: openetl.api.v1.OperatorPlan.retention:type_name -> google.protobuf.Duration
+	26,  // 93: openetl.api.v1.GetPipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
+	26,  // 94: openetl.api.v1.ListPipelinesResponse.pipelines:type_name -> openetl.api.v1.Pipeline
+	26,  // 95: openetl.api.v1.PausePipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
+	26,  // 96: openetl.api.v1.ResetPipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
+	26,  // 97: openetl.api.v1.RewindPipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
+	138, // 98: openetl.api.v1.RescalePipelineRequest.size:type_name -> openetl.api.v1.JobSize
+	26,  // 99: openetl.api.v1.RescalePipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
+	26,  // 100: openetl.api.v1.ResumePipelineResponse.pipeline:type_name -> openetl.api.v1.Pipeline
+	26,  // 101: openetl.api.v1.RemovePipelineOverrideResponse.pipeline:type_name -> openetl.api.v1.Pipeline
+	22,  // 102: openetl.api.v1.ListPipelineVersionsResponse.pipeline_versions:type_name -> openetl.api.v1.PipelineVersion
+	22,  // 103: openetl.api.v1.GetPipelineVersionResponse.pipeline_version:type_name -> openetl.api.v1.PipelineVersion
+	85,  // 104: openetl.api.v1.GetPipelinePlanResponse.plan:type_name -> openetl.api.v1.PipelinePlan
+	96,  // 105: openetl.api.v1.PipelinePlan.changes:type_name -> openetl.api.v1.PlanChange
+	97,  // 106: openetl.api.v1.PipelinePlan.streams:type_name -> openetl.api.v1.StreamPlan
+	95,  // 107: openetl.api.v1.PipelinePlan.warnings:type_name -> openetl.api.v1.PlanWarning
+	90,  // 108: openetl.api.v1.PipelinePlan.job:type_name -> openetl.api.v1.JobPlan
+	28,  // 109: openetl.api.v1.PipelinePlan.overrides:type_name -> openetl.api.v1.PipelineOverride
+	86,  // 110: openetl.api.v1.PipelinePlan.transform:type_name -> openetl.api.v1.TransformPlan
+	88,  // 111: openetl.api.v1.TransformPlan.statements:type_name -> openetl.api.v1.StatementPlan
+	89,  // 112: openetl.api.v1.TransformPlan.views:type_name -> openetl.api.v1.ViewPlan
+	87,  // 113: openetl.api.v1.TransformPlan.operators:type_name -> openetl.api.v1.OperatorPlan
+	139, // 114: openetl.api.v1.OperatorPlan.size:type_name -> google.protobuf.Duration
+	139, // 115: openetl.api.v1.OperatorPlan.slide:type_name -> google.protobuf.Duration
+	139, // 116: openetl.api.v1.OperatorPlan.lateness:type_name -> google.protobuf.Duration
+	139, // 117: openetl.api.v1.OperatorPlan.retention:type_name -> google.protobuf.Duration
 	16,  // 118: openetl.api.v1.OperatorPlan.change:type_name -> openetl.api.v1.OperatorChange
-	100, // 119: openetl.api.v1.StatementPlan.columns:type_name -> openetl.api.v1.SchemaColumn
-	100, // 120: openetl.api.v1.ViewPlan.columns:type_name -> openetl.api.v1.SchemaColumn
-	137, // 121: openetl.api.v1.JobPlan.size:type_name -> openetl.api.v1.JobSize
-	141, // 122: openetl.api.v1.JobPlan.reason:type_name -> openetl.api.v1.JobSizeReason
-	92,  // 123: openetl.api.v1.PreflightPipelineResponse.result:type_name -> openetl.api.v1.PreflightResult
-	93,  // 124: openetl.api.v1.PreflightResult.parts:type_name -> openetl.api.v1.PreflightPart
-	142, // 125: openetl.api.v1.PreflightPart.items:type_name -> openetl.api.v1.CheckItem
+	101, // 119: openetl.api.v1.StatementPlan.columns:type_name -> openetl.api.v1.SchemaColumn
+	101, // 120: openetl.api.v1.ViewPlan.columns:type_name -> openetl.api.v1.SchemaColumn
+	138, // 121: openetl.api.v1.JobPlan.size:type_name -> openetl.api.v1.JobSize
+	142, // 122: openetl.api.v1.JobPlan.reason:type_name -> openetl.api.v1.JobSizeReason
+	93,  // 123: openetl.api.v1.PreflightPipelineResponse.result:type_name -> openetl.api.v1.PreflightResult
+	94,  // 124: openetl.api.v1.PreflightResult.parts:type_name -> openetl.api.v1.PreflightPart
+	143, // 125: openetl.api.v1.PreflightPart.items:type_name -> openetl.api.v1.CheckItem
 	14,  // 126: openetl.api.v1.StreamPlan.level:type_name -> openetl.api.v1.DeliveryLevel
-	12,  // 127: openetl.api.v1.StreamPlan.write:type_name -> openetl.api.v1.WriteMode
-	97,  // 128: openetl.api.v1.StreamPlan.partitioning:type_name -> openetl.api.v1.Partitioning
-	98,  // 129: openetl.api.v1.StreamPlan.operators:type_name -> openetl.api.v1.PlanOperator
-	17,  // 130: openetl.api.v1.Partitioning.kind:type_name -> openetl.api.v1.PartitioningKind
-	18,  // 131: openetl.api.v1.PlanOperator.kind:type_name -> openetl.api.v1.PlanOperatorKind
-	97,  // 132: openetl.api.v1.PlanOperator.partitioning:type_name -> openetl.api.v1.Partitioning
-	100, // 133: openetl.api.v1.StreamSchema.columns:type_name -> openetl.api.v1.SchemaColumn
-	134, // 134: openetl.api.v1.StreamSchema.create_time:type_name -> google.protobuf.Timestamp
-	99,  // 135: openetl.api.v1.ListStreamSchemasResponse.stream_schemas:type_name -> openetl.api.v1.StreamSchema
-	134, // 136: openetl.api.v1.Checkpoint.commit_time:type_name -> google.protobuf.Timestamp
-	107, // 137: openetl.api.v1.Checkpoint.streams:type_name -> openetl.api.v1.CheckpointStream
-	143, // 138: openetl.api.v1.Checkpoint.usage:type_name -> openetl.api.v1.Usage
-	104, // 139: openetl.api.v1.Checkpoint.operators:type_name -> openetl.api.v1.OperatorStats
-	134, // 140: openetl.api.v1.OperatorStats.watermark:type_name -> google.protobuf.Timestamp
-	106, // 141: openetl.api.v1.OperatorStats.barrier_requests:type_name -> openetl.api.v1.StateRequests
-	106, // 142: openetl.api.v1.OperatorStats.read_requests:type_name -> openetl.api.v1.StateRequests
-	106, // 143: openetl.api.v1.OperatorStats.restore_requests:type_name -> openetl.api.v1.StateRequests
-	106, // 144: openetl.api.v1.OperatorStats.merge_write_requests:type_name -> openetl.api.v1.StateRequests
-	106, // 145: openetl.api.v1.OperatorStats.merge_read_requests:type_name -> openetl.api.v1.StateRequests
-	105, // 146: openetl.api.v1.OperatorStats.disk_reads:type_name -> openetl.api.v1.DiskReads
-	14,  // 147: openetl.api.v1.CheckpointStream.level:type_name -> openetl.api.v1.DeliveryLevel
-	14,  // 148: openetl.api.v1.CheckpointStream.planned_level:type_name -> openetl.api.v1.DeliveryLevel
-	103, // 149: openetl.api.v1.ListCheckpointsResponse.checkpoints:type_name -> openetl.api.v1.Checkpoint
-	134, // 150: openetl.api.v1.Hold.start_time:type_name -> google.protobuf.Timestamp
-	111, // 151: openetl.api.v1.Hold.cause:type_name -> openetl.api.v1.HoldCause
-	112, // 152: openetl.api.v1.Hold.refused:type_name -> openetl.api.v1.HoldRefusal
-	113, // 153: openetl.api.v1.Hold.ways_out:type_name -> openetl.api.v1.HoldWayOut
-	19,  // 154: openetl.api.v1.HoldCause.kind:type_name -> openetl.api.v1.HoldCause.Kind
-	20,  // 155: openetl.api.v1.HoldWayOut.action:type_name -> openetl.api.v1.HoldWayOut.Action
-	110, // 156: openetl.api.v1.ListHoldsResponse.holds:type_name -> openetl.api.v1.Hold
-	110, // 157: openetl.api.v1.ReleaseHoldResponse.hold:type_name -> openetl.api.v1.Hold
-	110, // 158: openetl.api.v1.DiscardHoldResponse.hold:type_name -> openetl.api.v1.Hold
-	121, // 159: openetl.api.v1.QuarantineFile.causes:type_name -> openetl.api.v1.QuarantineCause
-	134, // 160: openetl.api.v1.QuarantineFile.commit_time:type_name -> google.protobuf.Timestamp
-	134, // 161: openetl.api.v1.ListQuarantineRequest.since:type_name -> google.protobuf.Timestamp
-	120, // 162: openetl.api.v1.ListQuarantineResponse.files:type_name -> openetl.api.v1.QuarantineFile
-	54,  // 163: openetl.api.v1.PipelineStream.ColumnsEntry.value:type_name -> openetl.api.v1.PipelineColumn
-	58,  // 164: openetl.api.v1.PipelineService.GetPipeline:input_type -> openetl.api.v1.GetPipelineRequest
-	60,  // 165: openetl.api.v1.PipelineService.ListPipelines:input_type -> openetl.api.v1.ListPipelinesRequest
-	62,  // 166: openetl.api.v1.PipelineService.DeletePipeline:input_type -> openetl.api.v1.DeletePipelineRequest
-	64,  // 167: openetl.api.v1.PipelineService.PausePipeline:input_type -> openetl.api.v1.PausePipelineRequest
-	72,  // 168: openetl.api.v1.PipelineService.ResumePipeline:input_type -> openetl.api.v1.ResumePipelineRequest
-	74,  // 169: openetl.api.v1.PipelineService.RemovePipelineOverride:input_type -> openetl.api.v1.RemovePipelineOverrideRequest
-	70,  // 170: openetl.api.v1.PipelineService.RescalePipeline:input_type -> openetl.api.v1.RescalePipelineRequest
-	66,  // 171: openetl.api.v1.PipelineService.ResetPipeline:input_type -> openetl.api.v1.ResetPipelineRequest
-	68,  // 172: openetl.api.v1.PipelineService.RewindPipeline:input_type -> openetl.api.v1.RewindPipelineRequest
-	76,  // 173: openetl.api.v1.PipelineService.SyncPipeline:input_type -> openetl.api.v1.SyncPipelineRequest
-	78,  // 174: openetl.api.v1.PipelineService.ListPipelineVersions:input_type -> openetl.api.v1.ListPipelineVersionsRequest
-	80,  // 175: openetl.api.v1.PipelineService.GetPipelineVersion:input_type -> openetl.api.v1.GetPipelineVersionRequest
-	82,  // 176: openetl.api.v1.PipelineService.GetPipelinePlan:input_type -> openetl.api.v1.GetPipelinePlanRequest
-	90,  // 177: openetl.api.v1.PipelineService.PreflightPipeline:input_type -> openetl.api.v1.PreflightPipelineRequest
-	101, // 178: openetl.api.v1.PipelineService.ListStreamSchemas:input_type -> openetl.api.v1.ListStreamSchemasRequest
-	108, // 179: openetl.api.v1.PipelineService.ListCheckpoints:input_type -> openetl.api.v1.ListCheckpointsRequest
-	114, // 180: openetl.api.v1.PipelineService.ListHolds:input_type -> openetl.api.v1.ListHoldsRequest
-	116, // 181: openetl.api.v1.PipelineService.ReleaseHold:input_type -> openetl.api.v1.ReleaseHoldRequest
-	118, // 182: openetl.api.v1.PipelineService.DiscardHold:input_type -> openetl.api.v1.DiscardHoldRequest
-	122, // 183: openetl.api.v1.PipelineService.ListQuarantine:input_type -> openetl.api.v1.ListQuarantineRequest
-	124, // 184: openetl.api.v1.PipelineService.ReadQuarantineFile:input_type -> openetl.api.v1.ReadQuarantineFileRequest
-	59,  // 185: openetl.api.v1.PipelineService.GetPipeline:output_type -> openetl.api.v1.GetPipelineResponse
-	61,  // 186: openetl.api.v1.PipelineService.ListPipelines:output_type -> openetl.api.v1.ListPipelinesResponse
-	63,  // 187: openetl.api.v1.PipelineService.DeletePipeline:output_type -> openetl.api.v1.DeletePipelineResponse
-	65,  // 188: openetl.api.v1.PipelineService.PausePipeline:output_type -> openetl.api.v1.PausePipelineResponse
-	73,  // 189: openetl.api.v1.PipelineService.ResumePipeline:output_type -> openetl.api.v1.ResumePipelineResponse
-	75,  // 190: openetl.api.v1.PipelineService.RemovePipelineOverride:output_type -> openetl.api.v1.RemovePipelineOverrideResponse
-	71,  // 191: openetl.api.v1.PipelineService.RescalePipeline:output_type -> openetl.api.v1.RescalePipelineResponse
-	67,  // 192: openetl.api.v1.PipelineService.ResetPipeline:output_type -> openetl.api.v1.ResetPipelineResponse
-	69,  // 193: openetl.api.v1.PipelineService.RewindPipeline:output_type -> openetl.api.v1.RewindPipelineResponse
-	77,  // 194: openetl.api.v1.PipelineService.SyncPipeline:output_type -> openetl.api.v1.SyncPipelineResponse
-	79,  // 195: openetl.api.v1.PipelineService.ListPipelineVersions:output_type -> openetl.api.v1.ListPipelineVersionsResponse
-	81,  // 196: openetl.api.v1.PipelineService.GetPipelineVersion:output_type -> openetl.api.v1.GetPipelineVersionResponse
-	83,  // 197: openetl.api.v1.PipelineService.GetPipelinePlan:output_type -> openetl.api.v1.GetPipelinePlanResponse
-	91,  // 198: openetl.api.v1.PipelineService.PreflightPipeline:output_type -> openetl.api.v1.PreflightPipelineResponse
-	102, // 199: openetl.api.v1.PipelineService.ListStreamSchemas:output_type -> openetl.api.v1.ListStreamSchemasResponse
-	109, // 200: openetl.api.v1.PipelineService.ListCheckpoints:output_type -> openetl.api.v1.ListCheckpointsResponse
-	115, // 201: openetl.api.v1.PipelineService.ListHolds:output_type -> openetl.api.v1.ListHoldsResponse
-	117, // 202: openetl.api.v1.PipelineService.ReleaseHold:output_type -> openetl.api.v1.ReleaseHoldResponse
-	119, // 203: openetl.api.v1.PipelineService.DiscardHold:output_type -> openetl.api.v1.DiscardHoldResponse
-	123, // 204: openetl.api.v1.PipelineService.ListQuarantine:output_type -> openetl.api.v1.ListQuarantineResponse
-	125, // 205: openetl.api.v1.PipelineService.ReadQuarantineFile:output_type -> openetl.api.v1.ReadQuarantineFileResponse
-	185, // [185:206] is the sub-list for method output_type
-	164, // [164:185] is the sub-list for method input_type
-	164, // [164:164] is the sub-list for extension type_name
-	164, // [164:164] is the sub-list for extension extendee
-	0,   // [0:164] is the sub-list for field type_name
+	17,  // 127: openetl.api.v1.StreamPlan.dedupe:type_name -> openetl.api.v1.ApplyDedupe
+	12,  // 128: openetl.api.v1.StreamPlan.write:type_name -> openetl.api.v1.WriteMode
+	5,   // 129: openetl.api.v1.StreamPlan.type_changes:type_name -> openetl.api.v1.TypeChanges
+	98,  // 130: openetl.api.v1.StreamPlan.partitioning:type_name -> openetl.api.v1.Partitioning
+	99,  // 131: openetl.api.v1.StreamPlan.operators:type_name -> openetl.api.v1.PlanOperator
+	18,  // 132: openetl.api.v1.Partitioning.kind:type_name -> openetl.api.v1.PartitioningKind
+	19,  // 133: openetl.api.v1.PlanOperator.kind:type_name -> openetl.api.v1.PlanOperatorKind
+	98,  // 134: openetl.api.v1.PlanOperator.partitioning:type_name -> openetl.api.v1.Partitioning
+	101, // 135: openetl.api.v1.StreamSchema.columns:type_name -> openetl.api.v1.SchemaColumn
+	135, // 136: openetl.api.v1.StreamSchema.create_time:type_name -> google.protobuf.Timestamp
+	100, // 137: openetl.api.v1.ListStreamSchemasResponse.stream_schemas:type_name -> openetl.api.v1.StreamSchema
+	135, // 138: openetl.api.v1.Checkpoint.commit_time:type_name -> google.protobuf.Timestamp
+	108, // 139: openetl.api.v1.Checkpoint.streams:type_name -> openetl.api.v1.CheckpointStream
+	144, // 140: openetl.api.v1.Checkpoint.usage:type_name -> openetl.api.v1.Usage
+	105, // 141: openetl.api.v1.Checkpoint.operators:type_name -> openetl.api.v1.OperatorStats
+	135, // 142: openetl.api.v1.OperatorStats.watermark:type_name -> google.protobuf.Timestamp
+	107, // 143: openetl.api.v1.OperatorStats.barrier_requests:type_name -> openetl.api.v1.StateRequests
+	107, // 144: openetl.api.v1.OperatorStats.read_requests:type_name -> openetl.api.v1.StateRequests
+	107, // 145: openetl.api.v1.OperatorStats.restore_requests:type_name -> openetl.api.v1.StateRequests
+	107, // 146: openetl.api.v1.OperatorStats.merge_write_requests:type_name -> openetl.api.v1.StateRequests
+	107, // 147: openetl.api.v1.OperatorStats.merge_read_requests:type_name -> openetl.api.v1.StateRequests
+	106, // 148: openetl.api.v1.OperatorStats.disk_reads:type_name -> openetl.api.v1.DiskReads
+	14,  // 149: openetl.api.v1.CheckpointStream.level:type_name -> openetl.api.v1.DeliveryLevel
+	14,  // 150: openetl.api.v1.CheckpointStream.planned_level:type_name -> openetl.api.v1.DeliveryLevel
+	104, // 151: openetl.api.v1.ListCheckpointsResponse.checkpoints:type_name -> openetl.api.v1.Checkpoint
+	135, // 152: openetl.api.v1.Hold.start_time:type_name -> google.protobuf.Timestamp
+	112, // 153: openetl.api.v1.Hold.cause:type_name -> openetl.api.v1.HoldCause
+	113, // 154: openetl.api.v1.Hold.refused:type_name -> openetl.api.v1.HoldRefusal
+	114, // 155: openetl.api.v1.Hold.ways_out:type_name -> openetl.api.v1.HoldWayOut
+	20,  // 156: openetl.api.v1.HoldCause.kind:type_name -> openetl.api.v1.HoldCauseKind
+	21,  // 157: openetl.api.v1.HoldWayOut.action:type_name -> openetl.api.v1.HoldWayOutAction
+	111, // 158: openetl.api.v1.ListHoldsResponse.holds:type_name -> openetl.api.v1.Hold
+	111, // 159: openetl.api.v1.ReleaseHoldResponse.hold:type_name -> openetl.api.v1.Hold
+	111, // 160: openetl.api.v1.DiscardHoldResponse.hold:type_name -> openetl.api.v1.Hold
+	122, // 161: openetl.api.v1.QuarantineFile.causes:type_name -> openetl.api.v1.QuarantineCause
+	135, // 162: openetl.api.v1.QuarantineFile.commit_time:type_name -> google.protobuf.Timestamp
+	135, // 163: openetl.api.v1.ListQuarantineRequest.since:type_name -> google.protobuf.Timestamp
+	121, // 164: openetl.api.v1.ListQuarantineResponse.files:type_name -> openetl.api.v1.QuarantineFile
+	55,  // 165: openetl.api.v1.PipelineStream.ColumnsEntry.value:type_name -> openetl.api.v1.PipelineColumn
+	59,  // 166: openetl.api.v1.PipelineService.GetPipeline:input_type -> openetl.api.v1.GetPipelineRequest
+	61,  // 167: openetl.api.v1.PipelineService.ListPipelines:input_type -> openetl.api.v1.ListPipelinesRequest
+	63,  // 168: openetl.api.v1.PipelineService.DeletePipeline:input_type -> openetl.api.v1.DeletePipelineRequest
+	65,  // 169: openetl.api.v1.PipelineService.PausePipeline:input_type -> openetl.api.v1.PausePipelineRequest
+	73,  // 170: openetl.api.v1.PipelineService.ResumePipeline:input_type -> openetl.api.v1.ResumePipelineRequest
+	75,  // 171: openetl.api.v1.PipelineService.RemovePipelineOverride:input_type -> openetl.api.v1.RemovePipelineOverrideRequest
+	71,  // 172: openetl.api.v1.PipelineService.RescalePipeline:input_type -> openetl.api.v1.RescalePipelineRequest
+	67,  // 173: openetl.api.v1.PipelineService.ResetPipeline:input_type -> openetl.api.v1.ResetPipelineRequest
+	69,  // 174: openetl.api.v1.PipelineService.RewindPipeline:input_type -> openetl.api.v1.RewindPipelineRequest
+	77,  // 175: openetl.api.v1.PipelineService.SyncPipeline:input_type -> openetl.api.v1.SyncPipelineRequest
+	79,  // 176: openetl.api.v1.PipelineService.ListPipelineVersions:input_type -> openetl.api.v1.ListPipelineVersionsRequest
+	81,  // 177: openetl.api.v1.PipelineService.GetPipelineVersion:input_type -> openetl.api.v1.GetPipelineVersionRequest
+	83,  // 178: openetl.api.v1.PipelineService.GetPipelinePlan:input_type -> openetl.api.v1.GetPipelinePlanRequest
+	91,  // 179: openetl.api.v1.PipelineService.PreflightPipeline:input_type -> openetl.api.v1.PreflightPipelineRequest
+	102, // 180: openetl.api.v1.PipelineService.ListStreamSchemas:input_type -> openetl.api.v1.ListStreamSchemasRequest
+	109, // 181: openetl.api.v1.PipelineService.ListCheckpoints:input_type -> openetl.api.v1.ListCheckpointsRequest
+	115, // 182: openetl.api.v1.PipelineService.ListHolds:input_type -> openetl.api.v1.ListHoldsRequest
+	117, // 183: openetl.api.v1.PipelineService.ReleaseHold:input_type -> openetl.api.v1.ReleaseHoldRequest
+	119, // 184: openetl.api.v1.PipelineService.DiscardHold:input_type -> openetl.api.v1.DiscardHoldRequest
+	123, // 185: openetl.api.v1.PipelineService.ListQuarantine:input_type -> openetl.api.v1.ListQuarantineRequest
+	125, // 186: openetl.api.v1.PipelineService.ReadQuarantineFile:input_type -> openetl.api.v1.ReadQuarantineFileRequest
+	60,  // 187: openetl.api.v1.PipelineService.GetPipeline:output_type -> openetl.api.v1.GetPipelineResponse
+	62,  // 188: openetl.api.v1.PipelineService.ListPipelines:output_type -> openetl.api.v1.ListPipelinesResponse
+	64,  // 189: openetl.api.v1.PipelineService.DeletePipeline:output_type -> openetl.api.v1.DeletePipelineResponse
+	66,  // 190: openetl.api.v1.PipelineService.PausePipeline:output_type -> openetl.api.v1.PausePipelineResponse
+	74,  // 191: openetl.api.v1.PipelineService.ResumePipeline:output_type -> openetl.api.v1.ResumePipelineResponse
+	76,  // 192: openetl.api.v1.PipelineService.RemovePipelineOverride:output_type -> openetl.api.v1.RemovePipelineOverrideResponse
+	72,  // 193: openetl.api.v1.PipelineService.RescalePipeline:output_type -> openetl.api.v1.RescalePipelineResponse
+	68,  // 194: openetl.api.v1.PipelineService.ResetPipeline:output_type -> openetl.api.v1.ResetPipelineResponse
+	70,  // 195: openetl.api.v1.PipelineService.RewindPipeline:output_type -> openetl.api.v1.RewindPipelineResponse
+	78,  // 196: openetl.api.v1.PipelineService.SyncPipeline:output_type -> openetl.api.v1.SyncPipelineResponse
+	80,  // 197: openetl.api.v1.PipelineService.ListPipelineVersions:output_type -> openetl.api.v1.ListPipelineVersionsResponse
+	82,  // 198: openetl.api.v1.PipelineService.GetPipelineVersion:output_type -> openetl.api.v1.GetPipelineVersionResponse
+	84,  // 199: openetl.api.v1.PipelineService.GetPipelinePlan:output_type -> openetl.api.v1.GetPipelinePlanResponse
+	92,  // 200: openetl.api.v1.PipelineService.PreflightPipeline:output_type -> openetl.api.v1.PreflightPipelineResponse
+	103, // 201: openetl.api.v1.PipelineService.ListStreamSchemas:output_type -> openetl.api.v1.ListStreamSchemasResponse
+	110, // 202: openetl.api.v1.PipelineService.ListCheckpoints:output_type -> openetl.api.v1.ListCheckpointsResponse
+	116, // 203: openetl.api.v1.PipelineService.ListHolds:output_type -> openetl.api.v1.ListHoldsResponse
+	118, // 204: openetl.api.v1.PipelineService.ReleaseHold:output_type -> openetl.api.v1.ReleaseHoldResponse
+	120, // 205: openetl.api.v1.PipelineService.DiscardHold:output_type -> openetl.api.v1.DiscardHoldResponse
+	124, // 206: openetl.api.v1.PipelineService.ListQuarantine:output_type -> openetl.api.v1.ListQuarantineResponse
+	126, // 207: openetl.api.v1.PipelineService.ReadQuarantineFile:output_type -> openetl.api.v1.ReadQuarantineFileResponse
+	187, // [187:208] is the sub-list for method output_type
+	166, // [166:187] is the sub-list for method input_type
+	166, // [166:166] is the sub-list for extension type_name
+	166, // [166:166] is the sub-list for extension extendee
+	0,   // [0:166] is the sub-list for field type_name
 }
 
 func init() { file_openetl_api_v1_pipeline_proto_init() }
@@ -10180,7 +10273,7 @@ func file_openetl_api_v1_pipeline_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_openetl_api_v1_pipeline_proto_rawDesc), len(file_openetl_api_v1_pipeline_proto_rawDesc)),
-			NumEnums:      21,
+			NumEnums:      22,
 			NumMessages:   113,
 			NumExtensions: 0,
 			NumServices:   1,

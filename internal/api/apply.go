@@ -73,7 +73,7 @@ func (s *Server) Apply(ctx context.Context, req *connect.Request[apiv1.ApplyRequ
 			continue
 		}
 		if err := authorize(ctx, "connectors.apply", ""); err != nil {
-			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s: %w", d.GetReference(), errors.Unwrap(err)))
+			return nil, prefixed(d.GetReference(), err)
 		}
 	}
 	reqDocs, err := s.resolveReferences(ctx, req.Msg.GetDocuments())
@@ -87,7 +87,7 @@ func (s *Server) Apply(ctx context.Context, req *connect.Request[apiv1.ApplyRequ
 		origins[i] = cmp.Or(d.GetOrigin(), fmt.Sprintf("document %d", i+1))
 		doc, err := spec.Parse(d.GetContent())
 		if err != nil {
-			return nil, invalid("%s: %v", origins[i], err)
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s: %v", origins[i], err)
 		}
 		var key string
 		switch {
@@ -100,7 +100,7 @@ func (s *Server) Apply(ctx context.Context, req *connect.Request[apiv1.ApplyRequ
 			key = doc.Kind + "/" + doc.Workspace + "/" + doc.Name
 		}
 		if j, ok := seen[key]; ok {
-			return nil, invalid("%s and %s both define %s %s", origins[j], origins[i], doc.Kind, doc.Name)
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s and %s both define %s %s", origins[j], origins[i], doc.Kind, doc.Name)
 		}
 		seen[key] = i
 		docs[i] = doc
@@ -117,7 +117,7 @@ func (s *Server) Apply(ctx context.Context, req *connect.Request[apiv1.ApplyRequ
 			perm, ws = "connectors.apply", ""
 		}
 		if err := authorize(ctx, perm, ws); err != nil {
-			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s: %w", origins[i], errors.Unwrap(err)))
+			return nil, prefixed(origins[i], err)
 		}
 	}
 	if err := s.pinBinaries(ctx, docs, origins); err != nil {
@@ -218,7 +218,7 @@ func (s *Server) Apply(ctx context.Context, req *connect.Request[apiv1.ApplyRequ
 	for _, sc := range scheds {
 		if err := s.runs(ctx, sc); err != nil {
 			s.log().Error("schedule update failed", "pipeline", sc.pipelineID, "err", err)
-			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the definitions were stored, but what runs a pipeline couldn't be updated; apply again: %w", err))
+			return nil, fail(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, "the definitions were stored, but what runs a pipeline couldn't be updated; apply again: %w", err)
 		}
 	}
 	return connect.NewResponse(res), nil
@@ -275,7 +275,7 @@ func auditApplied(ctx context.Context, res *apiv1.ApplyResponse) {
 func (s *Server) workspace(ctx context.Context, q *db.Queries, name string) (uuid.UUID, error) {
 	ws, err := q.GetWorkspace(ctx, db.GetWorkspaceParams{OrgID: s.Tenant.Org, Name: name})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, invalid("workspace %q doesn't exist", name)
+		return uuid.Nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "workspace %q doesn't exist", name)
 	}
 	return ws.ID, err
 }
@@ -352,7 +352,7 @@ func (s *Server) applyConnector(ctx context.Context, q *db.Queries, doc *spec.Do
 		connector = v.Digest
 	}
 	if doc.Connector.GetAws() != nil && connectorhost.Builtin(kind, name) {
-		return nil, invalid("%s %s: aws applies only to connectors that run as their own process, and %s is built into openetld", kind, doc.Name, name)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s %s: aws applies only to connectors that run as their own process, and %s is built into openetld", kind, doc.Name, name)
 	}
 	b, err := s.bind(kind, name, v, doc.Connector.GetConfig())
 	if err != nil {
@@ -445,14 +445,14 @@ func (s *Server) pin(ctx context.Context, q *db.Queries, p *apiv1.PipelineSpec, 
 	var err error
 	v.src, err = q.GetSource(ctx, db.GetSourceParams{OrgID: s.Tenant.Org, WorkspaceID: wsID, Name: p.GetSource().GetRef()})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, invalid("source %q doesn't exist in workspace %q", p.GetSource().GetRef(), workspace)
+		return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "source %q doesn't exist in workspace %q", p.GetSource().GetRef(), workspace)
 	}
 	if err != nil {
 		return nil, err
 	}
 	v.dst, err = q.GetDestination(ctx, db.GetDestinationParams{OrgID: s.Tenant.Org, WorkspaceID: wsID, Name: p.GetDestination().GetRef()})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, invalid("destination %q doesn't exist in workspace %q", p.GetDestination().GetRef(), workspace)
+		return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "destination %q doesn't exist in workspace %q", p.GetDestination().GetRef(), workspace)
 	}
 	if err != nil {
 		return nil, err
@@ -478,7 +478,7 @@ func (s *Server) pin(ctx context.Context, q *db.Queries, p *apiv1.PipelineSpec, 
 		name := step.GetDbt().GetProject()
 		proj, err := q.ShareDbtProject(ctx, db.ShareDbtProjectParams{OrgID: s.Tenant.Org, WorkspaceID: wsID, Name: name})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, invalid("dbt project %q doesn't exist in workspace %q", name, workspace)
+			return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "dbt project %q doesn't exist in workspace %q", name, workspace)
 		}
 		if err != nil {
 			return nil, err
@@ -494,9 +494,9 @@ func (s *Server) pin(ctx context.Context, q *db.Queries, p *apiv1.PipelineSpec, 
 	if a := p.GetSparkAccess(); a != nil {
 		switch {
 		case a.GetEmrRole() != "" && !kinds[true]:
-			return nil, invalid("sparkAccess.emrRole is for EMR clusters, and the pipeline uses none")
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "sparkAccess.emrRole is for EMR clusters, and the pipeline uses none")
 		case a.GetKeys() != nil && !kinds[false]:
-			return nil, invalid("sparkAccess.keys are for clusters other than EMR's, and the pipeline uses only EMR's; give it emrRole")
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "sparkAccess.keys are for clusters other than EMR's, and the pipeline uses only EMR's; give it emrRole")
 		}
 		keys = a.GetKeys()
 	}
@@ -512,7 +512,7 @@ func (s *Server) pin(ctx context.Context, q *db.Queries, p *apiv1.PipelineSpec, 
 		}
 	}
 	if _, err := q.GetDataPlane(ctx, db.GetDataPlaneParams{OrgID: s.Tenant.Org, ID: v.dataPlane}); errors.Is(err, pgx.ErrNoRows) {
-		return nil, invalid("data plane %q doesn't exist", v.dataPlane)
+		return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "data plane %q doesn't exist", v.dataPlane)
 	} else if err != nil {
 		return nil, err
 	}

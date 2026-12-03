@@ -268,12 +268,12 @@ func (r *reporter) close(grace time.Duration) {
 	r.cancel()
 }
 
-var holdKinds = map[checkpoint.HoldKind]apiv1.HoldCause_Kind{
-	checkpoint.HoldPolicy:      apiv1.HoldCause_KIND_POLICY,
-	checkpoint.HoldRefused:     apiv1.HoldCause_KIND_REFUSED,
-	checkpoint.HoldFixed:       apiv1.HoldCause_KIND_FIXED,
-	checkpoint.HoldColumnLimit: apiv1.HoldCause_KIND_COLUMN_LIMIT,
-	checkpoint.HoldGroup:       apiv1.HoldCause_KIND_GROUP,
+var holdKinds = map[checkpoint.HoldKind]apiv1.HoldCauseKind{
+	checkpoint.HoldPolicy:      apiv1.HoldCauseKind_HOLD_CAUSE_KIND_POLICY,
+	checkpoint.HoldRefused:     apiv1.HoldCauseKind_HOLD_CAUSE_KIND_REFUSED,
+	checkpoint.HoldFixed:       apiv1.HoldCauseKind_HOLD_CAUSE_KIND_FIXED,
+	checkpoint.HoldColumnLimit: apiv1.HoldCauseKind_HOLD_CAUSE_KIND_COLUMN_LIMIT,
+	checkpoint.HoldGroup:       apiv1.HoldCauseKind_HOLD_CAUSE_KIND_GROUP,
 }
 
 func holdCause(c *checkpoint.HoldCause) *apiv1.HoldCause {

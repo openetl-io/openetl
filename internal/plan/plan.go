@@ -149,7 +149,23 @@ func Deletes(p *apiv1.PipelineSpec) destination.DeleteMode {
 // destination's. A Spark or Flink transform's outputs take the
 // destination's, and a SQL transform's those of the stream they replace.
 func TypeChanges(p *apiv1.PipelineSpec, ps *apiv1.PipelineStream) bool {
-	return cmp.Or(ps.GetTypeChanges(), p.GetDestination().GetTypeChanges()) == apiv1.TypeChanges_TYPE_CHANGES_ALLOW
+	return typeChanges(p, ps) == apiv1.TypeChanges_TYPE_CHANGES_ALLOW
+}
+
+// typeChanges is TypeChanges as the plan has it: refuse where neither says.
+func typeChanges(p *apiv1.PipelineSpec, ps *apiv1.PipelineStream) apiv1.TypeChanges {
+	return cmp.Or(ps.GetTypeChanges(), p.GetDestination().GetTypeChanges(), apiv1.TypeChanges_TYPE_CHANGES_REFUSE)
+}
+
+// apiDedupe is d as the API has it.
+func apiDedupe(d destination.Dedupe) apiv1.ApplyDedupe {
+	switch d {
+	case destination.DedupeEpoch:
+		return apiv1.ApplyDedupe_APPLY_DEDUPE_EPOCH
+	case destination.DedupeTarget:
+		return apiv1.ApplyDedupe_APPLY_DEDUPE_TARGET
+	}
+	return apiv1.ApplyDedupe_APPLY_DEDUPE_NONE
 }
 
 // typeChangeWarnings say what typeChanges: allow lets through, and when the
@@ -507,8 +523,8 @@ func PipelineSQL(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, caps destination.
 			warnings = append(warnings, &apiv1.PlanWarning{Stream: name, Message: w})
 		}
 		warnings = append(warnings, volatileWarnings(s.cs, s.ps, versions || rehashed)...)
-		sp := &apiv1.StreamPlan{Name: name, Level: levels[p.Level], Dedupe: p.Dedupe != destination.DedupeNone, Collapse: p.Collapse, Reason: p.Why,
-			Write: apiWriteMode(mode), TypeChanges: TypeChanges(spec, s.ps), Table: spec.GetDestination().GetTables()[name]}
+		sp := &apiv1.StreamPlan{Name: name, Level: levels[p.Level], Dedupe: apiDedupe(p.Dedupe), Collapse: p.Collapse, Reason: p.Why,
+			Write: apiWriteMode(mode), TypeChanges: typeChanges(spec, s.ps), Table: spec.GetDestination().GetTables()[name]}
 		w := WriterOperator(s.cs.GetPrimaryKey(), oneLane)
 		w.Need.KeyGroups = versions
 		sp.Partitioning, sp.Operators = Place(sourceOf(spec, s.cs, s.ps), w).API()
@@ -523,7 +539,8 @@ func PipelineSQL(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, caps destination.
 			d := o.Delivery()
 			ds = append(ds, d)
 			p := delivery.PlanStream(caps, d, settings.Require)
-			sp := &apiv1.StreamPlan{Name: o.Name, Level: levels[p.Level], Reason: p.Why, Write: apiWriteMode(o.Mode), TypeChanges: TypeChanges(spec, nil)}
+			sp := &apiv1.StreamPlan{Name: o.Name, Level: levels[p.Level], Dedupe: apiDedupe(p.Dedupe), Reason: p.Why, Write: apiWriteMode(o.Mode),
+				TypeChanges: typeChanges(spec, nil)}
 			// The user's code gives its outputs no partitioning.
 			sp.Partitioning, sp.Operators = Place(Partitioning{}, WriterOperator(o.PrimaryKey, oneLane)).API()
 			plans = append(plans, sp)
@@ -539,8 +556,8 @@ func PipelineSQL(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, caps destination.
 			d := o.Delivery()
 			ds = append(ds, d)
 			p := delivery.PlanStream(caps, d, settings.Require)
-			sp := &apiv1.StreamPlan{Name: o.Name, Level: levels[p.Level], Reason: p.Why, Write: apiWriteMode(o.Mode), TypeChanges: TypeChanges(spec, o.Spec),
-				Table: spec.GetDestination().GetTables()[o.Name]}
+			sp := &apiv1.StreamPlan{Name: o.Name, Level: levels[p.Level], Dedupe: apiDedupe(p.Dedupe), Reason: p.Why, Write: apiWriteMode(o.Mode),
+				TypeChanges: typeChanges(spec, o.Spec), Table: spec.GetDestination().GetTables()[o.Name]}
 			st := answer.Statements[i]
 			sp.Partitioning, sp.Operators = StatementPath(statementSource(spec, cat, st), st, o.PrimaryKey, oneLane).API()
 			plans = append(plans, sp)

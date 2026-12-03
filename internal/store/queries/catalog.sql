@@ -16,6 +16,11 @@ SELECT * FROM connector_sources WHERE org_id = @org_id AND name = @name;
 SELECT s.*, (SELECT count(*) FROM connector_catalog c WHERE c.org_id = s.org_id AND c.source = s.name)::int AS packages
 FROM connector_sources s WHERE s.org_id = @org_id ORDER BY s.name;
 
+-- name: ListConnectorSourcesPage :many
+-- The sources after @after, by name.
+SELECT s.*, (SELECT count(*) FROM connector_catalog c WHERE c.org_id = s.org_id AND c.source = s.name)::int AS packages
+FROM connector_sources s WHERE s.org_id = @org_id AND s.name > @after ORDER BY s.name LIMIT @max_rows;
+
 -- name: DeleteConnectorSource :execrows
 DELETE FROM connector_sources WHERE org_id = @org_id AND name = @name;
 
@@ -66,22 +71,34 @@ DELETE FROM connector_catalog
 WHERE org_id = @org_id AND source = @source AND NOT (package = ANY(@keep::text[]));
 
 -- name: ListCatalog :many
--- Each package with the highest version the org has applied, if any.
+-- Each package with the highest version the org has applied, if any, by
+-- package and source, after (after_package, after_source).
 SELECT c.*, s.official AS official_source,
     (SELECT coalesce(array_agg(v.version), '{}')::text[] FROM connector_versions v WHERE v.org_id = c.org_id AND v.name = c.package) AS applied
 FROM connector_catalog c
 JOIN connector_sources s ON s.org_id = c.org_id AND s.name = c.source
-WHERE c.org_id = @org_id
-ORDER BY c.package, c.source;
+WHERE c.org_id = @org_id AND (c.package, c.source) > (@after_package::text, @after_source::text)
+ORDER BY c.package, c.source
+LIMIT @max_rows;
 
 -- name: ListManualConnectorVersions :many
--- Every applied version of the packages no connected source lists, with its
--- roles.
+-- Every applied version, with its roles, of the packages no connected source
+-- lists: of the first @max_names of them after @after, by name, or of only
+-- @only if it's set.
+WITH names AS (
+    SELECT DISTINCT v.name FROM connector_versions v
+    WHERE v.org_id = @org_id AND v.name > @after
+      AND (sqlc.narg('only')::text IS NULL OR v.name = sqlc.narg('only'))
+      AND NOT EXISTS (SELECT 1 FROM connector_catalog c WHERE c.org_id = v.org_id AND c.package = v.name)
+    ORDER BY v.name
+    LIMIT @max_names
+)
 SELECT v.*,
     (SELECT coalesce(array_agg(r.role ORDER BY r.role), '{}')::text[] FROM connector_roles r
      WHERE r.org_id = v.org_id AND r.name = v.name AND r.version = v.version) AS roles
 FROM connector_versions v
-WHERE v.org_id = @org_id AND NOT EXISTS (SELECT 1 FROM connector_catalog c WHERE c.org_id = v.org_id AND c.package = v.name)
+JOIN names n ON n.name = v.name
+WHERE v.org_id = @org_id
 ORDER BY v.name, v.version;
 
 -- name: GetCatalogPackage :one

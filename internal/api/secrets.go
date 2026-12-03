@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -32,7 +31,7 @@ func (s *Server) parseSecretName(ctx context.Context, name string) (ws string, w
 		return "", uuid.Nil, "", err
 	}
 	if !spec.ValidName(secret) {
-		return "", uuid.Nil, "", invalid("secret name %q must be lowercase letters, digits and dashes", secret)
+		return "", uuid.Nil, "", fail(apiv1.ErrorReason_INVALID_NAME, "secret name %q must be lowercase letters, digits and dashes", secret)
 	}
 	wsID, err = s.wsID(ctx, ws)
 	return ws, wsID, secret, err
@@ -176,7 +175,7 @@ func (s *Server) UpdateSecret(ctx context.Context, req *connect.Request[apiv1.Up
 	case len(v) > maxSecretSize:
 		return nil, invalid("%s: a secret's value is at most %d KiB", in.GetName(), maxSecretSize>>10)
 	case s.Secrets == nil:
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this server has no secrets key (--secrets-key), so it can't store secrets' values"))
+		return nil, fail(apiv1.ErrorReason_SERVER_NOT_CONFIGURED, "this server has no secrets key (--secrets-key), so it can't store secrets' values")
 	}
 	if ref == nil {
 		// So that sealing in the transaction neither takes a second connection
@@ -211,7 +210,7 @@ func (s *Server) UpdateSecret(ctx context.Context, req *connect.Request[apiv1.Up
 			res.Created = true
 			err = q.InsertSecret(ctx, db.InsertSecretParams{OrgID: s.Tenant.Org, WorkspaceID: wsID, ID: id, Name: name, Ciphertext: sealed, Ref: ref})
 			if store.IsUniqueViolation(err) {
-				return connect.NewError(connect.CodeAborted, fmt.Errorf("%s was created at the same time; try again", in.GetName()))
+				return fail(apiv1.ErrorReason_CONCURRENT_CHANGE, "%s was created at the same time; try again", in.GetName())
 			}
 			if err != nil {
 				return err
@@ -267,7 +266,7 @@ func (s *Server) DeleteSecret(ctx context.Context, req *connect.Request[apiv1.De
 			return err
 		}
 		if u := users[name]; len(u) > 0 {
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s is used by %s", req.Msg.GetName(), strings.Join(u, ", ")))
+			return inUseBy(req.Msg.GetName(), u)
 		}
 		return q.DeleteSecret(ctx, db.DeleteSecretParams{OrgID: s.Tenant.Org, ID: cur.ID})
 	})
@@ -322,7 +321,7 @@ func bindSecrets(config *structpb.Struct, props []string, known bool) ([]string,
 			secret := slices.Contains(props, path)
 			switch {
 			case !ok && secret:
-				return nil, invalid("config.%s is a secret, so the config names it as {secret: NAME}; store its value with openetl secret set NAME", path)
+				return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "config.%s is a secret, so the config names it as {secret: NAME}; store its value with openetl secret set NAME", path)
 			case !ok || known && !secret:
 				if sv := v.GetStructValue(); sv != nil {
 					inner, err := walk(sv, path+".")
@@ -333,7 +332,7 @@ func bindSecrets(config *structpb.Struct, props []string, known bool) ([]string,
 				}
 				continue
 			case !spec.ValidName(name):
-				return nil, invalid("config.%s: secret name %q must be lowercase letters, digits and dashes", path, name)
+				return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "config.%s: secret name %q must be lowercase letters, digits and dashes", path, name)
 			}
 			names = append(names, name)
 			out.Fields[k] = structpb.NewStringValue("secret")
@@ -360,7 +359,7 @@ func (s *Server) checkSecretsExist(ctx context.Context, q *db.Queries, wsID uuid
 	}
 	for _, n := range names {
 		if !slices.Contains(found, n) {
-			return invalid("secret %q doesn't exist in workspace %q; set it with openetl secret set %s", n, workspace, n)
+			return fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "secret %q doesn't exist in workspace %q; set it with openetl secret set %s", n, workspace, n)
 		}
 	}
 	return nil
@@ -389,7 +388,7 @@ func (s *Server) resolveSecrets(ctx context.Context, what string, wsID uuid.UUID
 		}
 		r, ok := byName[name]
 		if !ok {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s names secret %q, which doesn't exist", what, name))
+			return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "%s names secret %q, which doesn't exist", what, name)
 		}
 		secret := resourceName(r.Workspace, "secrets", r.Name)
 		audit(ctx).touched(secret)
@@ -398,7 +397,7 @@ func (s *Server) resolveSecrets(ctx context.Context, what string, wsID uuid.UUID
 			continue
 		}
 		if s.Secrets == nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s names secrets, but this server has no secrets key (--secrets-key)", what))
+			return nil, fail(apiv1.ErrorReason_SERVER_NOT_CONFIGURED, "%s names secrets, but this server has no secrets key (--secrets-key)", what)
 		}
 		value, err := s.Secrets.Open(ctx, s.Tenant.Org, secrets.AAD(s.Tenant.Org, wsID, r.ID), r.Ciphertext)
 		if err != nil {

@@ -41,7 +41,7 @@ func (s *Server) ResetPipeline(ctx context.Context, req *connect.Request[apiv1.R
 	}
 	spec := out.GetSpec()
 	if spec.GetTransform().GetFlink() != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s's Flink job keeps state of its own, which a reset wouldn't; delete the pipeline and apply it again to read from the start", out.GetName()))
+		return nil, fail(apiv1.ErrorReason_RESET_NOT_SUPPORTED, "%s's Flink job keeps state of its own, which a reset wouldn't; delete the pipeline and apply it again to read from the start", out.GetName())
 	}
 	if named := spec.GetSource().GetStreams(); len(named) > 0 {
 		for _, st := range streams {
@@ -72,7 +72,7 @@ func (s *Server) RewindPipeline(ctx context.Context, req *connect.Request[apiv1.
 		return nil, err
 	}
 	if out.GetSpec().GetTransform().GetFlink() != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s's Flink job restores from its own checkpoint, which goes with the latest one; delete the pipeline and apply it again to read from the start", out.GetName()))
+		return nil, fail(apiv1.ErrorReason_RESET_NOT_SUPPORTED, "%s's Flink job restores from its own checkpoint, which goes with the latest one; delete the pipeline and apply it again to read from the start", out.GetName())
 	}
 	if err := s.request(ctx, ws, p, requestRewind, []string{}, ""); err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func (s *Server) refreshContinuous(ctx context.Context, p db.Pipeline, spec *api
 		return nil
 	}
 	if err := s.Schedules.Refresh(ctx, s.Tenant.Org.String(), p.ID.String()); err != nil {
-		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("the request was stored, but the pipeline's run couldn't be told; it takes it when it next starts: %w", err))
+		return fail(apiv1.ErrorReason_ORCHESTRATION_UNAVAILABLE, "the request was stored, but the pipeline's run couldn't be told; it takes it when it next starts: %w", err)
 	}
 	return nil
 }
@@ -160,7 +160,7 @@ func (s *Server) ReportRewind(ctx context.Context, req *connect.Request[dataplan
 	m := req.Msg
 	id, err := uuid.Parse(m.GetPipelineId())
 	if err != nil {
-		return nil, invalid("pipeline_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "pipeline_id: %v", err)
 	}
 	if err := s.pipelineOnDataPlane(ctx, id); err != nil {
 		return nil, err
@@ -193,7 +193,7 @@ func (s *Server) ReportRewind(ctx context.Context, req *connect.Request[dataplan
 			"approved": strconv.FormatBool(m.GetApproval() != ""),
 		},
 		Taken: []heal.Action{{
-			Kind: "rewind", State: "applied", Time: time.Now().UTC(),
+			Kind: heal.ActionRewind, State: "applied", Time: time.Now().UTC(),
 			Description: "Restarted from the checkpoint before the one that can't be read, which delivers its epoch again.",
 		}},
 		Sync: &sync.ID, Key: fmt.Sprintf("rewind/%d-g%d", u.GetEpoch(), u.GetGeneration()),
@@ -218,18 +218,18 @@ func (s *Server) ReportRetention(ctx context.Context, req *connect.Request[datap
 	m := req.Msg
 	id, err := uuid.Parse(m.GetPipelineId())
 	if err != nil {
-		return nil, invalid("pipeline_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "pipeline_id: %v", err)
 	}
 	if err := s.pipelineOnDataPlane(ctx, id); err != nil {
 		return nil, err
 	}
 	op, err := uuid.Parse(m.GetOperationId())
 	if err != nil {
-		return nil, invalid("operation_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "operation_id: %v", err)
 	}
 	row, err := s.Store.GetConnectorOp(ctx, db.GetConnectorOpParams{OrgID: s.Tenant.Org, ID: op, DataPlaneID: callerOf(ctx).dataPlane})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && (row.PipelineID == nil || *row.PipelineID != id) {
-		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the API sent no retention operation %s on pipeline %s to this data plane", op, id))
+		return nil, fail(apiv1.ErrorReason_WRONG_DATA_PLANE, "the API sent no retention operation %s on pipeline %s to this data plane", op, id)
 	}
 	if err != nil {
 		return nil, err

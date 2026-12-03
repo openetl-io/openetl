@@ -300,7 +300,7 @@ func (n *Notifier) send(ctx context.Context, r db.ClaimDeliveriesRow) outcome {
 	if err != nil {
 		return outcome{err: err.Error(), retry: true, local: true}
 	}
-	body, err := json.Marshal(events.Payload{Type: r.EventType, Timestamp: r.EventTime.UTC(), Data: r.EventData})
+	body, err := json.Marshal(events.Payload{ID: r.EventID.String(), Type: r.EventType, Timestamp: r.EventTime.UTC(), Data: r.EventData})
 	if err != nil {
 		return outcome{err: err.Error(), local: true}
 	}

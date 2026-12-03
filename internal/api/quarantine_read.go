@@ -53,7 +53,7 @@ func (s *Server) ReadQuarantineFile(ctx context.Context, req *connect.Request[ap
 		return nil, err
 	}
 	if s.Dispatch == nil {
-		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this server doesn't send work to runners"))
+		return nil, fail(apiv1.ErrorReason_SERVER_NOT_CONFIGURED, "this server doesn't send work to runners")
 	}
 	in := contract.ReadQuarantineInput{OrgID: s.Tenant.Org.String(), PipelineID: p.ID.String(), Path: path, Lines: limit}
 	ref := contract.WorkRef{OrgID: in.OrgID, ID: "quarantine/" + uuid.NewString()}
@@ -79,11 +79,11 @@ func (s *Server) ReadQuarantineFile(ctx context.Context, req *connect.Request[ap
 	}
 	switch {
 	case out.Code == contract.NoRunner:
-		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("no runner of data plane %q read the file within %s", p.DataPlaneID, contract.QuarantinePickup))
+		return nil, apiError(apiv1.ErrorReason_NO_RUNNER, map[string]string{"data_plane": p.DataPlaneID}, fmt.Errorf("no runner of data plane %q read the file within %s", p.DataPlaneID, contract.QuarantinePickup))
 	case out.Code == errs.ConfigInvalid.String():
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(out.Message))
+		return nil, apiError(apiv1.ErrorReason_FILE_UNREADABLE, nil, errors.New(out.Message))
 	case out.Code != "" || out.Cancelled:
-		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("reading the file failed: %s", out.Message))
+		return nil, fail(apiv1.ErrorReason_DATA_PLANE_UNAVAILABLE, "reading the file failed: %s", out.Message)
 	}
 	var res contract.ReadQuarantineResult
 	if err := json.Unmarshal(out.Result, &res); err != nil {
@@ -111,7 +111,7 @@ func (s *Server) awaitWork(ctx context.Context, ref contract.WorkRef, wait time.
 		}
 		select {
 		case <-ctx.Done():
-			return contract.WorkOutcome{}, connect.NewError(connect.CodeDeadlineExceeded, fmt.Errorf("the read of the file didn't finish within %s", wait))
+			return contract.WorkOutcome{}, fail(apiv1.ErrorReason_DATA_PLANE_TIMEOUT, "the read of the file didn't finish within %s", wait)
 		case <-t.C:
 		}
 	}

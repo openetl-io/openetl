@@ -70,7 +70,7 @@ func (s *Server) getSync(ctx context.Context, name string) (string, db.GetSyncRo
 	pipeline, id, ok := strings.Cut(name, "/syncs/")
 	sync, err := uuid.Parse(id)
 	if !ok || err != nil || sync.String() != id {
-		return "", db.GetSyncRow{}, invalid("name %q isn't workspaces/{workspace}/pipelines/{pipeline}/syncs/{sync}", name)
+		return "", db.GetSyncRow{}, fail(apiv1.ErrorReason_INVALID_NAME, "name %q isn't workspaces/{workspace}/pipelines/{pipeline}/syncs/{sync}", name)
 	}
 	_, p, err := s.getPipeline(ctx, pipeline)
 	if err != nil {
@@ -158,6 +158,9 @@ func (s *Server) syncsOut(ctx context.Context, pipeline string, rows []db.GetSyn
 		out[i].Streams = byRun[r.RunID]
 		out[i].Progress = progressByRun[r.RunID]
 		out[i].Attempts = attemptsOf[r.ID]
+		if as := out[i].Attempts; out[i].State == apiv1.SyncState_SYNC_STATE_FAILED && len(as) > 0 {
+			out[i].Code = as[len(as)-1].GetCode()
+		}
 		if t, ok := lastCommit[r.RunID]; ok {
 			out[i].LastCommitTime = timestamppb.New(t)
 		}
@@ -224,7 +227,7 @@ func (s *Server) ListSyncs(ctx context.Context, req *connect.Request[apiv1.ListS
 		t, err1 := time.Parse(time.RFC3339Nano, at)
 		u, err2 := uuid.Parse(id)
 		if err1 != nil || err2 != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		params.BeforeTime, params.BeforeID = &t, u
 	}
@@ -254,16 +257,22 @@ func (s *Server) ReadSyncLog(ctx context.Context, req *connect.Request[apiv1.Rea
 	if err != nil {
 		return nil, err
 	}
-	in := contract.ReadLogsInput{DataPlane: r.DataPlaneID, OrgID: s.Tenant.Org.String(), PipelineID: r.PipelineID.String(), SyncID: r.ID.String()}
+	if req.Msg.GetPageSize() < 0 {
+		return nil, invalid("page_size must not be negative")
+	}
+	in := contract.ReadLogsInput{
+		DataPlane: r.DataPlaneID, OrgID: s.Tenant.Org.String(), PipelineID: r.PipelineID.String(), SyncID: r.ID.String(),
+		MaxLines: int(req.Msg.GetPageSize()),
+	}
 	if t := req.Msg.GetPageToken(); t != "" {
 		b, err := base64.RawURLEncoding.DecodeString(t)
 		if err != nil || json.Unmarshal(b, &in.After) != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 	}
 	res := &apiv1.ReadSyncLogResponse{}
 	if s.Logs == nil {
-		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this server can't read logs"))
+		return nil, fail(apiv1.ErrorReason_SERVER_NOT_CONFIGURED, "this server can't read logs")
 	}
 	out, err := s.Logs.ReadLogs(ctx, in)
 	if err != nil {
@@ -287,15 +296,15 @@ func logsError(err error, dp string) error {
 	if f, ok := errors.AsType[*orchestration.Failure](err); ok {
 		switch f.Code {
 		case errs.ConfigInvalid.String():
-			return connect.NewError(connect.CodeInvalidArgument, errors.New(f.Message))
+			return apiError(apiv1.ErrorReason_INVALID_PAGE_TOKEN, nil, errors.New(f.Message))
 		case contract.NoRunner:
-			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("no runner of data plane %q read the log within %s", dp, contract.LogsPickup))
+			return apiError(apiv1.ErrorReason_NO_RUNNER, map[string]string{"data_plane": dp}, fmt.Errorf("no runner of data plane %q read the log within %s", dp, contract.LogsPickup))
 		}
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return connect.NewError(connect.CodeUnavailable, fmt.Errorf("reading the log failed: %w", err))
+	return fail(apiv1.ErrorReason_DATA_PLANE_UNAVAILABLE, "reading the log failed: %w", err)
 }
 
 // logEntry parses a line from slog's JSON handler. A line that isn't JSON

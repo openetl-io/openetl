@@ -54,7 +54,8 @@ func toIncident(pipeline string, r db.Incident) (*apiv1.Incident, error) {
 	}
 	for _, a := range actions {
 		out.Actions = append(out.Actions, &apiv1.HealAction{
-			Kind:        apiv1.HealActionKind(apiv1.HealActionKind_value["HEAL_ACTION_KIND_"+strings.ToUpper(a.Kind)]),
+			Id:          a.ID,
+			Kind:        healActionKind(a.Kind),
 			State:       apiv1.HealActionState(apiv1.HealActionState_value["HEAL_ACTION_STATE_"+strings.ToUpper(a.State)]),
 			Description: a.Description,
 			Time:        timestamppb.New(a.Time),
@@ -63,13 +64,18 @@ func toIncident(pipeline string, r db.Incident) (*apiv1.Incident, error) {
 	return out, nil
 }
 
+// healActionKind is a heal.Action's kind as the API has it.
+func healActionKind(kind string) apiv1.HealActionKind {
+	return apiv1.HealActionKind(apiv1.HealActionKind_value["HEAL_ACTION_KIND_"+strings.ToUpper(kind)])
+}
+
 // getIncident returns the incident named
 // workspaces/{w}/pipelines/{p}/incidents/{i}, and its pipeline's name.
 func (s *Server) getIncident(ctx context.Context, name string) (string, db.Incident, error) {
 	pipeline, id, ok := strings.Cut(name, "/incidents/")
 	inc, err := uuid.Parse(id)
 	if !ok || err != nil || inc.String() != id {
-		return "", db.Incident{}, invalid("name %q isn't workspaces/{workspace}/pipelines/{pipeline}/incidents/{incident}", name)
+		return "", db.Incident{}, fail(apiv1.ErrorReason_INVALID_NAME, "name %q isn't workspaces/{workspace}/pipelines/{pipeline}/incidents/{incident}", name)
 	}
 	_, p, err := s.getPipeline(ctx, pipeline)
 	if err != nil {
@@ -125,7 +131,7 @@ func (s *Server) ListIncidents(ctx context.Context, req *connect.Request[apiv1.L
 		t, err1 := time.Parse(time.RFC3339Nano, at)
 		u, err2 := uuid.Parse(last)
 		if err1 != nil || err2 != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		params.BeforeTime, params.BeforeID = &t, u
 	}
@@ -163,7 +169,7 @@ func (s *Server) ResolveIncident(ctx context.Context, req *connect.Request[apiv1
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(req.Msg.GetName()+" is resolved already"))
+		return nil, fail(apiv1.ErrorReason_INCIDENT_RESOLVED, "%s is resolved already", req.Msg.GetName())
 	}
 	if err != nil {
 		return nil, err
@@ -179,7 +185,7 @@ func (s *Server) ReportAttemptFailure(ctx context.Context, req *connect.Request[
 	m := req.Msg
 	id, err := uuid.Parse(m.GetPipelineId())
 	if err != nil {
-		return nil, invalid("pipeline_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "pipeline_id: %v", err)
 	}
 	if err := s.pipelineOnDataPlane(ctx, id); err != nil {
 		return nil, err

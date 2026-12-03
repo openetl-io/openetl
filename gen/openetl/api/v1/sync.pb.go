@@ -196,7 +196,11 @@ type Sync struct {
 	LastAttemptError string                 `protobuf:"bytes,13,opt,name=last_attempt_error,json=lastAttemptError,proto3" json:"last_attempt_error,omitempty"`
 	LastAttemptTime  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=last_attempt_time,json=lastAttemptTime,proto3" json:"last_attempt_time,omitempty"`
 	// Its attempts in order, with what each was sized at and used.
-	Attempts      []*SyncAttempt `protobuf:"bytes,15,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	Attempts []*SyncAttempt `protobuf:"bytes,15,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	// The taxonomy code it failed with, such as SCHEMA_DRIFT: its last
+	// attempt's, as its runner reported it. Empty unless it failed, and where
+	// its last attempt didn't fail, as when a post-sync step did.
+	Code          string `protobuf:"bytes,16,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -334,6 +338,13 @@ func (x *Sync) GetAttempts() []*SyncAttempt {
 		return x.Attempts
 	}
 	return nil
+}
+
+func (x *Sync) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
 }
 
 // SyncAttempt is one attempt of a sync, or one job of a continuous run.
@@ -1091,7 +1102,10 @@ type ReadSyncLogRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// From the last page; unset for the start.
-	PageToken     string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// At most this many entries. 0: as many as fit; a page holds at most
+	// 256 KiB of the log, and at least one entry.
+	PageSize      int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1138,6 +1152,13 @@ func (x *ReadSyncLogRequest) GetPageToken() string {
 		return x.PageToken
 	}
 	return ""
+}
+
+func (x *ReadSyncLogRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
 }
 
 type ReadSyncLogResponse struct {
@@ -1289,7 +1310,7 @@ var File_openetl_api_v1_sync_proto protoreflect.FileDescriptor
 
 const file_openetl_api_v1_sync_proto_rawDesc = "" +
 	"\n" +
-	"\x19openetl/api/v1/sync.proto\x12\x0eopenetl.api.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xba\x05\n" +
+	"\x19openetl/api/v1/sync.proto\x12\x0eopenetl.api.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xce\x05\n" +
 	"\x04Sync\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12/\n" +
@@ -1310,7 +1331,8 @@ const file_openetl_api_v1_sync_proto_rawDesc = "" +
 	"\x0ffailed_attempts\x18\f \x01(\x05R\x0efailedAttempts\x12,\n" +
 	"\x12last_attempt_error\x18\r \x01(\tR\x10lastAttemptError\x12F\n" +
 	"\x11last_attempt_time\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x0flastAttemptTime\x127\n" +
-	"\battempts\x18\x0f \x03(\v2\x1b.openetl.api.v1.SyncAttemptR\battempts\"\xe3\x02\n" +
+	"\battempts\x18\x0f \x03(\v2\x1b.openetl.api.v1.SyncAttemptR\battempts\x12\x12\n" +
+	"\x04code\x18\x10 \x01(\tR\x04code\"\xe3\x02\n" +
 	"\vSyncAttempt\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\x05R\aattempt\x12+\n" +
 	"\x04size\x18\x02 \x01(\v2\x17.openetl.api.v1.JobSizeR\x04size\x12>\n" +
@@ -1376,11 +1398,12 @@ const file_openetl_api_v1_sync_proto_rawDesc = "" +
 	"\x0eGetSyncRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\";\n" +
 	"\x0fGetSyncResponse\x12(\n" +
-	"\x04sync\x18\x01 \x01(\v2\x14.openetl.api.v1.SyncR\x04sync\"G\n" +
+	"\x04sync\x18\x01 \x01(\v2\x14.openetl.api.v1.SyncR\x04sync\"d\n" +
 	"\x12ReadSyncLogRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x02 \x01(\tR\tpageToken\"q\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\"q\n" +
 	"\x13ReadSyncLogResponse\x122\n" +
 	"\aentries\x18\x01 \x03(\v2\x18.openetl.api.v1.LogEntryR\aentries\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd9\x01\n" +

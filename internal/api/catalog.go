@@ -21,6 +21,7 @@ import (
 	"github.com/openetl-io/openetl/internal/connectorhost/external"
 	"github.com/openetl-io/openetl/internal/oci"
 	"github.com/openetl-io/openetl/internal/pkgcatalog"
+	"github.com/openetl-io/openetl/internal/platform/ints"
 	"github.com/openetl-io/openetl/internal/spec"
 	"github.com/openetl-io/openetl/internal/store/db"
 	"github.com/openetl-io/openetl/sdk/go/configschema"
@@ -41,7 +42,7 @@ type PackageOptions struct {
 // catalog is the org's catalog, reached through q.
 func (s *Server) catalog(q *db.Queries) (*pkgcatalog.Catalog, error) {
 	if s.Downloads == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this server doesn't reach registries or GitHub"))
+		return nil, fail(apiv1.ErrorReason_SERVER_NOT_CONFIGURED, "this server doesn't reach registries or GitHub")
 	}
 	return &pkgcatalog.Catalog{
 		Queries: q, Org: s.Tenant.Org, Secrets: s.Secrets, HTTP: s.Downloads,
@@ -64,11 +65,11 @@ func (s *Server) applyConnectorSource(ctx context.Context, q *db.Queries, doc *s
 		r, err := q.GetSecret(ctx, db.GetSecretParams{OrgID: s.Tenant.Org, WorkspaceID: wsID, Name: secret})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
-			return nil, invalid("secret %s doesn't exist; set it with openetl secret set", sp.GetSecret())
+			return nil, fail(apiv1.ErrorReason_REFERENCE_NOT_FOUND, "secret %s doesn't exist; set it with openetl secret set", sp.GetSecret())
 		case err != nil:
 			return nil, err
 		case r.Ref != nil:
-			return nil, invalid("secret %s is a reference that runners read, and the control plane lists sources with it, so it must hold its value", sp.GetSecret())
+			return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "secret %s is a reference that runners read, and the control plane lists sources with it, so it must hold its value", sp.GetSecret())
 		}
 	}
 	cur, err := q.GetConnectorSource(ctx, db.GetConnectorSourceParams{OrgID: s.Tenant.Org, Name: doc.Name})
@@ -77,7 +78,7 @@ func (s *Server) applyConnectorSource(ctx context.Context, q *db.Queries, doc *s
 		res.Action = apiv1.ApplyAction_APPLY_ACTION_UNCHANGED
 		return res, nil
 	case err == nil && cur.Official && cur.Url != sp.GetUrl():
-		return nil, invalid("%s is the official connectors' source, whose URL doesn't change; delete it to stop listing them", res.Name)
+		return nil, fail(apiv1.ErrorReason_INVALID_DOCUMENT, "%s is the official connectors' source, whose URL doesn't change; delete it to stop listing them", res.Name)
 	case err != nil && !errors.Is(err, pgx.ErrNoRows):
 		return nil, err
 	}
@@ -121,19 +122,38 @@ func (s *Server) listSourcesSoon(names []string) {
 	}
 }
 
-func (s *Server) ListConnectorSources(ctx context.Context, _ *connect.Request[apiv1.ListConnectorSourcesRequest]) (*connect.Response[apiv1.ListConnectorSourcesResponse], error) {
-	sources, err := s.connectorSources(ctx)
+func (s *Server) ListConnectorSources(ctx context.Context, req *connect.Request[apiv1.ListConnectorSourcesRequest]) (*connect.Response[apiv1.ListConnectorSourcesResponse], error) {
+	after, n, err := page(req.Msg.GetPageSize(), req.Msg.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.ListConnectorSourcesResponse{Sources: sources}), nil
+	rows, err := s.Store.ListConnectorSourcesPage(ctx, db.ListConnectorSourcesPageParams{OrgID: s.Tenant.Org, After: after, MaxRows: n})
+	if err != nil {
+		return nil, err
+	}
+	res := &apiv1.ListConnectorSourcesResponse{}
+	if len(rows) == int(n) {
+		rows = rows[:n-1]
+		res.NextPageToken = nextToken(rows[len(rows)-1].Name)
+	}
+	all := make([]db.ListConnectorSourcesRow, len(rows))
+	for i, r := range rows {
+		all[i] = db.ListConnectorSourcesRow(r)
+	}
+	res.Sources = connectorSourcesOut(all)
+	return connect.NewResponse(res), nil
 }
 
+// connectorSources is every connector source of the org.
 func (s *Server) connectorSources(ctx context.Context) ([]*apiv1.ConnectorSource, error) {
 	rows, err := s.Store.ListConnectorSources(ctx, s.Tenant.Org)
 	if err != nil {
 		return nil, err
 	}
+	return connectorSourcesOut(rows), nil
+}
+
+func connectorSourcesOut(rows []db.ListConnectorSourcesRow) []*apiv1.ConnectorSource {
 	out := make([]*apiv1.ConnectorSource, len(rows))
 	for i, r := range rows {
 		cs := &apiv1.ConnectorSource{
@@ -148,13 +168,13 @@ func (s *Server) connectorSources(ctx context.Context) ([]*apiv1.ConnectorSource
 		}
 		out[i] = cs
 	}
-	return out, nil
+	return out
 }
 
 func (s *Server) DeleteConnectorSource(ctx context.Context, req *connect.Request[apiv1.DeleteConnectorSourceRequest]) (*connect.Response[apiv1.DeleteConnectorSourceResponse], error) {
 	name, ok := strings.CutPrefix(req.Msg.GetName(), "connectorSources/")
 	if !ok || !spec.ValidName(name) {
-		return nil, invalid("name %q isn't connectorSources/{source}", req.Msg.GetName())
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "name %q isn't connectorSources/{source}", req.Msg.GetName())
 	}
 	audit(ctx).touched(req.Msg.GetName())
 	n, err := s.Store.DeleteConnectorSource(ctx, db.DeleteConnectorSourceParams{OrgID: s.Tenant.Org, Name: name})
@@ -202,18 +222,54 @@ func catalogPackage(r db.GetCatalogPackageRow) *apiv1.CatalogPackage {
 	return p
 }
 
-func (s *Server) ListCatalog(ctx context.Context, _ *connect.Request[apiv1.ListCatalogRequest]) (*connect.Response[apiv1.ListCatalogResponse], error) {
-	rows, err := s.Store.ListCatalog(ctx, s.Tenant.Org)
+// ListCatalog lists the connected sources' packages, by package and then
+// source, and then the manual ones, by package. A page token is
+// "c PACKAGE SOURCE" after a source's package, and "m PACKAGE" after a
+// manual one, or "m " before the first.
+func (s *Server) ListCatalog(ctx context.Context, req *connect.Request[apiv1.ListCatalogRequest]) (*connect.Response[apiv1.ListCatalogResponse], error) {
+	after, n, err := page(req.Msg.GetPageSize(), req.Msg.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
+	phase, key, _ := strings.Cut(after, " ")
 	out := &apiv1.ListCatalogResponse{}
-	for _, r := range rows {
-		out.Packages = append(out.Packages, catalogPackage(db.GetCatalogPackageRow(r)))
+	switch phase {
+	case "", "c":
+		pkg, source, ok := strings.Cut(key, " ")
+		if phase == "c" && !ok {
+			return nil, badPageToken()
+		}
+		rows, err := s.Store.ListCatalog(ctx, db.ListCatalogParams{OrgID: s.Tenant.Org, AfterPackage: pkg, AfterSource: source, MaxRows: n})
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == int(n) {
+			rows = rows[:n-1]
+			last := rows[len(rows)-1]
+			out.NextPageToken = nextToken("c " + last.Package + " " + last.Source)
+		}
+		for _, r := range rows {
+			out.Packages = append(out.Packages, catalogPackage(db.GetCatalogPackageRow(r)))
+		}
+		if out.NextPageToken != "" {
+			return connect.NewResponse(out), nil
+		}
+		key = ""
+	case "m":
+	default:
+		return nil, badPageToken()
 	}
-	manual, err := s.manualPackages(ctx)
+	left := n - ints.Int32(len(out.Packages))
+	manual, err := s.manualPackages(ctx, key, nil, left)
 	if err != nil {
 		return nil, err
+	}
+	if len(manual) == int(left) {
+		manual = manual[:left-1]
+		if len(manual) > 0 {
+			key = manual[len(manual)-1].GetPackage()
+		}
+		out.NextPageToken = nextToken("m " + key)
 	}
 	out.Packages = append(out.Packages, manual...)
 	return connect.NewResponse(out), nil
@@ -224,9 +280,10 @@ func (s *Server) ListCatalog(ctx context.Context, _ *connect.Request[apiv1.ListC
 const manualSource = "-"
 
 // manualPackages are the packages the org has applied that no connected
-// source lists, each at its highest applied version, sorted by name.
-func (s *Server) manualPackages(ctx context.Context) ([]*apiv1.CatalogPackage, error) {
-	rows, err := s.Store.ListManualConnectorVersions(ctx, s.Tenant.Org)
+// source lists, each at its highest applied version, sorted by name: the
+// first limit after after, or only one if it's set.
+func (s *Server) manualPackages(ctx context.Context, after string, only *string, limit int32) ([]*apiv1.CatalogPackage, error) {
+	rows, err := s.Store.ListManualConnectorVersions(ctx, db.ListManualConnectorVersionsParams{OrgID: s.Tenant.Org, After: after, Only: only, MaxNames: limit})
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +316,7 @@ func (s *Server) manualPackages(ctx context.Context) ([]*apiv1.CatalogPackage, e
 // manualCatalogPackage is a manual package with its roles' config fields,
 // from what the org applied.
 func (s *Server) manualCatalogPackage(ctx context.Context, name string) (*connect.Response[apiv1.GetCatalogPackageResponse], error) {
-	manual, err := s.manualPackages(ctx)
+	manual, err := s.manualPackages(ctx, "", &name, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +348,7 @@ func (s *Server) manualCatalogPackage(ctx context.Context, name string) (*connec
 func (s *Server) GetCatalogPackage(ctx context.Context, req *connect.Request[apiv1.GetCatalogPackageRequest]) (*connect.Response[apiv1.GetCatalogPackageResponse], error) {
 	parts := strings.Split(req.Msg.GetName(), "/")
 	if len(parts) != 4 || parts[0] != "catalog" || (parts[1] != manualSource && !spec.ValidName(parts[1])) || !spec.ValidPackageName(parts[2]+"/"+parts[3]) {
-		return nil, invalid("name %q isn't catalog/{source}/{owner}/{name}", req.Msg.GetName())
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "name %q isn't catalog/{source}/{owner}/{name}", req.Msg.GetName())
 	}
 	if parts[1] == manualSource {
 		return s.manualCatalogPackage(ctx, parts[2]+"/"+parts[3])
@@ -310,7 +367,7 @@ func (s *Server) GetCatalogPackage(ctx context.Context, req *connect.Request[api
 	}
 	doc, err := c.Descriptor(ctx, r)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s's descriptor: %w", r.Reference, err))
+		return nil, fail(apiv1.ErrorReason_REGISTRY_UNAVAILABLE, "%s's descriptor: %w", r.Reference, err)
 	}
 	for _, role := range doc.Descriptor.Kinds() {
 		r := configForm(doc.Descriptor.Roles[role])
@@ -407,7 +464,7 @@ func (s *Server) GetFetchCredential(ctx context.Context, req *connect.Request[da
 	c := &pkgcatalog.Catalog{Queries: s.Store.Queries, Org: s.Tenant.Org, Secrets: s.Secrets}
 	cred, err := c.Credential(ctx, u)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, apiError(apiv1.ErrorReason_FETCH_CREDENTIAL_UNAVAILABLE, nil, err)
 	}
 	if cred.Source != "" {
 		audit(ctx).touched(sourceName(cred.Source))

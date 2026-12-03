@@ -107,11 +107,13 @@
   "payload": {
     "full": {
       "data": "data",
+      "id": "id",
       "timestamp": "2026-01-02T03:04:05.000000006Z",
       "type": "type"
     },
     "zero": {
       "data": null,
+      "id": "",
       "timestamp": "0001-01-01T00:00:00Z",
       "type": ""
     }
@@ -160,7 +162,7 @@
     "full": {
       "lagSeconds": 93.5,
       "pipeline": "pipeline",
-      "since": "2026-01-02T03:04:05.000000006Z",
+      "sinceTime": "2026-01-02T03:04:05.000000006Z",
       "stream": "stream",
       "sync": "sync",
       "thresholdSeconds": 42.5
@@ -168,7 +170,7 @@
     "zero": {
       "lagSeconds": 0,
       "pipeline": "",
-      "since": "0001-01-01T00:00:00Z",
+      "sinceTime": "0001-01-01T00:00:00Z",
       "sync": "",
       "thresholdSeconds": 0
     }
@@ -217,7 +219,7 @@
     "full": {
       "lagSeconds": 93.5,
       "pipeline": "pipeline",
-      "since": "2026-01-02T03:04:05.000000006Z",
+      "sinceTime": "2026-01-02T03:04:05.000000006Z",
       "stream": "stream",
       "sync": "sync",
       "thresholdSeconds": 42.5
@@ -225,7 +227,7 @@
     "zero": {
       "lagSeconds": 0,
       "pipeline": "",
-      "since": "0001-01-01T00:00:00Z",
+      "sinceTime": "0001-01-01T00:00:00Z",
       "sync": "",
       "thresholdSeconds": 0
     }
@@ -236,7 +238,11 @@
       "fromLanes": 72,
       "lanes": 3,
       "pipeline": "pipeline",
-      "size": "size",
+      "size": {
+        "cpuMillis": 63,
+        "memoryBytes": 38,
+        "preset": "size.preset"
+      },
       "version": "version"
     },
     "zero": {

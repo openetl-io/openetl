@@ -15,6 +15,7 @@ import { QueryError } from "@/components/query-error";
 import { PageHeader } from "@/components/page-header";
 import { RelativeTime } from "@/components/relative-time";
 import { AccessService, Role, type Principal, type RunnerToken } from "@/gen/openetl/api/v1/access_pb";
+import { useAllPages } from "@/hooks/use-all-pages";
 import { dateOf } from "@/lib/format";
 import { useListFilter } from "@/lib/list-filter";
 import { lastSegment } from "@/lib/names";
@@ -121,8 +122,8 @@ function Principals() {
 }
 
 function PlaneTokens({ plane }: { plane: string }) {
-  const tokens = useQuery(AccessService.method.listRunnerTokens, { parent: plane });
-  const rows = useMemo(() => tokens.data?.tokens ?? [], [tokens.data]);
+  const tokens = useAllPages(AccessService.method.listRunnerTokens, { parent: plane }, (r) => r.tokens);
+  const rows = useMemo(() => tokens.data ?? [], [tokens.data]);
   const columns = useMemo<ColumnDef<RunnerToken>[]>(
     () => [
       {
@@ -159,9 +160,9 @@ function PlaneTokens({ plane }: { plane: string }) {
 }
 
 function RunnerTokens() {
-  const planes = useQuery(AccessService.method.listDataPlanes, {});
+  const planes = useAllPages(AccessService.method.listDataPlanes, {}, (r) => r.dataPlanes);
   if (planes.error) return <QueryError title="Couldn't list data planes" error={planes.error} />;
-  return <div className="grid gap-8">{planes.data?.dataPlanes.map((p) => <PlaneTokens key={p.name} plane={p.name} />)}</div>;
+  return <div className="grid gap-8">{planes.data?.map((p) => <PlaneTokens key={p.name} plane={p.name} />)}</div>;
 }
 
 export function AccessPage() {

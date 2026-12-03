@@ -128,15 +128,21 @@ func Matches(patterns []string, typ string) bool {
 	return false
 }
 
-// Payload is a delivery's body, as Standard Webhooks lays it out.
+// Payload is a delivery's body, as Standard Webhooks lays it out, with the
+// event's ID, which webhook-id carries too.
 type Payload struct {
+	ID        string          `json:"id"`
 	Type      string          `json:"type"`
 	Timestamp time.Time       `json:"timestamp"`
 	Data      json.RawMessage `json:"data"`
 }
 
-// The data of each kind of event. Names are API resource names; times are
-// RFC 3339, durations seconds.
+// The data of each kind of event, in the dialect event.schema.json's page
+// describes: fields in lowerCamelCase, left out when empty unless required;
+// API resource names; times in RFC 3339, in fields whose names end in Time;
+// durations as numbers of seconds, in fields whose names end in Seconds;
+// counts as JSON numbers; values from a fixed list in lowercase snake_case,
+// and taxonomy codes as the taxonomy writes them, such as SCHEMA_DRIFT.
 
 // Sync is a sync's or a continuous pipeline's run's.
 type Sync struct {
@@ -165,10 +171,9 @@ type Pipeline struct {
 	// was for, and what it last failed with.
 	Connector string `json:"connector,omitempty"`
 	Error     string `json:"error,omitempty"`
-	// An override's spec field, and its value as JSON; empty once it's
-	// removed.
-	Field string `json:"field,omitempty"`
-	Value string `json:"value,omitempty"`
+	// An override's spec field, and its value; nil once it's removed.
+	Field string          `json:"field,omitempty"`
+	Value json.RawMessage `json:"value,omitempty"`
 	// The streams a reset reads again; empty for every stream.
 	Streams []string `json:"streams,omitempty"`
 }
@@ -179,7 +184,7 @@ type Lag struct {
 	Sync             string    `json:"sync"`
 	LagSeconds       float64   `json:"lagSeconds"`
 	ThresholdSeconds float64   `json:"thresholdSeconds"`
-	Since            time.Time `json:"since"`
+	SinceTime        time.Time `json:"sinceTime"`
 	// The stream furthest behind; empty for the whole read.
 	Stream string `json:"stream,omitempty"`
 }
@@ -191,12 +196,19 @@ type Rescale struct {
 	Version  string `json:"version"`
 	// api or autoscaler.
 	By string `json:"by"`
-	// The API's size, such as l or "3 vCPU, 6 GiB"; empty when it gives the
-	// spec back its say.
-	Size string `json:"size,omitempty"`
+	// The API's size; nil when it gives the spec back its say.
+	Size *JobSize `json:"size,omitempty"`
 	// The job loop's lanes, and those of the job it rescales.
 	Lanes     int `json:"lanes,omitempty"`
 	FromLanes int `json:"fromLanes,omitempty"`
+}
+
+// JobSize is the CPU and memory a job gets, as the API's JobSize has them.
+type JobSize struct {
+	// xs, s, m, l or xl, when the size is one; empty otherwise.
+	Preset      string `json:"preset,omitempty"`
+	CPUMillis   int64  `json:"cpuMillis"`
+	MemoryBytes int64  `json:"memoryBytes"`
 }
 
 // Quarantine is what a committed epoch quarantined of one stream, or of one

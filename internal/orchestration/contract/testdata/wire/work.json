@@ -520,6 +520,7 @@
         },
         "DataPlane": "DataPlane",
         "MaxBytes": 13,
+        "MaxLines": 90,
         "OrgID": "OrgID",
         "PipelineID": "PipelineID",
         "SyncID": "SyncID"

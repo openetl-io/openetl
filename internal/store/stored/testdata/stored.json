@@ -47,9 +47,9 @@
     "openetl.api.v1.DeliveryLevel": [
       "DELIVERY_LEVEL_UNSPECIFIED",
       "DELIVERY_LEVEL_AT_LEAST_ONCE",
+      "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
       "DELIVERY_LEVEL_EFFECTIVELY_ONCE",
-      "DELIVERY_LEVEL_EXACTLY_ONCE",
-      "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN"
+      "DELIVERY_LEVEL_EXACTLY_ONCE"
     ],
     "openetl.api.v1.HealMode": [
       "HEAL_MODE_UNSPECIFIED",
@@ -64,14 +64,14 @@
       "HELD_MODE_VALUE",
       "HELD_MODE_LAST"
     ],
-    "openetl.api.v1.HoldCause.Kind": [
-      "KIND_UNSPECIFIED",
-      "KIND_POLICY",
-      "KIND_REFUSED",
-      "KIND_FIXED",
-      "KIND_COLUMN_LIMIT",
-      "KIND_GROUP",
-      "KIND_VALUE"
+    "openetl.api.v1.HoldCauseKind": [
+      "HOLD_CAUSE_KIND_UNSPECIFIED",
+      "HOLD_CAUSE_KIND_POLICY",
+      "HOLD_CAUSE_KIND_REFUSED",
+      "HOLD_CAUSE_KIND_FIXED",
+      "HOLD_CAUSE_KIND_COLUMN_LIMIT",
+      "HOLD_CAUSE_KIND_GROUP",
+      "HOLD_CAUSE_KIND_VALUE"
     ],
     "openetl.api.v1.Infinity": [
       "INFINITY_UNSPECIFIED",
@@ -194,7 +194,7 @@
       "fix": "fix",
       "from": "from",
       "fromType": "from_type",
-      "kind": "KIND_VALUE",
+      "kind": "HOLD_CAUSE_KIND_VALUE",
       "policy": "policy",
       "refusal": "refusal",
       "sourceColumn": "source_column",
@@ -250,7 +250,7 @@
           "maxBytes": "2",
           "scope": "COMMIT_SCOPE_STREAM"
         },
-        "require": "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+        "require": "DELIVERY_LEVEL_EXACTLY_ONCE",
         "resumePointTimeout": "90s"
       },
       "destination": {
@@ -345,7 +345,7 @@
               "value": "value"
             },
             "name": "name",
-            "require": "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+            "require": "DELIVERY_LEVEL_EXACTLY_ONCE",
             "sync": "SYNC_MODE_STREAM",
             "timestamps": "TIMESTAMP_UNIT_NANOSECOND",
             "typeChanges": "TYPE_CHANGES_ALLOW",
@@ -383,7 +383,7 @@
               "primaryKey": [
                 "primary_key"
               ],
-              "require": "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+              "require": "DELIVERY_LEVEL_EXACTLY_ONCE",
               "write": "WRITE_MODE_MERGE"
             }
           ]
@@ -589,7 +589,7 @@
       "fix": "string",
       "from": "string",
       "fromType": "string",
-      "kind": "openetl.api.v1.HoldCause.Kind",
+      "kind": "openetl.api.v1.HoldCauseKind",
       "policy": "string",
       "refusal": "string",
       "sourceColumn": "string",

@@ -83,6 +83,15 @@ var schemaPages = []page{
 		description: "Every platform event's type, and every field of its data.",
 		about: []string{
 			"[Webhooks](../integrate/index.md#events-and-webhooks) deliver the events you choose, each as one `POST` with this JSON body. `type` says which section below applies to `data`.",
+			"Every event's JSON follows these rules:\n\n" +
+				"- Field names are in lowerCamelCase. A field that is not required is left out when it is empty, false or zero.\n" +
+				"- Resources are named by their API resource names, such as `workspaces/default/pipelines/shop`.\n" +
+				"- Times are RFC 3339 strings, in fields whose names end in `Time`. The top-level `timestamp` is the only other time, named as Standard Webhooks names it.\n" +
+				"- Durations are numbers of seconds, in fields whose names end in `Seconds`.\n" +
+				"- Counts, sizes and other integers are JSON numbers, such as `rows` and `memoryBytes`.\n" +
+				"- A value from a fixed list is a lowercase word, or lowercase words joined by `_`, such as `warning` or `crash_loop`. An error's taxonomy code is in uppercase, such as `SCHEMA_DRIFT`.\n" +
+				"- `details` maps names to strings.",
+			"OpenETL adds event types, fields and values to these lists. A receiver must ignore fields it does not know. It must also accept an event whose `type`, or a field's value, it does not know, such as a new `severity`. Answer such an event with a `2xx` status, or its delivery fails and is retried.",
 		},
 		source:   "internal/events/event.schema.json",
 		schema:   events.PayloadSchema,

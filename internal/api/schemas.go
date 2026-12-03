@@ -56,7 +56,7 @@ func describeSchema(stream string, raw []byte) (streamSchema, error) {
 func (s *Server) ReportSchemas(ctx context.Context, req *connect.Request[dataplanev1.ReportSchemasRequest]) (*connect.Response[dataplanev1.ReportSchemasResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetPipelineId())
 	if err != nil {
-		return nil, invalid("pipeline_id: %v", err)
+		return nil, fail(apiv1.ErrorReason_INVALID_NAME, "pipeline_id: %v", err)
 	}
 	if err := s.pipelineOnDataPlane(ctx, id); err != nil {
 		return nil, err
@@ -193,7 +193,7 @@ func (s *Server) ListStreamSchemas(ctx context.Context, req *connect.Request[api
 		parts := strings.Split(after, "\x00")
 		version, err := strconv.ParseInt(parts[len(parts)-1], 10, 32)
 		if len(parts) != 3 || (parts[0] != "i" && parts[0] != "o") || err != nil {
-			return nil, invalid("bad page_token")
+			return nil, badPageToken()
 		}
 		params.AfterInput, params.AfterStream, params.AfterVersion = parts[0] == "i", parts[1], int32(version)
 	}

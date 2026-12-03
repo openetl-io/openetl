@@ -45,9 +45,12 @@ INSERT INTO api_keys (org_id, id, principal_id, hash, prefix, expire_time)
 VALUES (@org_id, @id, @principal_id, @hash, @prefix, sqlc.narg('expire_time'));
 
 -- name: ListAPIKeys :many
+-- Oldest first, after the key (after_time, after_id) if given.
 SELECT id, prefix, expire_time, last_used_time, create_time FROM api_keys
 WHERE org_id = @org_id AND principal_id = @principal_id
-ORDER BY create_time, id;
+  AND (sqlc.narg('after_time')::timestamptz IS NULL OR (create_time, id) > (sqlc.narg('after_time'), @after_id::uuid))
+ORDER BY create_time, id
+LIMIT @max_rows;
 
 -- name: DeleteAPIKey :execrows
 DELETE FROM api_keys WHERE org_id = @org_id AND principal_id = @principal_id AND id = @id;
@@ -72,9 +75,12 @@ INSERT INTO runner_tokens (org_id, id, data_plane_id, hash, prefix)
 VALUES (@org_id, @id, @data_plane_id, @hash, @prefix);
 
 -- name: ListRunnerTokens :many
+-- Oldest first, after the token (after_time, after_id) if given.
 SELECT id, prefix, last_used_time, create_time FROM runner_tokens
 WHERE org_id = @org_id AND data_plane_id = @data_plane_id
-ORDER BY create_time, id;
+  AND (sqlc.narg('after_time')::timestamptz IS NULL OR (create_time, id) > (sqlc.narg('after_time'), @after_id::uuid))
+ORDER BY create_time, id
+LIMIT @max_rows;
 
 -- name: DeleteRunnerToken :execrows
 DELETE FROM runner_tokens WHERE org_id = @org_id AND data_plane_id = @data_plane_id AND id = @id;
@@ -114,7 +120,7 @@ SELECT
     ) AS on_data_plane;
 
 -- name: ListDataPlanes :many
-SELECT id, create_time FROM data_planes WHERE org_id = @org_id ORDER BY id;
+SELECT id, create_time FROM data_planes WHERE org_id = @org_id AND id > @after ORDER BY id LIMIT @max_rows;
 
 -- A user who may sign in, by email, with their password if they have one.
 -- name: GetSignIn :one

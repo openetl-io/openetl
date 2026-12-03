@@ -164,7 +164,7 @@ func slowDown(ctx context.Context, q *db.Queries, org uuid.UUID, t target, o Obs
 		}
 		if next := max(scale/2, minRateLimitScale); next < scale {
 			lowered = true
-			a := Action{Kind: "lower_rate_limit", State: "proposed", Time: now,
+			a := Action{Kind: ActionLowerRateLimit, State: "proposed", Time: now,
 				Description: fmt.Sprintf("Lower the source's rate limit to %s of what it declares, so it sends fewer requests; heal mode suggest doesn't.", fraction(next))}
 			if apply {
 				v := []byte(strconv.FormatFloat(next, 'f', -1, 64))
@@ -191,7 +191,7 @@ func slowDown(ctx context.Context, q *db.Queries, org uuid.UUID, t target, o Obs
 		}
 		next := min(cur*2, maxEvery)
 		if next > cur && (!lowered || o.Ran >= cur) {
-			a := Action{Kind: "widen_schedule", State: "proposed", Time: now,
+			a := Action{Kind: ActionWidenSchedule, State: "proposed", Time: now,
 				Description: fmt.Sprintf("Start syncs every %s instead of every %s, so the source gets fewer requests; heal mode suggest doesn't.", short(next), short(cur))}
 			if apply {
 				v, err := everyValue(next)
@@ -221,12 +221,12 @@ func setOverride(ctx context.Context, q *db.Queries, org uuid.UUID, t target, in
 	}); err != nil {
 		return err
 	}
-	return RecordOverride(ctx, q, org, t.workspaceID, t.workspace, t.pipeline, field, string(value), &inc.ID)
+	return RecordOverride(ctx, q, org, t.workspaceID, t.workspace, t.pipeline, field, value, &inc.ID)
 }
 
 // RecordOverride records pipeline.overridden for an override set to value,
-// or removed if value is empty.
-func RecordOverride(ctx context.Context, q *db.Queries, org, workspaceID uuid.UUID, workspace, pipeline, field, value string, incident *uuid.UUID) error {
+// as JSON, or removed if value is nil.
+func RecordOverride(ctx context.Context, q *db.Queries, org, workspaceID uuid.UUID, workspace, pipeline, field string, value []byte, incident *uuid.UUID) error {
 	name := "workspaces/" + workspace + "/pipelines/" + pipeline
 	data := events.Pipeline{Pipeline: name, Field: field, Value: value}
 	if incident != nil {
@@ -236,7 +236,7 @@ func RecordOverride(ctx context.Context, q *db.Queries, org, workspaceID uuid.UU
 	return err
 }
 
-// addActions records actions on inc.
+// addActions records actions on inc, each with a new ID.
 func addActions(ctx context.Context, q *db.Queries, org uuid.UUID, inc *db.Incident, add ...Action) error {
 	if len(add) == 0 {
 		return nil
@@ -245,7 +245,15 @@ func addActions(ctx context.Context, q *db.Queries, org uuid.UUID, inc *db.Incid
 	if err := json.Unmarshal(inc.Actions, &actions); err != nil {
 		return err
 	}
-	raw, err := json.Marshal(append(actions, add...))
+	for _, a := range add {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		a.ID = id.String()
+		actions = append(actions, a)
+	}
+	raw, err := json.Marshal(actions)
 	if err != nil {
 		return err
 	}

@@ -256,11 +256,26 @@ func Observe(ctx context.Context, q *db.Queries, org uuid.UUID, o Observation) (
 
 // Action is a playbook's action, as incidents.actions keeps it.
 type Action struct {
+	// Unique among the incident's actions; set when the action is recorded.
+	ID string `json:"id"`
+	// One of ActionKinds.
 	Kind        string    `json:"kind"`
 	State       string    `json:"state"`
 	Description string    `json:"description"`
 	Time        time.Time `json:"time"`
 }
+
+// The kinds of Action.
+const (
+	ActionPause          = "pause"
+	ActionPauseStream    = "pause_stream"
+	ActionLowerRateLimit = "lower_rate_limit"
+	ActionWidenSchedule  = "widen_schedule"
+	ActionRewind         = "rewind"
+)
+
+// ActionKinds is every kind of Action.
+var ActionKinds = []string{ActionPause, ActionPauseStream, ActionLowerRateLimit, ActionWidenSchedule, ActionRewind}
 
 // pause pauses the pipeline if its heal mode lets it, or proposes it, and
 // records the action on inc. done says what pausing did, in the past tense.
@@ -268,7 +283,7 @@ func pause(ctx context.Context, q *db.Queries, org uuid.UUID, t target, inc *db.
 	if t.mode == apiv1.HealMode_HEAL_MODE_OFF {
 		return false, nil
 	}
-	a := Action{Kind: "pause", State: "proposed", Time: time.Now().UTC()}
+	a := Action{Kind: ActionPause, State: "proposed", Time: time.Now().UTC()}
 	applied := false
 	switch t.mode {
 	case apiv1.HealMode_HEAL_MODE_SUGGEST:

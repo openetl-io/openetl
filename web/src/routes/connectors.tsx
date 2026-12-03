@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { useQuery } from "@connectrpc/connect-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { Plug, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -13,6 +12,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { ConnectorService, type CatalogPackage } from "@/gen/openetl/api/v1/connector_pb";
+import { useAllPages } from "@/hooks/use-all-pages";
 import { failingSources, packageSource, packageText, roleLabel, sortPackages, sourceLabel } from "@/lib/catalog";
 import { useListFilter } from "@/lib/list-filter";
 
@@ -26,16 +26,16 @@ const sourceExample = "openetl connector apply -f connector-source.yaml";
 function Catalog() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const catalog = useQuery(ConnectorService.method.listCatalog, {}, { refetchInterval: 60_000 });
-  const sources = useQuery(ConnectorService.method.listConnectorSources, {}, { refetchInterval: 60_000 });
-  const all = useMemo(() => sortPackages(catalog.data?.packages ?? []), [catalog.data]);
+  const catalog = useAllPages(ConnectorService.method.listCatalog, {}, (r) => r.packages, { refetchInterval: 60_000 });
+  const sources = useAllPages(ConnectorService.method.listConnectorSources, {}, (r) => r.sources, { refetchInterval: 60_000 });
+  const all = useMemo(() => sortPackages(catalog.data ?? []), [catalog.data]);
   const list = useListFilter({ rows: all, search, facets, text: packageText });
   const setSearch = (s: Partial<typeof search>) => navigate({ search: (prev) => ({ ...prev, ...s }), replace: true });
   const reset = () => setSearch({ q: undefined, role: undefined, source: undefined });
-  const failing = failingSources(sources.data?.sources ?? []);
+  const failing = failingSources(sources.data ?? []);
 
   if (catalog.error) return <QueryError title="Couldn't list the catalog" error={catalog.error} />;
-  if (catalog.data && all.length === 0 && sources.data?.sources.length === 0) {
+  if (catalog.data && all.length === 0 && sources.data?.length === 0) {
     return (
       <EmptyState
         icon={Plug}
@@ -113,7 +113,7 @@ function Catalog() {
 }
 
 function Sources() {
-  const sources = useQuery(ConnectorService.method.listConnectorSources, {}, { refetchInterval: 60_000 });
+  const sources = useAllPages(ConnectorService.method.listConnectorSources, {}, (r) => r.sources, { refetchInterval: 60_000 });
   if (sources.error) return <QueryError title="Couldn't list the sources" error={sources.error} />;
   return (
     <div className="grid gap-4">
@@ -121,7 +121,7 @@ function Sources() {
         Each source, an OCI registry namespace or a GitHub repository, is listed every 15 minutes, and a source that fails keeps its last listing. A
         ConnectorSource document connects one.
       </p>
-      <SourcesTable sources={sources.data?.sources ?? []} loading={sources.isPending} />
+      <SourcesTable sources={sources.data ?? []} loading={sources.isPending} />
       <div className="grid max-w-xl gap-2">
         <CommandLine command="openetl connector catalog --refresh" />
         <CommandLine command={sourceExample} />
@@ -133,10 +133,10 @@ function Sources() {
 export function ConnectorsPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const catalog = useQuery(ConnectorService.method.listCatalog, {});
+  const catalog = useAllPages(ConnectorService.method.listCatalog, {}, (r) => r.packages);
   return (
     <div className="grid gap-4">
-      <PageHeader title="Connectors" count={catalog.data?.packages.length} />
+      <PageHeader title="Connectors" count={catalog.data?.length} />
       <Tabs value={search.tab ?? "catalog"} onValueChange={(t) => navigate({ search: { tab: t === "sources" ? "sources" : undefined }, replace: true })}>
         <TabsList variant="line">
           <TabsTrigger value="catalog">Catalog</TabsTrigger>

@@ -62,7 +62,7 @@ func TestHoldRowsTakeOutputs(t *testing.T) {
 // a release is its way out, and pends until the pipeline's next run, while
 // the discard it took doesn't.
 func TestADiscardedColumnHoldsWayOutIsARelease(t *testing.T) {
-	cause, err := protojson.Marshal(&apiv1.HoldCause{Kind: apiv1.HoldCause_KIND_REFUSED, From: "int64", To: "utf8", Refusal: "it doesn't change a column's type", Fix: "ALTER v"})
+	cause, err := protojson.Marshal(&apiv1.HoldCause{Kind: apiv1.HoldCauseKind_HOLD_CAUSE_KIND_REFUSED, From: "int64", To: "utf8", Refusal: "it doesn't change a column's type", Fix: "ALTER v"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestADiscardedColumnHoldsWayOutIsARelease(t *testing.T) {
 		t.Fatalf("discarded: pending %v, ways out %v", h.GetPending(), h.GetWaysOut())
 	}
 	w := h.GetWaysOut()[0]
-	if w.GetAction() != apiv1.HoldWayOut_ACTION_RELEASE || w.GetStatement() != "ALTER v" || !strings.Contains(w.GetEffect(), "Delivers the column again") {
+	if w.GetAction() != apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE || w.GetStatement() != "ALTER v" || !strings.Contains(w.GetEffect(), "Delivers the column again") {
 		t.Errorf("way out %v", w)
 	}
 	row.ReleaseDiscards = &releases

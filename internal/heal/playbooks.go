@@ -151,11 +151,11 @@ func holdSteps(h *apiv1.Hold, ws, pipeline string) string {
 	for _, w := range h.GetWaysOut() {
 		var sub string
 		switch w.GetAction() {
-		case apiv1.HoldWayOut_ACTION_RELEASE:
+		case apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE:
 			sub = "release"
-		case apiv1.HoldWayOut_ACTION_RELEASE_NEW_VERSION:
+		case apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_RELEASE_NEW_VERSION:
 			sub = "release --new-version"
-		case apiv1.HoldWayOut_ACTION_DISCARD:
+		case apiv1.HoldWayOutAction_HOLD_WAY_OUT_ACTION_DISCARD:
 			sub = "discard"
 		default:
 			continue
