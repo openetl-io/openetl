@@ -61,14 +61,14 @@ A stream's name is its whole name in the source's catalog, such as `public.order
 `INSERT INTO` names the output.
 
 - If the name is a source stream's, the output replaces that stream. The destination gets the output in its place, under the stream's entry in `destination.tables`, and with its `require`. Name the stream as `FROM` does, at any depth: `INSERT INTO public.orders`.
-- Otherwise, the output is new, and its name is one identifier. Quote a name that has dots: `INSERT INTO "eu.orders"`. An unquoted name is folded to lower case.
+- Otherwise, the output is new, and its name is one identifier. Quote a name that has dots: `INSERT INTO "eu.orders"`. An unquoted name is folded to lower case. A name that starts with `_openetl`, in any case, is refused, because such names are OpenETL's ([Names that OpenETL keeps](../integrate/read-data.md#names-that-openetl-keeps)).
 - `destination.` before an output's name is optional: `INSERT INTO destination.customers` writes `customers`. `source.` is refused there.
 
 A stream that no statement replaces passes through to the destination as it would without a transform, unless `transform.passthrough` is `none`.
 
 ### View names
 
-A view's name is one identifier, never qualified. Quote a name that has dots. An unquoted name is folded to lower case. A view cannot have the name of a source's stream, of an output or of another view. Views take no `source.` qualifier.
+A view's name is one identifier, never qualified. Quote a name that has dots. An unquoted name is folded to lower case. A view cannot have the name of a source's stream, of an output or of another view, or a name that starts with `_openetl`, in any case. Views take no `source.` qualifier.
 
 ### Column names
 

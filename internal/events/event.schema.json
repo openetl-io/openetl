@@ -349,7 +349,7 @@
       "required": ["path", "url", "rows", "causes"],
       "additionalProperties": true,
       "properties": {
-        "path": { "description": "The file's path below the pipeline's `_quarantine/` directory, such as `3/17/orders.jsonl`.", "type": "string" },
+        "path": { "description": "The file's path below the pipeline's `_quarantine/` directory, such as `3/17/orders/part-00000.jsonl`.", "type": "string" },
         "url": { "description": "Where the file is in the data plane's object storage.", "type": "string" },
         "rows": { "description": "How many rows it holds.", "type": "integer" },
         "causes": {

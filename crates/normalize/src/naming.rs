@@ -13,18 +13,17 @@ pub const SOURCE_NAMES_KEY: &str = "openetl.source_names";
 /// Schema metadata: the stream's destination table.
 pub const TABLE_KEY: &str = "openetl.table";
 
-/// Columns the engine adds. Source columns never get these names.
-pub const METADATA_COLUMNS: [&str; 7] = [
-    "_openetl_id",
-    "_openetl_op",
-    "_openetl_seq",
-    "_openetl_synced_at",
-    "_openetl_deleted",
-    "_openetl_unchanged",
-    "_openetl_held",
-];
-/// Tables and directories sinks keep for themselves.
-pub const RESERVED_TABLES: [&str; 3] = ["_openetl", "_openetl_fence", "_openetl_loads"];
+/// Names that start with this, in any case, are OpenETL's: the columns the
+/// engine adds, and the tables, topics, collections and object keys that
+/// destinations keep beside the user's. A source column never gets such a
+/// name, and a stream, an output, a view or a table never has one.
+pub const RESERVED_PREFIX: &str = "_openetl";
+
+/// Whether `name` starts with [`RESERVED_PREFIX`], in any case.
+pub fn reserved(name: &str) -> bool {
+    name.get(..RESERVED_PREFIX.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(RESERVED_PREFIX))
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Naming {
@@ -84,7 +83,8 @@ impl Naming {
 
 /// Gives destination names within one scope: a stream's columns, or a job's
 /// tables. Names that collide get `_2`, `_3` and so on, in the order they
-/// were asked for.
+/// were asked for. Instead of a [`reserved`] name, a source gets the name of
+/// `_` followed by its own, so `_openetl_id` gets `__openetl_id`.
 #[derive(Clone, Debug)]
 pub struct Namer {
     naming: Naming,
@@ -93,19 +93,20 @@ pub struct Namer {
 }
 
 impl Namer {
-    pub fn new(naming: Naming, reserved: &[&str]) -> Self {
+    pub fn new(naming: Naming) -> Self {
         Self {
             naming,
             names: HashMap::new(),
-            taken: reserved.iter().map(|&r| r.to_owned()).collect(),
+            taken: HashSet::new(),
         }
     }
 
-    /// Keeps a name given before. False if another source holds it.
+    /// Keeps a name given before. False if another source holds it, or it's
+    /// reserved.
     pub fn keep(&mut self, source: &str, dest: &str) -> bool {
         match self.names.get(source) {
             Some(d) => return d == dest,
-            None if self.taken.contains(dest) => return false,
+            None if self.taken.contains(dest) || reserved(dest) => return false,
             None => {}
         }
         self.taken.insert(dest.to_owned());
@@ -130,7 +131,11 @@ impl Namer {
         if let Some(d) = self.names.get(source) {
             return d.clone();
         }
-        let base = self.naming.base(source);
+        let mut base = self.naming.base(source);
+        if reserved(&base) {
+            // Starts with `__`, which no suffix or cut turns into the prefix.
+            base = self.naming.base(&format!("_{source}"));
+        }
         let mut dest = base.clone();
         let mut n = 2;
         while self.taken.contains(&dest) {
@@ -237,24 +242,74 @@ mod tests {
 
     #[test]
     fn collisions_get_suffixes_in_order() {
-        let mut namer = Namer::new(normalized(0), &METADATA_COLUMNS);
+        let mut namer = Namer::new(normalized(0));
         assert_eq!(namer.name("FooBar"), "foobar");
         assert_eq!(namer.name("foobar"), "foobar_2");
         assert_eq!(namer.name("FOOBAR"), "foobar_3");
         assert_eq!(namer.name("FooBar"), "foobar");
-        assert_eq!(namer.name("_openetl_id"), "_openetl_id_2");
+    }
+
+    #[test]
+    fn the_prefix_is_reserved_in_any_case() {
+        for name in [
+            "_openetl",
+            "_openetl_id",
+            "_openetl_foo",
+            "_openetlx",
+            "_OpenETL_id",
+            "_OPENETL",
+        ] {
+            assert!(reserved(name), "{name}");
+        }
+        for name in [
+            "",
+            "_openet",
+            "openetl_id",
+            "__openetl_id",
+            "x_openetl",
+            "_öpenetl",
+        ] {
+            assert!(!reserved(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_source_name_never_takes_the_prefix() {
+        let mut namer = Namer::new(normalized(0));
+        assert_eq!(namer.name("_openetl_id"), "__openetl_id");
+        assert_eq!(namer.name("_OpenETL_Foo"), "__openetl_foo");
+        assert_eq!(namer.name("-openetl"), "__openetl");
+        assert_eq!(namer.name("__openetl_id"), "__openetl_id_2");
+        assert!(!namer.keep("x", "_openetl_x"));
+
+        let mut kept = Namer::new(Naming {
+            keep_source: true,
+            max_len: 0,
+        });
+        assert_eq!(kept.name("_OpenETL_Foo"), "__OpenETL_Foo");
+
+        let mut short = Namer::new(normalized(12));
+        let long = short.name("_openetl_a_very_long_name");
+        assert!(long.len() <= 12 && !reserved(&long), "{long}");
+        for max_len in 1..12 {
+            let mut n = Namer::new(normalized(max_len));
+            for source in ["_openetl", "_openetl_id", "_OPENETL_a_long_one"] {
+                let a = n.name(source);
+                assert!(!reserved(&a), "{max_len}: {source} gave {a}");
+            }
+        }
     }
 
     #[test]
     fn suffixes_fit_the_limit() {
-        let mut namer = Namer::new(normalized(6), &[]);
+        let mut namer = Namer::new(normalized(6));
         assert_eq!(namer.name("abcdef"), "abcdef");
         assert_eq!(namer.name("ABCDEF"), "abcd_2");
     }
 
     #[test]
     fn kept_names_win() {
-        let mut namer = Namer::new(normalized(0), &[]);
+        let mut namer = Namer::new(normalized(0));
         assert!(namer.keep("foobar", "foobar"));
         assert!(namer.keep("FooBar", "foobar_2"));
         assert!(!namer.keep("other", "foobar"));
@@ -265,7 +320,7 @@ mod tests {
 
     #[test]
     fn renames_fields_and_notes_their_source() {
-        let mut namer = Namer::new(normalized(0), &[]);
+        let mut namer = Namer::new(normalized(0));
         let schema = Schema::new(vec![
             Field::new("Id", DataType::Int64, true),
             Field::new("id", DataType::Utf8, true),

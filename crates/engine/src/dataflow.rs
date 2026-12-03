@@ -301,7 +301,7 @@ fn owned_shaper(
         sch.fields()
             .iter()
             .filter(|f| {
-                !f.name().starts_with("_openetl_")
+                !openetl_normalize::naming::reserved(f.name())
                     && restored.is_none_or(|r| r.field_with_name(f.name()).is_err())
                     && !holding.is_some_and(|h| {
                         h.iter()
@@ -4908,8 +4908,12 @@ pub(crate) mod tests {
             ("a", 2, false)
         );
         assert_eq!(causes(&q[0]), [("json", "", "", 1), ("object", "", "", 1)]);
-        assert!(q[0].url.ends_with("/1/1/a.jsonl"), "{}", q[0].url);
-        let lines = lines_of(&dir.path().join("1/1/a.jsonl"));
+        assert!(
+            q[0].url.ends_with("/1/1/a/part-00000.jsonl"),
+            "{}",
+            q[0].url
+        );
+        let lines = lines_of(&dir.path().join("1/1/a/part-00000.jsonl"));
         let line = &lines[0];
         assert_eq!(line["stream"], "a");
         assert_eq!(line["code"], "object");
@@ -4967,7 +4971,7 @@ pub(crate) mod tests {
 
         let ready = ready(&mut h.events).await;
         assert_eq!(ready[0].quarantine[0].rows, 2);
-        let text = std::fs::read_to_string(dir.path().join("1/1/a.jsonl")).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("1/1/a/part-00000.jsonl")).unwrap();
         let lines: Vec<serde_json::Value> = text
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
@@ -5327,7 +5331,7 @@ pub(crate) mod tests {
             causes(&q[0]),
             [("object", "", "record", 1), ("type", "id", "key", 1)]
         );
-        let lines = lines_of(&dir.path().join("q/1/1/a.jsonl"));
+        let lines = lines_of(&dir.path().join("q/1/1/a/part-00000.jsonl"));
         let got: Vec<(&str, Option<&str>, &str)> = lines
             .iter()
             .map(|l| {
@@ -5876,8 +5880,13 @@ pub(crate) mod tests {
             (q[0].stream.as_str(), q[0].rows, q[0].output),
             ("c", 1, true)
         );
-        assert!(q[0].url.ends_with("/_outputs/1/1/c.jsonl"), "{}", q[0].url);
-        let text = std::fs::read_to_string(dir.path().join("_outputs/1/1/c.jsonl")).unwrap();
+        assert!(
+            q[0].url.ends_with("/_outputs/1/1/c/part-00000.jsonl"),
+            "{}",
+            q[0].url
+        );
+        let text =
+            std::fs::read_to_string(dir.path().join("_outputs/1/1/c/part-00000.jsonl")).unwrap();
         let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
         assert_eq!(line["stream"], "c");
         assert_eq!(line["code"], "statement");
@@ -6251,7 +6260,8 @@ pub(crate) mod tests {
             (q[0].stream.as_str(), q[0].rows, q[0].output),
             ("c", 1, true)
         );
-        let text = std::fs::read_to_string(dir.path().join("q/_outputs/1/1/c.jsonl")).unwrap();
+        let text =
+            std::fs::read_to_string(dir.path().join("q/_outputs/1/1/c/part-00000.jsonl")).unwrap();
         let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
         assert!(
             line["reason"].as_str().unwrap().contains(

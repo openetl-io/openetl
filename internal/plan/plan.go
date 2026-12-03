@@ -15,6 +15,7 @@ import (
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/delivery"
 	"github.com/openetl-io/openetl/internal/sqlplan"
+	"github.com/openetl-io/openetl/internal/streamschema"
 	"github.com/openetl-io/openetl/sdk/go/destination"
 	"github.com/openetl-io/openetl/sdk/go/source"
 )
@@ -176,6 +177,14 @@ func typeChangeWarnings(p *apiv1.PipelineSpec) []*apiv1.PlanWarning {
 // whose outputs it lists.
 func ownCode(p *apiv1.PipelineSpec) bool {
 	return p.GetTransform().GetSpark() != nil || p.GetTransform().GetFlink() != nil
+}
+
+// declaredOutputs are the outputs a Spark or Flink transform lists.
+func declaredOutputs(p *apiv1.PipelineSpec) []*apiv1.TransformOutput {
+	if f := p.GetTransform().GetFlink(); f != nil {
+		return f.GetOutputs()
+	}
+	return p.GetTransform().GetSpark().GetOutputs()
 }
 
 // eventTimeProblem fails a stream whose eventTime isn't one of the columns
@@ -400,6 +409,9 @@ func PipelineSQL(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, caps destination.
 	names := make([]string, len(streams))
 	for i, s := range streams {
 		names[i] = s.cs.GetName()
+		if streamschema.Reserved(names[i]) {
+			problems = append(problems, fmt.Errorf("the source's stream %q starts with %s, and names that do are OpenETL's own: list source.streams without it", names[i], streamschema.ReservedPrefix))
+		}
 	}
 	sql := spec.GetTransform().GetSql() != nil
 	switch {
@@ -416,6 +428,12 @@ func PipelineSQL(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, caps destination.
 		}
 		for _, st := range answer.Statements {
 			delivered = append(delivered, st.Output)
+		}
+		problems = append(problems, tableProblems(spec, caps, delivered)...)
+	case ownCode(spec) && len(declaredOutputs(spec)) > 0:
+		var delivered []string
+		for _, o := range declaredOutputs(spec) {
+			delivered = append(delivered, o.GetName())
 		}
 		problems = append(problems, tableProblems(spec, caps, delivered)...)
 	default:
@@ -542,11 +560,7 @@ func PipelineSQL(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, caps destination.
 // mode set, a stream may be keyed and read with cdc into a destination that
 // merges.
 func mayMerge(spec *apiv1.PipelineSpec, caps destination.Capabilities) bool {
-	outputs := spec.GetTransform().GetSpark().GetOutputs()
-	if f := spec.GetTransform().GetFlink(); f != nil {
-		outputs = f.GetOutputs()
-	}
-	if slices.ContainsFunc(outputs, func(o *apiv1.TransformOutput) bool { return o.GetWrite() == apiv1.WriteMode_WRITE_MODE_MERGE }) {
+	if slices.ContainsFunc(declaredOutputs(spec), func(o *apiv1.TransformOutput) bool { return o.GetWrite() == apiv1.WriteMode_WRITE_MODE_MERGE }) {
 		return true
 	}
 	if m := WriteMode(spec); m != 0 {
@@ -567,10 +581,17 @@ func mayMerge(spec *apiv1.PipelineSpec, caps destination.Capabilities) bool {
 // isn't known), a stream that isn't one of them, or a table that's another
 // stream's own name. Without a transform, the destination gets the streams
 // the pipeline reads; with transform.sql, its outputs and the streams that
-// pass through.
+// pass through. It fails a stream too whose table, as the engine names it,
+// would be reserved.
 func tableProblems(spec *apiv1.PipelineSpec, caps destination.Capabilities, read []string) []error {
 	tables := spec.GetDestination().GetTables()
 	var out []error
+	keep := spec.GetDestination().GetNaming() == apiv1.Naming_NAMING_SOURCE
+	for _, stream := range read {
+		if table := streamschema.TableName(stream, keep); tables[stream] == "" && !streamschema.Reserved(stream) && streamschema.Reserved(table) {
+			out = append(out, fmt.Errorf("stream %q would land in table %q, which starts with %s, and names that do are OpenETL's own: give it another in destination.tables", stream, table, streamschema.ReservedPrefix))
+		}
+	}
 	for _, stream := range slices.Sorted(maps.Keys(tables)) {
 		table := tables[stream]
 		if limit := caps.MaxIdentifierLength; limit > 0 && len(table) > limit {

@@ -141,7 +141,7 @@ func TestParseSQLTransformErrors(t *testing.T) {
 		"watermark text":        {sql("{name: a, eventTime: at, watermark: 5s}"), "watermark"},
 		"flinkAccess":           {sql("{name: a}") + "  flinkAccess: {emrRole: 'arn:aws:iam::123456789012:role/r'}\n", "flinkAccess"},
 		"sparkAccess":           {sql("{name: a}") + "  sparkAccess: {emrRole: 'arn:aws:iam::123456789012:role/r'}\n", "sparkAccess"},
-		"reserved table":        {strings.Replace(sql("{name: a}"), "{ref: d}", "{ref: d, tables: {out: _openetl}}", 1), "its own records"},
+		"reserved table":        {strings.Replace(sql("{name: a}"), "{ref: d}", "{ref: d, tables: {out: _openetl}}", 1), "OpenETL's own"},
 		"one table":             {strings.Replace(sql("{name: a}"), "{ref: d}", "{ref: d, tables: {x: t, y: t}}", 1), "same table"},
 	} {
 		if _, err := Parse([]byte(c.doc)); err == nil || !strings.Contains(err.Error(), c.want) {

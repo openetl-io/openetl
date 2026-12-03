@@ -71,19 +71,19 @@ func TestQuarantineIsIndexed(t *testing.T) {
 	e := newHoldsEnv(t)
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	e.reportQuarantine(t, 4, now.Add(-time.Minute), 1000, []*dataplanev1.CheckpointStream{
-		{Name: "orders", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{quarantineFile("2/4/orders.jsonl", 2, &apiv1.QuarantineCause{Code: "type", Column: "amount", Rows: 2})}},
+		{Name: "orders", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{quarantineFile("2/4/orders/part-00000.jsonl", 2, &apiv1.QuarantineCause{Code: "type", Column: "amount", Rows: 2})}},
 	})
 	report := func() {
 		e.reportQuarantine(t, 5, now, 1000, []*dataplanev1.CheckpointStream{
 			{Name: "orders", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{
-				quarantineFile("2/5/orders.jsonl", 3,
+				quarantineFile("2/5/orders/part-00001.jsonl", 3,
 					&apiv1.QuarantineCause{Code: "type", Column: "id", NotHeld: "key", Rows: 1},
 					&apiv1.QuarantineCause{Code: "type", Column: "amount", Rows: 2}),
-				quarantineFile("2/5/orders.1.jsonl", 1, &apiv1.QuarantineCause{Code: "json", Rows: 1}),
+				quarantineFile("2/5/orders/part-00000.jsonl", 1, &apiv1.QuarantineCause{Code: "json", Rows: 1}),
 			}},
 			{Name: "users"},
 		}, &dataplanev1.CheckpointOutput{Name: "daily", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{
-			quarantineFile("_outputs/2/5/daily.jsonl", 4, &apiv1.QuarantineCause{Code: "statement", Rows: 4}),
+			quarantineFile("_outputs/2/5/daily/part-00000.jsonl", 4, &apiv1.QuarantineCause{Code: "statement", Rows: 4}),
 		}})
 	}
 	report()
@@ -98,12 +98,12 @@ func TestQuarantineIsIndexed(t *testing.T) {
 	for _, f := range files {
 		paths = append(paths, f.GetPath())
 	}
-	if got, want := strings.Join(paths, " "), "_outputs/2/5/daily.jsonl 2/5/orders.jsonl 2/5/orders.1.jsonl 2/4/orders.jsonl"; got != want {
+	if got, want := strings.Join(paths, " "), "_outputs/2/5/daily/part-00000.jsonl 2/5/orders/part-00001.jsonl 2/5/orders/part-00000.jsonl 2/4/orders/part-00000.jsonl"; got != want {
 		t.Fatalf("files %s, want %s", got, want)
 	}
 	f := files[1]
 	switch {
-	case f.GetStream() != "orders" || f.GetOutput() || f.GetUrl() != quarantineBase+"2/5/orders.jsonl" || f.GetRows() != 3 ||
+	case f.GetStream() != "orders" || f.GetOutput() || f.GetUrl() != quarantineBase+"2/5/orders/part-00001.jsonl" || f.GetRows() != 3 ||
 		f.GetGeneration() != 2 || f.GetEpoch() != 5 || !f.GetCommitTime().AsTime().Equal(now) || !strings.HasPrefix(f.GetSync(), e.parent+"/syncs/"):
 		t.Errorf("file %v", f)
 	case len(f.GetCauses()) != 2 || f.GetCauses()[0].GetColumn() != "amount" || f.GetCauses()[1].GetNotHeld() != "key":
@@ -160,7 +160,7 @@ func TestQuarantineRetentionDropsOldFiles(t *testing.T) {
 	ctx := t.Context()
 	e := newHoldsEnv(t)
 	now := time.Now().UTC()
-	old := []*dataplanev1.CheckpointStream{{Name: "orders", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{quarantineFile("2/1/orders.jsonl", 1)}}}
+	old := []*dataplanev1.CheckpointStream{{Name: "orders", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{quarantineFile("2/1/orders/part-00000.jsonl", 1)}}}
 	e.reportQuarantine(t, 1, now.Add(-3*time.Hour), 1000, old)
 	e.reportQuarantine(t, 2, now, 1000, []*dataplanev1.CheckpointStream{{Name: "orders"}})
 	count := func() int {
@@ -190,7 +190,7 @@ func TestQuarantineIncidentNamesItsFiles(t *testing.T) {
 	now := time.Now().UTC()
 	for epoch := uint64(1); epoch <= 12; epoch++ {
 		e.reportQuarantine(t, epoch, now.Add(time.Duration(epoch)*time.Second), 1000, []*dataplanev1.CheckpointStream{
-			{Name: "orders", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{quarantineFile("2/"+strconv.FormatUint(epoch, 10)+"/orders.jsonl", 20)}},
+			{Name: "orders", QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{quarantineFile("2/"+strconv.FormatUint(epoch, 10)+"/orders/part-00000.jsonl", 20)}},
 		})
 	}
 	var details map[string]string
@@ -199,7 +199,7 @@ func TestQuarantineIncidentNamesItsFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if details["quarantine_files"] != "12" || !strings.HasPrefix(details["quarantine_paths"], "2/12/orders.jsonl, 2/11/orders.jsonl") ||
+	if details["quarantine_files"] != "12" || !strings.HasPrefix(details["quarantine_paths"], "2/12/orders/part-00000.jsonl, 2/11/orders/part-00000.jsonl") ||
 		strings.Count(details["quarantine_paths"], ", ") != 9 {
 		t.Errorf("details %v", details)
 	}

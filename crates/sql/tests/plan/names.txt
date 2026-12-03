@@ -403,3 +403,30 @@ plan
 INSERT INTO x SELECT source.customers.id FROM customers
 ----
 error name 1:22 source.customers isn't what FROM reads: qualify the column by customers
+
+# Names that start with _openetl, in any case, are OpenETL's: an output or a
+# view can't have one.
+plan
+INSERT INTO _openetl_markers SELECT id FROM customers
+----
+error name 1:13 output _openetl_markers: names that start with _openetl are OpenETL's own
+
+plan
+INSERT INTO destination."_OpenETL" SELECT id FROM customers
+----
+error name 1:13 output _OpenETL: names that start with _openetl are OpenETL's own
+
+plan
+CREATE VIEW _openetl_v AS SELECT id FROM customers;
+INSERT INTO x SELECT id FROM _openetl_v
+----
+error name 1:13 view _openetl_v: names that start with _openetl are OpenETL's own
+
+plan
+INSERT INTO __openetl_x SELECT id FROM customers
+----
+statement 1:1 __openetl_x row_wise
+  inputs customers
+  key id
+  schema id Int64 not null
+  reads customers: id

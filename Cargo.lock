@@ -2337,6 +2337,7 @@ dependencies = [
  "datafusion-optimizer",
  "datafusion-physical-expr",
  "datafusion-sql",
+ "openetl-normalize",
  "serde",
  "serde_json",
  "thiserror",

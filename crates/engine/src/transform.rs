@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use arrow_schema::{Field, Schema, SchemaRef};
 use openetl_normalize::VERSIONS_KEY;
-use openetl_normalize::naming::{METADATA_COLUMNS, TABLE_KEY, source_names};
+use openetl_normalize::naming::{TABLE_KEY, reserved, source_names};
 use openetl_proto::engine::v1::{StreamPlan, Transform as TransformPlan};
 use openetl_sql::{
     Catalog, Dedupe, GroupWindow, Keep, Operator, Over, Position, RowWise, Sql, Stream,
@@ -140,7 +140,7 @@ pub fn as_read(schema: &Schema) -> SchemaRef {
     let fields: Vec<Field> = schema
         .fields()
         .iter()
-        .filter(|f| !METADATA_COLUMNS.contains(&f.name().as_str()))
+        .filter(|f| !reserved(f.name()))
         .filter_map(|f| {
             let name = names.get(f.name()).unwrap_or(f.name());
             if superseded.contains(name) {

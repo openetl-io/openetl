@@ -220,8 +220,8 @@ func TestReadyKeepsOutputsApart(t *testing.T) {
 		Schemas:       map[string][]byte{"a": in},
 		OutputSchemas: map[string][]byte{"a": out},
 		Quarantine: []*enginev1.QuarantineFile{
-			{Stream: "a", Url: "file:///q/1/1/a.jsonl", Rows: 1},
-			{Stream: "a", Url: "file:///q/_outputs/1/1/a.jsonl", Rows: 2, Output: true},
+			{Stream: "a", Url: "file:///q/1/1/a/part-00000.jsonl", Rows: 1},
+			{Stream: "a", Url: "file:///q/_outputs/1/1/a/part-00000.jsonl", Rows: 2, Output: true},
 		},
 	}, plan("a"))
 	if err != nil {

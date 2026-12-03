@@ -2,7 +2,10 @@ package checkpoint_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -32,7 +35,7 @@ func records(t *testing.T, s checkpoint.Store) []string {
 
 func quarantine(t *testing.T, s checkpoint.Store, g, n uint64) string {
 	t.Helper()
-	key := fmt.Sprintf("org/pipe/%s/%d/%d/users.jsonl", checkpoint.QuarantineDir, g, n)
+	key := fmt.Sprintf("org/pipe/%s/%d/%d/users/part-00000.jsonl", checkpoint.QuarantineDir, g, n)
 	if _, err := s.Create(t.Context(), key, []byte("{}\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +128,7 @@ func TestPruneQuarantineDeletesCommittedFilesPastRetention(t *testing.T) {
 	commit(t, a, 1)
 	commit(t, a, 2)
 	old := quarantine(t, store, 1, 1)
-	oldOutput := "org/pipe/" + checkpoint.QuarantineDir + "/" + checkpoint.QuarantineOutputs + "/1/2/daily.jsonl"
+	oldOutput := "org/pipe/" + checkpoint.QuarantineDir + "/" + checkpoint.QuarantineOutputs + "/1/2/daily/part-00001.jsonl"
 	if _, err := store.Create(ctx, oldOutput, []byte("{}\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -279,6 +282,50 @@ func TestHeldFilesAreFoundByEpochsAndPrunedOutsideThem(t *testing.T) {
 	for key, want := range map[string]bool{inRange: true, other: false, orphan: false, ownGen: true, output: true} {
 		if exists(t, store, key) != want {
 			t.Errorf("%s kept = %v, want %v", key, !want, want)
+		}
+	}
+}
+
+// The vectors in crates/engine/testdata/object_keys.json, which the engine
+// asserts too: StreamSegment names a stream as the engine does, and the
+// keys it writes read back as its stream's.
+func TestStreamSegmentsAreTheEngines(t *testing.T) {
+	raw, err := os.ReadFile("../../crates/engine/testdata/object_keys.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Streams []struct {
+			Stream, Segment, Quarantine, Staging string
+		}
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Streams) < 10 {
+		t.Fatalf("%d vectors", len(doc.Streams))
+	}
+	ctx := t.Context()
+	store := checkpoint.NewMemStore()
+	l := newLog(store)
+	epochs := []checkpoint.HeldEpochs{{Generation: 3, From: 17, To: 17}}
+	for _, v := range doc.Streams {
+		if got := checkpoint.StreamSegment(v.Stream); got != v.Segment {
+			t.Errorf("StreamSegment(%q) = %q, want %q", v.Stream, got, v.Segment)
+		}
+		if got, err := url.PathUnescape(v.Segment); err != nil || got != v.Stream {
+			t.Errorf("PathUnescape(%q) = %q, %v; want %q", v.Segment, got, err, v.Stream)
+		}
+		if got := checkpoint.QuarantinePath("s3://bucket/pre/org/pipe/_quarantine/" + v.Quarantine); got != v.Quarantine {
+			t.Errorf("QuarantinePath of %q = %q", v.Quarantine, got)
+		}
+		// Held files are staged as the vectors' staging keys.
+		if _, err := store.Create(ctx, "org/pipe/"+checkpoint.HeldDir+"/"+v.Staging, []byte("PAR1")); err != nil {
+			t.Fatal(err)
+		}
+		files, err := l.HeldFiles(ctx, v.Stream, epochs)
+		if err != nil || !slices.Equal(files, []string{v.Staging}) {
+			t.Errorf("HeldFiles(%q) = %v, %v; want %s", v.Stream, files, err, v.Staging)
 		}
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
-	"net/url"
 	"slices"
 	"sort"
 
@@ -546,7 +545,7 @@ func (f *holdFlow) barrier(ctx context.Context, plan runner.Plan, s *flowStream,
 	}
 	h := &runner.ReadyHolds{}
 	if len(s.held) > 0 {
-		rel := fmt.Sprintf("%d/%d/%s/part-00000.parquet", plan.Generation, epoch, url.PathEscape(s.name))
+		rel := fmt.Sprintf("%d/%d/%s/part-00000.parquet", plan.Generation, epoch, checkpoint.StreamSegment(s.name))
 		if err := f.put(ctx, "org/pipe/"+checkpoint.HeldDir+"/"+rel, must(json.Marshal(s.held))); err != nil {
 			return at, fmt.Errorf("sim: write held values of %s in epoch %d: %w", s.name, epoch, err)
 		}

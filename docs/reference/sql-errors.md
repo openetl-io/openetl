@@ -60,6 +60,7 @@ A view of one of these kinds is refused too, where the view is defined.
 | A stream or view that is not there | `there's no stream or view nope` |
 | `FROM` an output | `cleaned is an output, and FROM reads a source's stream or a view: name the SELECT that writes it with CREATE VIEW, and read that` |
 | Two statements that write one output | `x is written by an earlier statement: one statement writes each output` |
+| An output or a view whose name starts with `_openetl`, in any case | `output _openetl_markers: names that start with _openetl are OpenETL's own` |
 | A view read before it is defined | `view later is defined after this statement: define a view before the statements that read it` |
 | A column that is not there | `there's no column nope; there are id, region, amount, created_at` |
 | A quoted column in another case | `there's no column "employee_id": a quoted name matches exactly, so write "EMPLOYEE_ID", or the name unquoted` |
