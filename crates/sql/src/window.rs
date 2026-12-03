@@ -445,22 +445,20 @@ pub(crate) fn lower(
         LogicalPlan::Aggregate(a) => Some(a),
         _ => None,
     })?;
+    // Both bindings take the aggregates in the order they're written, and
+    // each once: the same aggregates, but where two are one in one binding
+    // and two in the other.
+    if bound_agg.aggr_expr.len() != agg.aggr_expr.len() {
+        return Err(refused(
+            at.statement,
+            "two of the statement's aggregates are one as it runs, and two as it's written, or the other way: write each aggregate once",
+        ));
+    }
     let mut canon = crate::canon::Canon::new(at.statement);
     let mut aggregates = Vec::with_capacity(agg.aggr_expr.len());
-    for (j, e) in agg.aggr_expr.iter().enumerate() {
+    for (j, (e, written)) in agg.aggr_expr.iter().zip(&bound_agg.aggr_expr).enumerate() {
         let field = agg.schema.field(agg.group_expr.len() + j);
         let a = aggregate(e, schema, field.data_type().clone(), at)?;
-        let written = bound_agg
-            .schema
-            .fields()
-            .iter()
-            .enumerate()
-            .skip(bound_agg.group_expr.len())
-            .find(|(_, f)| f.name() == field.name())
-            .map(|(k, _)| &bound_agg.aggr_expr[k - bound_agg.group_expr.len()])
-            .ok_or_else(|| {
-                internal(at.statement, &format!("an aggregate {e} that doesn't bind"))
-            })?;
         let computes = computes(&mut canon, written, &a, &bound_agg.input, at)?;
         aggregates.push((j, a, computes));
     }

@@ -377,7 +377,7 @@ pub(crate) fn lower(
     let mut functions = Vec::with_capacity(calls.len());
     for (j, (call, q, f)) in calls.iter().enumerate() {
         let function = function(call, schema, f.data_type().clone(), per_micro, at)?;
-        let bound_call = written.call(f.name(), at)?;
+        let bound_call = written.call(j, calls.len(), at)?;
         let computes = computes(&mut canon, bound_call, &function, written.below, at)?;
         functions.push((j, function, computes, q.clone(), f.clone()));
     }
@@ -424,9 +424,9 @@ pub(crate) fn lower(
 }
 
 /// The windows of a statement as it binds, before any rewrite: each window
-/// function by the name of its column, and the rows they're over.
+/// function, in the order the statement's are, and the rows they're over.
 struct Written<'a> {
-    calls: Vec<(&'a str, &'a WindowFunction)>,
+    calls: Vec<&'a WindowFunction>,
     below: &'a LogicalPlan,
 }
 
@@ -440,14 +440,13 @@ impl<'a> Written<'a> {
         loop {
             match node {
                 LogicalPlan::Window(w) => {
-                    let n = w.input.schema().fields().len();
-                    for (j, e) in w.window_expr.iter().enumerate() {
+                    for e in &w.window_expr {
                         let mut e = e;
                         while let DfExpr::Alias(a) = e {
                             e = &a.expr;
                         }
                         if let DfExpr::WindowFunction(call) = e {
-                            calls.push((w.schema.field(n + j).name().as_str(), call.as_ref()));
+                            calls.push(call.as_ref());
                         }
                     }
                     node = &w.input;
@@ -464,18 +463,18 @@ impl<'a> Written<'a> {
         Ok(Written { calls, below: node })
     }
 
-    /// The window function whose column is `name`.
-    fn call(&self, name: &str, at: &At) -> Result<&'a WindowFunction, Error> {
-        self.calls
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, c)| *c)
-            .ok_or_else(|| {
-                internal(
-                    at.over,
-                    &format!("a window function {name} that doesn't bind"),
-                )
-            })
+    /// The `j`th window function, of the statement's `n`. Both bindings
+    /// take them in the order they're written, and each once: the same
+    /// functions, but where two are one in one binding and two in the
+    /// other.
+    fn call(&self, j: usize, n: usize, at: &At) -> Result<&'a WindowFunction, Error> {
+        match (self.calls.len() == n, self.calls.get(j)) {
+            (true, Some(c)) => Ok(*c),
+            _ => Err(refused(
+                at.over,
+                "two of the statement's window functions are one as it runs, and two as it's written, or the other way: write each once",
+            )),
+        }
     }
 }
 

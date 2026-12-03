@@ -462,6 +462,61 @@ statement 1:1 o group_window
   | before where (t <> 'it''s'::utf8)
   | before where (t <> 'Ünï ✓'::utf8)
 
+# Postgres's other spellings, which bind as the forms they mean. Binding
+# lowers = ANY and <> ALL, and slices, to expressions of DataFusion's
+# choosing, so the description writes them from calls of its own.
+plan
+INSERT INTO o SELECT window_start, count(*) FILTER (WHERE n = ANY(l)) AS c FROM s
+WHERE n = ANY(l) AND n = SOME(l) AND n <> ALL(l) AND n = ANY(ARRAY[1, 2])
+  AND CAST(n AS FLOAT8) > 0 AND CAST(n AS DOUBLE PRECISION) > 0 AND CAST(n AS FLOAT(10)) > 0
+  AND CAST(n AS INT4) > 0 AND CAST(n AS NUMERIC(10, 2)) > 0
+  AND CAST(t AS TIMESTAMP WITH TIME ZONE) IS NOT NULL
+  AND CAST(t AS VARCHAR(5)) = 'x' AND CAST(t AS CHARACTER VARYING) = 'x'
+  AND t LIKE 'a!%' ESCAPE '!' AND t ILIKE 'a!_' ESCAPE '!'
+  AND l[1:2] IS NOT NULL AND l[n:] IS NOT NULL AND l[:2] IS NOT NULL AND l[0:n] IS NOT NULL
+  AND t <> E'a\nb' AND t <> $$it's$$
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: n, t, at, l
+  filter (s.l IS NOT NULL OR Boolean(NULL)) AND ((cardinality(s.l) = UInt64(0)) IS DISTINCT FROM Boolean(true) OR s.l IS NULL) AND (s.n IS NOT NULL OR s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR Boolean(NULL)) AND (array_position(s.l, Int64(NULL), Int64(1)) IS NULL OR s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR s.n IS NULL OR array_has(s.l, s.n) IS NOT DISTINCT FROM Boolean(true) OR Boolean(NULL)) AND (s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR s.n IS NULL OR array_has(s.l, s.n) IS NOT DISTINCT FROM Boolean(true) OR array_position(s.l, Int64(NULL), Int64(1)) IS NOT NULL) AND (s.l IS NOT NULL OR Boolean(NULL)) AND ((cardinality(s.l) = UInt64(0)) IS DISTINCT FROM Boolean(true) OR s.l IS NULL) AND (s.n IS NOT NULL OR s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR Boolean(NULL)) AND (array_position(s.l, Int64(NULL), Int64(1)) IS NULL OR s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR s.n IS NULL OR array_has(s.l, s.n) IS NOT DISTINCT FROM Boolean(true) OR Boolean(NULL)) AND (s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR s.n IS NULL OR array_has(s.l, s.n) IS NOT DISTINCT FROM Boolean(true) OR array_position(s.l, Int64(NULL), Int64(1)) IS NOT NULL) AND (s.l IS NULL AND Boolean(NULL) OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) AND s.l IS NOT NULL OR s.n IS NULL AND s.l IS NOT NULL AND (cardinality(s.l) = UInt64(0)) IS DISTINCT FROM Boolean(true) AND Boolean(NULL) OR array_position(s.l, Int64(NULL), Int64(1)) IS NOT NULL AND s.l IS NOT NULL AND (cardinality(s.l) = UInt64(0)) IS DISTINCT FROM Boolean(true) AND s.n IS NOT NULL AND array_has(s.l, s.n) IS DISTINCT FROM Boolean(true) AND Boolean(NULL) OR s.l IS NOT NULL AND (cardinality(s.l) = UInt64(0)) IS DISTINCT FROM Boolean(true) AND s.n IS NOT NULL AND array_has(s.l, s.n) IS DISTINCT FROM Boolean(true) AND array_position(s.l, Int64(NULL), Int64(1)) IS NULL) AND (s.n IS NOT NULL OR Boolean(NULL)) AND (s.n IS NULL OR (s.n = Int64(1) OR s.n = Int64(2)) IS NOT DISTINCT FROM Boolean(true)) AND CAST(s.n AS Float64) > Float64(0) AND CAST(s.n AS Float32) > Float32(0) AND s.n > Int64(0) AND CAST(s.t AS Timestamp(ns)) IS NOT NULL AND left(CAST(s.t AS Utf8), Int64(5)) = Utf8("x") AND s.t = Utf8("x") AND s.t LIKE Utf8("a\%") AND s.t ILIKE Utf8("a\_") AND array_slice(s.l, Int64(1), Int64(2), Int64(1)) IS NOT NULL AND array_slice(s.l, CASE WHEN s.n < Int64(1) THEN Int64(1) ELSE s.n END, Int64(2147483647), Int64(1)) IS NOT NULL AND array_slice(s.l, Int64(1), CASE WHEN s.n < Int64(1) THEN Int64(0) ELSE s.n END, Int64(1)) IS NOT NULL AND s.t != Utf8("a
+b") AND s.t != Utf8("it's")
+  project n, at, l
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*) filter (s.l IS NOT NULL OR Boolean(NULL)) AND ((cardinality(s.l) = UInt64(0)) IS DISTINCT FROM Boolean(true) OR s.l IS NULL) AND (s.n IS NOT NULL OR s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR Boolean(NULL)) AND (array_position(s.l, Int64(NULL), Int64(1)) IS NULL OR s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR s.n IS NULL OR array_has(s.l, s.n) IS NOT DISTINCT FROM Boolean(true) OR Boolean(NULL)) AND (s.l IS NULL OR (cardinality(s.l) = UInt64(0)) IS NOT DISTINCT FROM Boolean(true) OR s.n IS NULL OR array_has(s.l, s.n) IS NOT DISTINCT FROM Boolean(true) OR array_position(s.l, Int64(NULL), Int64(1)) IS NOT NULL): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*) FILTER (WHERE NOT CASE WHEN s.l IS NULL THEN Boolean(NULL) WHEN cardinality(s.l) = UInt64(0) THEN Boolean(true) WHEN s.n IS NULL THEN Boolean(NULL) WHEN array_has(s.l, s.n) THEN Boolean(false) WHEN array_position(s.l, NULL, Int64(1)) IS NOT NULL THEN Boolean(NULL) ELSE Boolean(true) END)
+  project window_start := __openetl_window_start, c := count(*) FILTER (WHERE NOT CASE WHEN s.l IS NULL THEN Boolean(NULL) WHEN cardinality(s.l) = UInt64(0) THEN Boolean(true) WHEN s.n IS NULL THEN Boolean(NULL) WHEN array_has(s.l, s.n) THEN Boolean(false) WHEN array_position(s.l, NULL, Int64(1)) IS NOT NULL THEN Boolean(NULL) ELSE Boolean(true) END)
+  need 
+  passes 
+  operator window-5ae21e0cb6b1d6d4
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) FILTER (WHERE eq_any(n, l)) as int64
+  | before where (cast(n as decimal128(10, 2)) > 0::int64)
+  | before where (cast(n as float32) > 0::int64)
+  | before where (cast(n as float64) > 0::int64)
+  | before where (cast(n as int32) > 0::int64)
+  | before where (cast(t as utf8) = 'x'::utf8)
+  | before where (left(cast(t as utf8), 5::int64) = 'x'::utf8)
+  | before where (t <> 'a\u{a}b'::utf8)
+  | before where (t <> 'it''s'::utf8)
+  | before where eq_any(n, l)
+  | before where eq_any(n, make_array(1::int64, 2::int64))
+  | before where ilike(t, 'a\\_'::utf8)
+  | before where is_not_null(array_slice(l, 1::int64, 2::int64))
+  | before where is_not_null(array_slice(l, 1::int64, case(; when (n < 1::int64) then 0::int64; else n)))
+  | before where is_not_null(array_slice(l, case(; when (n < 1::int64) then 1::int64; else n), 2147483647::int64))
+  | before where is_not_null(cast(t as timestamp[ns]))
+  | before where like(t, 'a\\%'::utf8)
+  | before where ne_all(n, l)
+
 # Operators.
 plan
 INSERT INTO o SELECT window_start, count(*) AS c FROM s

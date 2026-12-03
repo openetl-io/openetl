@@ -15,11 +15,17 @@
 //! and the types it gives them.
 
 use std::collections::HashMap;
+use std::ops::ControlFlow;
+use std::sync::{Arc, LazyLock};
 
 use arrow_schema::{DataType, Field, IntervalUnit, TimeUnit};
-use datafusion_common::{Column, NullHandling, ScalarValue};
+use datafusion_common::{Column, NullHandling, ScalarValue, exec_err};
 use datafusion_expr::utils::split_conjunction;
-use datafusion_expr::{Expr as DfExpr, LogicalPlan, Operator as DfOperator};
+use datafusion_expr::{
+    ColumnarValue, Expr as DfExpr, LogicalPlan, Operator as DfOperator, ScalarFunctionArgs,
+    ScalarUDF, ScalarUDFImpl, Signature, Volatility,
+};
+use datafusion_sql::sqlparser::ast;
 use twox_hash::XxHash3_64;
 
 use crate::functions::FUNCTIONS;
@@ -306,6 +312,13 @@ impl Canon {
                 self.over(&c.expr, node)?,
                 field_text(&c.field, at)?
             ),
+            E::ScalarFunction(f) if f.func.inner().downcast_ref::<Quantified>().is_some() => {
+                let ours = match f.func.name() {
+                    EQ_ANY => "eq_any",
+                    _ => "ne_all",
+                };
+                format!("{ours}({})", self.list(&f.args, node)?)
+            }
             E::ScalarFunction(f) => {
                 let Some(name) = FUNCTIONS.ours(f.func.name()) else {
                     return Err(unsupported(at, format!("function {}", f.func.name())));
@@ -441,6 +454,169 @@ impl Canon {
         out.dedup_by(|a, b| a == b && a.starts_with("where "));
         Ok(out)
     }
+}
+
+/// The names of the calls that the canonical text's plan has in place of
+/// `x = ANY(list)` and `x <> ALL(list)`, which no statement can call.
+const EQ_ANY: &str = "__openetl_eq_any";
+const NE_ALL: &str = "__openetl_ne_all";
+
+/// `x = ANY(list)` or `x <> ALL(list)`, as a call that only the canonical
+/// text's plan has, and which never runs: binding lowers the comparison to
+/// an expression of DataFusion's choosing, so the canon writes it from its
+/// own call, as `eq_any(x, list)` or `ne_all(x, list)`.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct Quantified {
+    name: &'static str,
+    signature: Signature,
+}
+
+impl ScalarUDFImpl for Quantified {
+    fn name(&self) -> &str {
+        self.name
+    }
+
+    fn signature(&self) -> &Signature {
+        &self.signature
+    }
+
+    fn return_type(&self, _args: &[DataType]) -> datafusion_common::Result<DataType> {
+        Ok(DataType::Boolean)
+    }
+
+    fn invoke_with_args(&self, _: ScalarFunctionArgs) -> datafusion_common::Result<ColumnarValue> {
+        exec_err!(
+            "{} is written in an operator's description, and never runs",
+            self.name
+        )
+    }
+}
+
+static QUANTIFIED: LazyLock<Vec<Arc<ScalarUDF>>> = LazyLock::new(|| {
+    [EQ_ANY, NE_ALL]
+        .into_iter()
+        .map(|name| {
+            Arc::new(ScalarUDF::new_from_impl(Quantified {
+                name,
+                signature: Signature::any(2, Volatility::Immutable),
+            }))
+        })
+        .collect()
+});
+
+/// A call that only the canonical text's plan binds, by its name.
+pub(crate) fn function(name: &str) -> Option<Arc<ScalarUDF>> {
+    QUANTIFIED.iter().find(|f| f.name() == name).cloned()
+}
+
+/// A statement as the canonical text's plan binds it: `spell`, which
+/// [`crate::bind::plan`] gives its copy of the query too, with the forms
+/// that binding lowers to an expression of DataFusion's choosing written
+/// as calls the canon writes itself. `x = ANY(list)` and `x <> ALL(list)`
+/// are calls of their own, and a slice `list[a:b]` is `array_slice(list,
+/// a, b)`, with the bounds `spell` gives it.
+pub(crate) fn written(q: &mut ast::Query, spell: fn(&mut ast::Query)) {
+    let _ = ast::visit_expressions_mut(q, |e| {
+        quantified(e);
+        ControlFlow::<()>::Continue(())
+    });
+    spell(q);
+    let _ = ast::visit_expressions_mut(q, |e| {
+        sliced(e);
+        ControlFlow::<()>::Continue(())
+    });
+}
+
+fn quantified(e: &mut ast::Expr) {
+    use ast::Expr as E;
+    let null = || Box::new(E::value(ast::Value::Null));
+    let (name, left, right) = match e {
+        E::AnyOp {
+            left,
+            compare_op: ast::BinaryOperator::Eq,
+            right,
+            is_some: _,
+        } if !matches!(right.as_ref(), E::Subquery(_)) => (
+            EQ_ANY,
+            std::mem::replace(left, null()),
+            std::mem::replace(right, null()),
+        ),
+        E::AllOp {
+            left,
+            compare_op: ast::BinaryOperator::NotEq,
+            right,
+        } if !matches!(right.as_ref(), E::Subquery(_)) => (
+            NE_ALL,
+            std::mem::replace(left, null()),
+            std::mem::replace(right, null()),
+        ),
+        _ => return,
+    };
+    *e = call(name, vec![*left, *right]);
+}
+
+fn sliced(e: &mut ast::Expr) {
+    let ast::Expr::CompoundFieldAccess { root, access_chain } = e else {
+        return;
+    };
+    let slice = |a: &ast::AccessExpr| {
+        matches!(
+            a,
+            ast::AccessExpr::Subscript(ast::Subscript::Slice {
+                lower_bound: Some(_),
+                upper_bound: Some(_),
+                ..
+            })
+        )
+    };
+    if !access_chain.iter().any(slice) {
+        return;
+    }
+    let chained = |root: ast::Expr, chain: Vec<ast::AccessExpr>| match chain.is_empty() {
+        true => root,
+        false => ast::Expr::CompoundFieldAccess {
+            root: Box::new(root),
+            access_chain: chain,
+        },
+    };
+    let mut current = std::mem::replace(root.as_mut(), ast::Expr::value(ast::Value::Null));
+    let mut pending = Vec::new();
+    for a in std::mem::take(access_chain) {
+        match a {
+            ast::AccessExpr::Subscript(ast::Subscript::Slice {
+                lower_bound: Some(lower),
+                upper_bound: Some(upper),
+                stride,
+            }) => {
+                let list = chained(current, std::mem::take(&mut pending));
+                let mut args = vec![list, lower, upper];
+                args.extend(stride);
+                current = call("array_slice", args);
+            }
+            other => pending.push(other),
+        }
+    }
+    *e = chained(current, pending);
+}
+
+fn call(name: &str, args: Vec<ast::Expr>) -> ast::Expr {
+    ast::Expr::Function(ast::Function {
+        name: ast::ObjectName(vec![ast::ObjectNamePart::Identifier(ast::Ident::new(name))]),
+        uses_odbc_syntax: false,
+        parameters: ast::FunctionArguments::None,
+        args: ast::FunctionArguments::List(ast::FunctionArgumentList {
+            duplicate_treatment: None,
+            args: args
+                .into_iter()
+                .map(|a| ast::FunctionArg::Unnamed(ast::FunctionArgExpr::Expr(a)))
+                .collect(),
+            clauses: Vec::new(),
+        }),
+        filter: None,
+        null_treatment: None,
+        over: None,
+        within_group: Vec::new(),
+    })
 }
 
 /// The first node from the top of `plan`, down its steps of one input,
