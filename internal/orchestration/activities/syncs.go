@@ -263,6 +263,13 @@ func connectorNames(v db.GetSyncSpecRow) ([]string, error) {
 	return names, nil
 }
 
+// syncStats is what syncs.stats keeps of a sync whose attempt committed: the
+// attempt's result, and its post-sync steps'.
+type syncStats struct {
+	*contract.AttemptResult
+	PostSync []contract.PostSyncResult `json:"PostSync,omitempty"`
+}
+
 func (a *Activities) FinishSync(ctx context.Context, in contract.FinishSyncInput) error {
 	org, id, err := ids(in.OrgID, in.SyncID)
 	if err != nil {
@@ -276,11 +283,7 @@ func (a *Activities) FinishSync(ctx context.Context, in contract.FinishSyncInput
 		params.Status, params.Error = "failed", &in.Error
 	}
 	if in.Result != nil {
-		stats := struct {
-			*contract.AttemptResult
-			PostSync []contract.PostSyncResult `json:",omitempty"`
-		}{in.Result, in.PostSync}
-		if params.Stats, err = json.Marshal(stats); err != nil {
+		if params.Stats, err = json.Marshal(syncStats{in.Result, in.PostSync}); err != nil {
 			return err
 		}
 	}

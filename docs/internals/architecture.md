@@ -38,7 +38,9 @@ Runners call `DataPlaneService`, defined in [`proto/openetl/dataplane/v1`](../..
 
 [`internal/store`](../../internal/store) is the metadata database, on Postgres: its goose migrations, and the queries from which sqlc generates `internal/store/db`. Every query outside the `orgs` table is scoped by `org_id`, which `TestQueriesAreOrgScoped` checks.
 
-[`internal/secrets`](../../internal/secrets) encrypts secret values before storage. Each organization has a data key that encrypts values with AES-256-GCM. The installation's local or KMS key wraps those data keys.
+The database has a format, `store.Format`, which goes up only with a change that older binaries cannot work with. Before it migrates, `Migrate` refuses a database whose format is higher than its own, and then records its own format and release in the `install` table. The DBOS backend's `openetl` schema has a format of its own, and its changes are an ordered list of steps.
+
+[`internal/secrets`](../../internal/secrets) encrypts secret values before storage. Each organization has data keys. Its active key encrypts new values with AES-256-GCM, and each value starts with a version byte and the ID of the key that encrypted it. The installation's local or KMS key wraps those data keys.
 
 Secrets can also reference AWS Secrets Manager, GCP Secret Manager or Azure Key Vault. Runners resolve these references with their cloud identity through [`internal/secretstore`](../../internal/secretstore).
 

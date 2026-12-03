@@ -1,0 +1,32 @@
+{
+  "syncs.stats": {
+    "full": {
+      "Committed": 50,
+      "Generation": 31,
+      "Last": 24,
+      "PostSync": [
+        {
+          "Dbt": {
+            "Command": "PostSync[].Dbt.Command",
+            "Digest": "PostSync[].Dbt.Digest",
+            "Nodes": {
+              "PostSync[].Dbt.Nodes<key>": 52
+            },
+            "Project": "PostSync[].Dbt.Project",
+            "Seconds": 61.5
+          },
+          "Spark": {
+            "Cluster": "PostSync[].Spark.Cluster",
+            "Seconds": 45.5,
+            "State": "PostSync[].Spark.State",
+            "Submission": "PostSync[].Spark.Submission",
+            "URL": "PostSync[].Spark.URL"
+          }
+        }
+      ],
+      "Recovery": "Recovery",
+      "Restored": 60
+    },
+    "zero": {}
+  }
+}

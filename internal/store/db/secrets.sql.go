@@ -25,15 +25,48 @@ func (q *Queries) DeleteSecret(ctx context.Context, arg DeleteSecretParams) erro
 	return err
 }
 
-const getOrgKey = `-- name: GetOrgKey :one
-SELECT wrapped_key FROM org_keys WHERE org_id = $1
+const getActiveOrgKey = `-- name: GetActiveOrgKey :one
+SELECT org_id, wrapped_key, create_time, key_id, active, kek, algorithm FROM org_keys WHERE org_id = $1 AND active
 `
 
-func (q *Queries) GetOrgKey(ctx context.Context, orgID uuid.UUID) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getOrgKey, orgID)
-	var wrapped_key []byte
-	err := row.Scan(&wrapped_key)
-	return wrapped_key, err
+// The key that seals the org's new values.
+func (q *Queries) GetActiveOrgKey(ctx context.Context, orgID uuid.UUID) (OrgKey, error) {
+	row := q.db.QueryRow(ctx, getActiveOrgKey, orgID)
+	var i OrgKey
+	err := row.Scan(
+		&i.OrgID,
+		&i.WrappedKey,
+		&i.CreateTime,
+		&i.KeyID,
+		&i.Active,
+		&i.Kek,
+		&i.Algorithm,
+	)
+	return i, err
+}
+
+const getOrgKey = `-- name: GetOrgKey :one
+SELECT org_id, wrapped_key, create_time, key_id, active, kek, algorithm FROM org_keys WHERE org_id = $1 AND key_id = $2
+`
+
+type GetOrgKeyParams struct {
+	OrgID uuid.UUID
+	KeyID int32
+}
+
+func (q *Queries) GetOrgKey(ctx context.Context, arg GetOrgKeyParams) (OrgKey, error) {
+	row := q.db.QueryRow(ctx, getOrgKey, arg.OrgID, arg.KeyID)
+	var i OrgKey
+	err := row.Scan(
+		&i.OrgID,
+		&i.WrappedKey,
+		&i.CreateTime,
+		&i.KeyID,
+		&i.Active,
+		&i.Kek,
+		&i.Algorithm,
+	)
+	return i, err
 }
 
 const getSecret = `-- name: GetSecret :one
@@ -110,17 +143,27 @@ func (q *Queries) GetSecretValues(ctx context.Context, arg GetSecretValuesParams
 }
 
 const insertOrgKey = `-- name: InsertOrgKey :exec
-INSERT INTO org_keys (org_id, wrapped_key) VALUES ($1, $2)
-ON CONFLICT (org_id) DO NOTHING
+INSERT INTO org_keys (org_id, key_id, wrapped_key, active, kek, algorithm)
+VALUES ($1, (SELECT COALESCE(MAX(key_id), 0) + 1 FROM org_keys WHERE org_id = $1), $2, true, $3, $4)
+ON CONFLICT DO NOTHING
 `
 
 type InsertOrgKeyParams struct {
 	OrgID      uuid.UUID
 	WrappedKey []byte
+	Kek        string
+	Algorithm  string
 }
 
+// Adds an active key with the org's next key ID, unless the org has an
+// active key, or another server took that ID first.
 func (q *Queries) InsertOrgKey(ctx context.Context, arg InsertOrgKeyParams) error {
-	_, err := q.db.Exec(ctx, insertOrgKey, arg.OrgID, arg.WrappedKey)
+	_, err := q.db.Exec(ctx, insertOrgKey,
+		arg.OrgID,
+		arg.WrappedKey,
+		arg.Kek,
+		arg.Algorithm,
+	)
 	return err
 }
 
@@ -214,6 +257,38 @@ func (q *Queries) ListFlinkClustersUsingSecrets(ctx context.Context, arg ListFli
 	for rows.Next() {
 		var i ListFlinkClustersUsingSecretsRow
 		if err := rows.Scan(&i.Name, &i.Secrets); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrgKeys = `-- name: ListOrgKeys :many
+SELECT org_id, wrapped_key, create_time, key_id, active, kek, algorithm FROM org_keys WHERE org_id = $1 ORDER BY key_id
+`
+
+func (q *Queries) ListOrgKeys(ctx context.Context, orgID uuid.UUID) ([]OrgKey, error) {
+	rows, err := q.db.Query(ctx, listOrgKeys, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrgKey
+	for rows.Next() {
+		var i OrgKey
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.WrappedKey,
+			&i.CreateTime,
+			&i.KeyID,
+			&i.Active,
+			&i.Kek,
+			&i.Algorithm,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
