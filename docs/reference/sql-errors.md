@@ -60,16 +60,19 @@ Expressions take the operators, syntax and types that [SQL expressions and types
 | What | Message |
 |---|---|
 | An operator that is not in the list, such as `^`, `&`, `\|`, `#`, `<<`, `>>`, `@>` or `~~` | `^ isn't an operator transforms take: power(x, y) raises x to the power y`, with the operator, and what to write where there is an equivalent |
-| A type that `CAST` does not take, such as `FLOAT`, `NUMERIC`, `VARCHAR(10)`, `CHAR` or `JSON` | `FLOAT isn't a type transforms take: write REAL for a 32-bit float or DOUBLE for a 64-bit one`, with the type, and what to write |
-| A typed literal other than `DATE '…'`, `TIMESTAMP '…'` and `TIMESTAMPTZ '…'`, such as `TIME '12:00'` | `TIME '…' isn't a literal transforms take: write DATE '…', TIMESTAMP '…' or TIMESTAMPTZ '…', or a CAST` |
-| `INTERVAL` with its units outside the quotes, such as `INTERVAL '1' DAY` | `an INTERVAL is written with its units inside the quotes, such as INTERVAL '1 hour'` |
-| A string with escapes, such as `E'\n'` | `E'…' isn't supported: write '…', with '' for a quote, and chr(n) for a character by its code` |
-| Another kind of string, such as `$$…$$` or `N'…'` | `a string is written '…', with '' for a quote` |
+| A type that `CAST` does not take, such as `CHAR(5)`, `FLOAT(54)`, `TIMESTAMP(3)` or `JSON` | `CHAR(5) isn't a type transforms take: CHAR pads a string with spaces to its length, which transforms don't: write VARCHAR(N) to cut a string to N characters, and rpad(s, n) to pad it`, with the type, and what to write |
+| A typed literal other than `DATE '…'`, `TIME '…'`, `TIMESTAMP '…'` and `TIMESTAMPTZ '…'`, such as `TIME WITH TIME ZONE '12:00'` | `TIME WITH TIME ZONE '…' isn't a literal transforms take: write DATE '…', TIME '…', TIMESTAMP '…' or TIMESTAMPTZ '…', or a CAST` |
+| `INTERVAL` with a fraction before a unit other than `SECOND`, or more than a number before its unit, such as `INTERVAL '1.5' DAY` | `an INTERVAL with its unit after the quotes takes a whole number, or a number of seconds, such as INTERVAL '2' DAY: write INTERVAL '1 day 12 hours' for more than one unit` |
+| `INTERVAL` with another unit after the quotes, such as `INTERVAL '1' WEEK` | `an INTERVAL's unit after the quotes is YEAR, MONTH, DAY, HOUR, MINUTE or SECOND: write others inside the quotes, such as INTERVAL '2 weeks'` |
+| `INTERVAL` with `TO` or a precision, such as `INTERVAL '1-2' YEAR TO MONTH` | `an INTERVAL takes one unit, such as INTERVAL '2' DAY, without a precision or TO: write INTERVAL '1 year 2 months' for more than one` |
+| Another kind of string, such as `N'…'` or `U&'…'` | `a string is written '…', with '' for a quote, or E'…' with escapes` |
 | `X'…'` or `B'…'` | `X'…' and B'…' aren't supported: decode('…', 'hex') gives binary` |
-| `= ANY (…)`, `= ALL (…)` | `ANY (…) and ALL (…) aren't supported: write IN (…) for a list of values, or array_has(list, x)` |
+| `ANY (…)` or `ALL (…)` with another operator, such as `x > ANY (list)` or `x = ALL (list)` | `ANY (…) takes =, and ALL (…) takes <>: x = ANY(list) is whether list has x, and x <> ALL(list) whether it hasn't` |
 | `COLLATE` | `COLLATE isn't supported: strings compare by their bytes, in UTF-8` |
-| `LIKE … ESCAPE` | `ESCAPE isn't supported: a pattern escapes % and _ with a backslash` |
-| A slice, such as `list[1:2]` | `a slice, list[a:b], isn't supported: write array_slice(list, a, b)` |
+| `ESCAPE` other than `'\'` with a pattern that is not a literal, such as `LIKE pattern ESCAPE '!'` | `ESCAPE takes a pattern written as a literal, unless it's ESCAPE '\': escape % and _ with a backslash in a pattern that isn't` |
+| A pattern that ends with its escape character, such as `LIKE 'a!' ESCAPE '!'` | `a LIKE pattern doesn't end with its escape character` |
+| `ESCAPE` with more than one character | `ESCAPE takes one character, or '' for none` |
+| A slice with a step, such as `list[1:5:2]` | `a slice takes no step, list[a:b:step]: write list[a:b]` |
 | A struct's field read with a dot, such as `s.a` or `(s).a` | `s.a reads a field with a dot, which transforms don't: write s['a']` |
 | A row of values, such as `(a, b) = (1, 2)` | `a row of values in parentheses isn't supported: compare each value on its own` |
 | `RESPECT NULLS` | `first_value(…) RESPECT NULLS isn't supported: leave it out` |
