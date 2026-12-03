@@ -1,0 +1,2790 @@
+# The type each expression gives an output column, or the kind of error that
+# refuses it. The stream's columns: b bool, i16, i32 and i64 ints, f32 and
+# f64 floats, d decimal(12, 2), dw decimal(38, 10), s utf8, bin binary,
+# dt date32, tm time64[us], ts timestamp[us], tsn timestamp[ns], tsz
+# timestamp[us, UTC], iv month_day_nano_interval, li a list of int64, ls a
+# list of utf8, j JSON and u a UUID. Written by
+# `OPENETL_SQL_REWRITE=1 cargo test -p openetl-sql`; a test fails when the
+# planner gives another type.
+1 → Int64
+-1 → Int64
+2147483648 → Int64
+9223372036854775807 → Int64
+9223372036854775808 → refused (bind)
+1.5 → Float64
+-1.5 → Float64
+.5 → Float64
+1e3 → Float64
+1.5e-3 → Float64
+'x' → Utf8
+TRUE → Boolean
+NULL → Null, which an output can't hold
+DATE '2024-01-31' → Date32
+TIMESTAMP '2024-01-31 12:00:00' → Timestamp(ns)
+TIMESTAMP '2024-01-31 12:00:00.123456789' → Timestamp(ns)
+TIMESTAMPTZ '2024-01-31 12:00:00+00' → Timestamp(ns)
+INTERVAL '1 day' → Interval(MonthDayNano)
+INTERVAL '1 month 2 days 3 hours' → Interval(MonthDayNano)
+ARRAY[1, 2] → List(Int64)
+ARRAY[1, 1.5] → List(Float64)
+ARRAY['a', 'b'] → List(Utf8)
+ARRAY[i32, i64] → List(Int64)
+i16 + i16 → Int16
+i16 + i32 → Int32
+i16 + i64 → Int64
+i16 + f32 → Float32
+i16 + f64 → Float64
+i16 + d → Decimal128(13, 2)
+i16 + dw → Decimal128(38, 10)
+i16 + 1 → Int64
+i16 + 1.5 → Float64
+i32 + i16 → Int32
+i32 + i32 → Int32
+i32 + i64 → Int64
+i32 + f32 → Float32
+i32 + f64 → Float64
+i32 + d → Decimal128(13, 2)
+i32 + dw → Decimal128(38, 10)
+i32 + 1 → Int64
+i32 + 1.5 → Float64
+i64 + i16 → Int64
+i64 + i32 → Int64
+i64 + i64 → Int64
+i64 + f32 → Float32
+i64 + f64 → Float64
+i64 + d → Decimal128(23, 2)
+i64 + dw → Decimal128(38, 10)
+i64 + 1 → Int64
+i64 + 1.5 → Float64
+f32 + i16 → Float32
+f32 + i32 → Float32
+f32 + i64 → Float32
+f32 + f32 → Float32
+f32 + f64 → Float64
+f32 + d → Float32
+f32 + dw → Float32
+f32 + 1 → Float32
+f32 + 1.5 → Float64
+f64 + i16 → Float64
+f64 + i32 → Float64
+f64 + i64 → Float64
+f64 + f32 → Float64
+f64 + f64 → Float64
+f64 + d → Float64
+f64 + dw → Float64
+f64 + 1 → Float64
+f64 + 1.5 → Float64
+d + i16 → Decimal128(13, 2)
+d + i32 → Decimal128(13, 2)
+d + i64 → Decimal128(23, 2)
+d + f32 → Float32
+d + f64 → Float64
+d + d → Decimal128(13, 2)
+d + dw → Decimal128(38, 10)
+d + 1 → Decimal128(23, 2)
+d + 1.5 → Float64
+dw + i16 → Decimal128(38, 10)
+dw + i32 → Decimal128(38, 10)
+dw + i64 → Decimal128(38, 10)
+dw + f32 → Float32
+dw + f64 → Float64
+dw + d → Decimal128(38, 10)
+dw + dw → Decimal128(38, 10)
+dw + 1 → Decimal128(38, 10)
+dw + 1.5 → Float64
+1 + i16 → Int64
+1 + i32 → Int64
+1 + i64 → Int64
+1 + f32 → Float32
+1 + f64 → Float64
+1 + d → Decimal128(23, 2)
+1 + dw → Decimal128(38, 10)
+1 + 1 → Int64
+1 + 1.5 → Float64
+1.5 + i16 → Float64
+1.5 + i32 → Float64
+1.5 + i64 → Float64
+1.5 + f32 → Float64
+1.5 + f64 → Float64
+1.5 + d → Float64
+1.5 + dw → Float64
+1.5 + 1 → Float64
+1.5 + 1.5 → Float64
+i64 + s → refused (bind)
+s + i64 → refused (bind)
+i64 + b → refused (bind)
+b + i64 → refused (bind)
+i64 + '2' → refused (bind)
+'2' + i64 → refused (bind)
+i16 - i16 → Int16
+i16 - i32 → Int32
+i16 - i64 → Int64
+i16 - f32 → Float32
+i16 - f64 → Float64
+i16 - d → Decimal128(13, 2)
+i16 - dw → Decimal128(38, 10)
+i16 - 1 → Int64
+i16 - 1.5 → Float64
+i32 - i16 → Int32
+i32 - i32 → Int32
+i32 - i64 → Int64
+i32 - f32 → Float32
+i32 - f64 → Float64
+i32 - d → Decimal128(13, 2)
+i32 - dw → Decimal128(38, 10)
+i32 - 1 → Int64
+i32 - 1.5 → Float64
+i64 - i16 → Int64
+i64 - i32 → Int64
+i64 - i64 → Int64
+i64 - f32 → Float32
+i64 - f64 → Float64
+i64 - d → Decimal128(23, 2)
+i64 - dw → Decimal128(38, 10)
+i64 - 1 → Int64
+i64 - 1.5 → Float64
+f32 - i16 → Float32
+f32 - i32 → Float32
+f32 - i64 → Float32
+f32 - f32 → Float32
+f32 - f64 → Float64
+f32 - d → Float32
+f32 - dw → Float32
+f32 - 1 → Float32
+f32 - 1.5 → Float64
+f64 - i16 → Float64
+f64 - i32 → Float64
+f64 - i64 → Float64
+f64 - f32 → Float64
+f64 - f64 → Float64
+f64 - d → Float64
+f64 - dw → Float64
+f64 - 1 → Float64
+f64 - 1.5 → Float64
+d - i16 → Decimal128(13, 2)
+d - i32 → Decimal128(13, 2)
+d - i64 → Decimal128(23, 2)
+d - f32 → Float32
+d - f64 → Float64
+d - d → Decimal128(13, 2)
+d - dw → Decimal128(38, 10)
+d - 1 → Decimal128(23, 2)
+d - 1.5 → Float64
+dw - i16 → Decimal128(38, 10)
+dw - i32 → Decimal128(38, 10)
+dw - i64 → Decimal128(38, 10)
+dw - f32 → Float32
+dw - f64 → Float64
+dw - d → Decimal128(38, 10)
+dw - dw → Decimal128(38, 10)
+dw - 1 → Decimal128(38, 10)
+dw - 1.5 → Float64
+1 - i16 → Int64
+1 - i32 → Int64
+1 - i64 → Int64
+1 - f32 → Float32
+1 - f64 → Float64
+1 - d → Decimal128(23, 2)
+1 - dw → Decimal128(38, 10)
+1 - 1 → Int64
+1 - 1.5 → Float64
+1.5 - i16 → Float64
+1.5 - i32 → Float64
+1.5 - i64 → Float64
+1.5 - f32 → Float64
+1.5 - f64 → Float64
+1.5 - d → Float64
+1.5 - dw → Float64
+1.5 - 1 → Float64
+1.5 - 1.5 → Float64
+i64 - s → refused (bind)
+s - i64 → refused (bind)
+i64 - b → refused (bind)
+b - i64 → refused (bind)
+i64 - '2' → refused (bind)
+'2' - i64 → refused (bind)
+i16 * i16 → Int16
+i16 * i32 → Int32
+i16 * i64 → Int64
+i16 * f32 → Float32
+i16 * f64 → Float64
+i16 * d → Decimal128(18, 2)
+i16 * dw → Decimal128(38, 10)
+i16 * 1 → Int64
+i16 * 1.5 → Float64
+i32 * i16 → Int32
+i32 * i32 → Int32
+i32 * i64 → Int64
+i32 * f32 → Float32
+i32 * f64 → Float64
+i32 * d → Decimal128(23, 2)
+i32 * dw → Decimal128(38, 10)
+i32 * 1 → Int64
+i32 * 1.5 → Float64
+i64 * i16 → Int64
+i64 * i32 → Int64
+i64 * i64 → Int64
+i64 * f32 → Float32
+i64 * f64 → Float64
+i64 * d → Decimal128(33, 2)
+i64 * dw → Decimal128(38, 10)
+i64 * 1 → Int64
+i64 * 1.5 → Float64
+f32 * i16 → Float32
+f32 * i32 → Float32
+f32 * i64 → Float32
+f32 * f32 → Float32
+f32 * f64 → Float64
+f32 * d → Float32
+f32 * dw → Float32
+f32 * 1 → Float32
+f32 * 1.5 → Float64
+f64 * i16 → Float64
+f64 * i32 → Float64
+f64 * i64 → Float64
+f64 * f32 → Float64
+f64 * f64 → Float64
+f64 * d → Float64
+f64 * dw → Float64
+f64 * 1 → Float64
+f64 * 1.5 → Float64
+d * i16 → Decimal128(18, 2)
+d * i32 → Decimal128(23, 2)
+d * i64 → Decimal128(33, 2)
+d * f32 → Float32
+d * f64 → Float64
+d * d → Decimal128(25, 4)
+d * dw → Decimal128(38, 12)
+d * 1 → Decimal128(33, 2)
+d * 1.5 → Float64
+dw * i16 → Decimal128(38, 10)
+dw * i32 → Decimal128(38, 10)
+dw * i64 → Decimal128(38, 10)
+dw * f32 → Float32
+dw * f64 → Float64
+dw * d → Decimal128(38, 12)
+dw * dw → Decimal128(38, 20)
+dw * 1 → Decimal128(38, 10)
+dw * 1.5 → Float64
+1 * i16 → Int64
+1 * i32 → Int64
+1 * i64 → Int64
+1 * f32 → Float32
+1 * f64 → Float64
+1 * d → Decimal128(33, 2)
+1 * dw → Decimal128(38, 10)
+1 * 1 → Int64
+1 * 1.5 → Float64
+1.5 * i16 → Float64
+1.5 * i32 → Float64
+1.5 * i64 → Float64
+1.5 * f32 → Float64
+1.5 * f64 → Float64
+1.5 * d → Float64
+1.5 * dw → Float64
+1.5 * 1 → Float64
+1.5 * 1.5 → Float64
+i64 * s → refused (bind)
+s * i64 → refused (bind)
+i64 * b → refused (bind)
+b * i64 → refused (bind)
+i64 * '2' → refused (bind)
+'2' * i64 → refused (bind)
+i16 / i16 → Int16
+i16 / i32 → Int32
+i16 / i64 → Int64
+i16 / f32 → Float32
+i16 / f64 → Float64
+i16 / d → Decimal128(11, 4)
+i16 / dw → Decimal128(19, 4)
+i16 / 1 → Int64
+i16 / 1.5 → Float64
+i32 / i16 → Int32
+i32 / i32 → Int32
+i32 / i64 → Int64
+i32 / f32 → Float32
+i32 / f64 → Float64
+i32 / d → Decimal128(16, 4)
+i32 / dw → Decimal128(24, 4)
+i32 / 1 → Int64
+i32 / 1.5 → Float64
+i64 / i16 → Int64
+i64 / i32 → Int64
+i64 / i64 → Int64
+i64 / f32 → Float32
+i64 / f64 → Float64
+i64 / d → Decimal128(26, 4)
+i64 / dw → Decimal128(34, 4)
+i64 / 1 → Int64
+i64 / 1.5 → Float64
+f32 / i16 → Float32
+f32 / i32 → Float32
+f32 / i64 → Float32
+f32 / f32 → Float32
+f32 / f64 → Float64
+f32 / d → Float32
+f32 / dw → Float32
+f32 / 1 → Float32
+f32 / 1.5 → Float64
+f64 / i16 → Float64
+f64 / i32 → Float64
+f64 / i64 → Float64
+f64 / f32 → Float64
+f64 / f64 → Float64
+f64 / d → Float64
+f64 / dw → Float64
+f64 / 1 → Float64
+f64 / 1.5 → Float64
+d / i16 → Decimal128(16, 6)
+d / i32 → Decimal128(16, 6)
+d / i64 → Decimal128(16, 6)
+d / f32 → Float32
+d / f64 → Float64
+d / d → Decimal128(18, 6)
+d / dw → Decimal128(26, 6)
+d / 1 → Decimal128(16, 6)
+d / 1.5 → Float64
+dw / i16 → Decimal128(38, 14)
+dw / i32 → Decimal128(38, 14)
+dw / i64 → Decimal128(38, 14)
+dw / f32 → Float32
+dw / f64 → Float64
+dw / d → Decimal128(38, 14)
+dw / dw → Decimal128(38, 14)
+dw / 1 → Decimal128(38, 14)
+dw / 1.5 → Float64
+1 / i16 → Int64
+1 / i32 → Int64
+1 / i64 → Int64
+1 / f32 → Float32
+1 / f64 → Float64
+1 / d → Decimal128(26, 4)
+1 / dw → Decimal128(34, 4)
+1 / 1 → Int64
+1 / 1.5 → Float64
+1.5 / i16 → Float64
+1.5 / i32 → Float64
+1.5 / i64 → Float64
+1.5 / f32 → Float64
+1.5 / f64 → Float64
+1.5 / d → Float64
+1.5 / dw → Float64
+1.5 / 1 → Float64
+1.5 / 1.5 → Float64
+i64 / s → refused (bind)
+s / i64 → refused (bind)
+i64 / b → refused (bind)
+b / i64 → refused (bind)
+i64 / '2' → refused (bind)
+'2' / i64 → refused (bind)
+i16 % i16 → Int16
+i16 % i32 → Int32
+i16 % i64 → Int64
+i16 % f32 → Float32
+i16 % f64 → Float64
+i16 % d → Decimal128(7, 2)
+i16 % dw → Decimal128(15, 10)
+i16 % 1 → Int64
+i16 % 1.5 → Float64
+i32 % i16 → Int32
+i32 % i32 → Int32
+i32 % i64 → Int64
+i32 % f32 → Float32
+i32 % f64 → Float64
+i32 % d → Decimal128(12, 2)
+i32 % dw → Decimal128(20, 10)
+i32 % 1 → Int64
+i32 % 1.5 → Float64
+i64 % i16 → Int64
+i64 % i32 → Int64
+i64 % i64 → Int64
+i64 % f32 → Float32
+i64 % f64 → Float64
+i64 % d → Decimal128(12, 2)
+i64 % dw → Decimal128(30, 10)
+i64 % 1 → Int64
+i64 % 1.5 → Float64
+f32 % i16 → Float32
+f32 % i32 → Float32
+f32 % i64 → Float32
+f32 % f32 → Float32
+f32 % f64 → Float64
+f32 % d → Float32
+f32 % dw → Float32
+f32 % 1 → Float32
+f32 % 1.5 → Float64
+f64 % i16 → Float64
+f64 % i32 → Float64
+f64 % i64 → Float64
+f64 % f32 → Float64
+f64 % f64 → Float64
+f64 % d → Float64
+f64 % dw → Float64
+f64 % 1 → Float64
+f64 % 1.5 → Float64
+d % i16 → Decimal128(7, 2)
+d % i32 → Decimal128(12, 2)
+d % i64 → Decimal128(12, 2)
+d % f32 → Float32
+d % f64 → Float64
+d % d → Decimal128(12, 2)
+d % dw → Decimal128(20, 10)
+d % 1 → Decimal128(12, 2)
+d % 1.5 → Float64
+dw % i16 → Decimal128(15, 10)
+dw % i32 → Decimal128(20, 10)
+dw % i64 → Decimal128(30, 10)
+dw % f32 → Float32
+dw % f64 → Float64
+dw % d → Decimal128(20, 10)
+dw % dw → Decimal128(38, 10)
+dw % 1 → Decimal128(30, 10)
+dw % 1.5 → Float64
+1 % i16 → Int64
+1 % i32 → Int64
+1 % i64 → Int64
+1 % f32 → Float32
+1 % f64 → Float64
+1 % d → Decimal128(12, 2)
+1 % dw → Decimal128(30, 10)
+1 % 1 → Int64
+1 % 1.5 → Float64
+1.5 % i16 → Float64
+1.5 % i32 → Float64
+1.5 % i64 → Float64
+1.5 % f32 → Float64
+1.5 % f64 → Float64
+1.5 % d → Float64
+1.5 % dw → Float64
+1.5 % 1 → Float64
+1.5 % 1.5 → Float64
+i64 % s → refused (bind)
+s % i64 → refused (bind)
+i64 % b → refused (bind)
+b % i64 → refused (bind)
+i64 % '2' → refused (bind)
+'2' % i64 → refused (bind)
+dt + dt → refused (bind)
+dt + tm → Timestamp(ns)
+dt + ts → refused (bind)
+dt + tsn → refused (bind)
+dt + tsz → refused (bind)
+dt + iv → Date32
+dt + i64 → Date32
+dt + i32 → Date32
+dt + f64 → refused (bind)
+tm + dt → Timestamp(ns)
+tm + tm → Interval(MonthDayNano)
+tm + ts → refused (bind)
+tm + tsn → refused (bind)
+tm + tsz → refused (bind)
+tm + iv → Time64(µs)
+tm + i64 → refused (bind)
+tm + i32 → refused (bind)
+tm + f64 → refused (bind)
+ts + dt → refused (bind)
+ts + tm → refused (bind)
+ts + ts → refused (bind)
+ts + tsn → refused (bind)
+ts + tsz → refused (bind)
+ts + iv → Timestamp(µs)
+ts + i64 → refused (bind)
+ts + i32 → refused (bind)
+ts + f64 → refused (bind)
+tsn + dt → refused (bind)
+tsn + tm → refused (bind)
+tsn + ts → refused (bind)
+tsn + tsn → refused (bind)
+tsn + tsz → refused (bind)
+tsn + iv → Timestamp(ns)
+tsn + i64 → refused (bind)
+tsn + i32 → refused (bind)
+tsn + f64 → refused (bind)
+tsz + dt → refused (bind)
+tsz + tm → refused (bind)
+tsz + ts → refused (bind)
+tsz + tsn → refused (bind)
+tsz + tsz → refused (bind)
+tsz + iv → Timestamp(µs, "UTC")
+tsz + i64 → refused (bind)
+tsz + i32 → refused (bind)
+tsz + f64 → refused (bind)
+iv + dt → Date32
+iv + tm → Time64(µs)
+iv + ts → Timestamp(µs)
+iv + tsn → Timestamp(ns)
+iv + tsz → Timestamp(µs, "UTC")
+iv + iv → Interval(MonthDayNano)
+iv + i64 → refused (bind)
+iv + i32 → refused (bind)
+iv + f64 → refused (bind)
+i64 + dt → Date32
+i64 + tm → refused (bind)
+i64 + ts → refused (bind)
+i64 + tsn → refused (bind)
+i64 + tsz → refused (bind)
+i64 + iv → refused (bind)
+i32 + dt → Date32
+i32 + tm → refused (bind)
+i32 + ts → refused (bind)
+i32 + tsn → refused (bind)
+i32 + tsz → refused (bind)
+i32 + iv → refused (bind)
+dt - dt → Int64
+dt - tm → Timestamp(ns)
+dt - ts → Duration(ns), which an output can't hold
+dt - tsn → Duration(ns), which an output can't hold
+dt - tsz → Duration(ns), which an output can't hold
+dt - iv → Date32
+dt - i64 → Date32
+dt - i32 → Date32
+dt - f64 → refused (bind)
+tm - dt → refused (bind)
+tm - tm → Interval(MonthDayNano)
+tm - ts → refused (bind)
+tm - tsn → refused (bind)
+tm - tsz → refused (bind)
+tm - iv → Time64(µs)
+tm - i64 → refused (bind)
+tm - i32 → refused (bind)
+tm - f64 → refused (bind)
+ts - dt → Duration(ns), which an output can't hold
+ts - tm → refused (bind)
+ts - ts → Duration(µs), which an output can't hold
+ts - tsn → Duration(ns), which an output can't hold
+ts - tsz → Duration(µs), which an output can't hold
+ts - iv → Timestamp(µs)
+ts - i64 → refused (bind)
+ts - i32 → refused (bind)
+ts - f64 → refused (bind)
+tsn - dt → Duration(ns), which an output can't hold
+tsn - tm → refused (bind)
+tsn - ts → Duration(ns), which an output can't hold
+tsn - tsn → Duration(ns), which an output can't hold
+tsn - tsz → Duration(ns), which an output can't hold
+tsn - iv → Timestamp(ns)
+tsn - i64 → refused (bind)
+tsn - i32 → refused (bind)
+tsn - f64 → refused (bind)
+tsz - dt → Duration(ns), which an output can't hold
+tsz - tm → refused (bind)
+tsz - ts → Duration(µs), which an output can't hold
+tsz - tsn → Duration(ns), which an output can't hold
+tsz - tsz → Duration(µs), which an output can't hold
+tsz - iv → Timestamp(µs, "UTC")
+tsz - i64 → refused (bind)
+tsz - i32 → refused (bind)
+tsz - f64 → refused (bind)
+iv - dt → refused (bind)
+iv - tm → Interval(MonthDayNano)
+iv - ts → refused (bind)
+iv - tsn → refused (bind)
+iv - tsz → refused (bind)
+iv - iv → Interval(MonthDayNano)
+iv - i64 → refused (bind)
+iv - i32 → refused (bind)
+iv - f64 → refused (bind)
+i64 - dt → refused (bind)
+i64 - tm → refused (bind)
+i64 - ts → refused (bind)
+i64 - tsn → refused (bind)
+i64 - tsz → refused (bind)
+i64 - iv → refused (bind)
+i32 - dt → refused (bind)
+i32 - tm → refused (bind)
+i32 - ts → refused (bind)
+i32 - tsn → refused (bind)
+i32 - tsz → refused (bind)
+i32 - iv → refused (bind)
+iv * i64 → refused (bind)
+iv * i32 → refused (bind)
+iv * f64 → refused (bind)
+i64 * iv → refused (bind)
+iv * iv → refused (bind)
+iv / i64 → refused (bind)
+iv / i32 → refused (bind)
+iv / f64 → refused (bind)
+i64 / iv → refused (bind)
+iv / iv → refused (bind)
+-i16 → Int16
++i16 → Int16
+-i32 → Int32
++i32 → Int32
+-i64 → Int64
++i64 → Int64
+-f32 → Float32
++f32 → Float32
+-f64 → Float64
++f64 → Float64
+-d → Decimal128(12, 2)
++d → Decimal128(12, 2)
+-dw → Decimal128(38, 10)
++dw → Decimal128(38, 10)
+-1 → Int64
++1 → Int64
+-1.5 → Float64
++1.5 → Float64
+-iv → Interval(MonthDayNano)
++iv → Interval(MonthDayNano)
+-s → refused (bind)
++s → refused (bind)
+-b → refused (bind)
++b → refused (bind)
+b = b → Boolean
+b = i16 → refused (bind)
+b = i32 → refused (bind)
+b = i64 → refused (bind)
+b = f32 → refused (bind)
+b = f64 → refused (bind)
+b = d → refused (bind)
+b = dw → refused (bind)
+b = s → refused (bind)
+b = bin → refused (bind)
+b = dt → refused (bind)
+b = tm → refused (bind)
+b = ts → refused (bind)
+b = tsn → refused (bind)
+b = tsz → refused (bind)
+b = iv → refused (bind)
+b = li → refused (bind)
+b = ls → refused (bind)
+b = j → refused (bind)
+b = u → refused (bind)
+b = 1 → refused (bind)
+b = 1.5 → refused (bind)
+b = 'x' → refused (bind)
+b = NULL → Boolean
+i16 = b → refused (bind)
+i16 = i16 → Boolean
+i16 = i32 → Boolean
+i16 = i64 → Boolean
+i16 = f32 → Boolean
+i16 = f64 → Boolean
+i16 = d → Boolean
+i16 = dw → Boolean
+i16 = s → Boolean
+i16 = bin → refused (bind)
+i16 = dt → refused (bind)
+i16 = tm → refused (bind)
+i16 = ts → refused (bind)
+i16 = tsn → refused (bind)
+i16 = tsz → refused (bind)
+i16 = iv → refused (bind)
+i16 = li → refused (bind)
+i16 = ls → refused (bind)
+i16 = j → Boolean
+i16 = u → refused (bind)
+i16 = 1 → Boolean
+i16 = 1.5 → Boolean
+i16 = 'x' → refused (bind)
+i16 = NULL → Boolean
+i32 = b → refused (bind)
+i32 = i16 → Boolean
+i32 = i32 → Boolean
+i32 = i64 → Boolean
+i32 = f32 → Boolean
+i32 = f64 → Boolean
+i32 = d → Boolean
+i32 = dw → Boolean
+i32 = s → Boolean
+i32 = bin → refused (bind)
+i32 = dt → Boolean
+i32 = tm → refused (bind)
+i32 = ts → refused (bind)
+i32 = tsn → refused (bind)
+i32 = tsz → refused (bind)
+i32 = iv → refused (bind)
+i32 = li → refused (bind)
+i32 = ls → refused (bind)
+i32 = j → Boolean
+i32 = u → refused (bind)
+i32 = 1 → Boolean
+i32 = 1.5 → Boolean
+i32 = 'x' → refused (bind)
+i32 = NULL → Boolean
+i64 = b → refused (bind)
+i64 = i16 → Boolean
+i64 = i32 → Boolean
+i64 = i64 → Boolean
+i64 = f32 → Boolean
+i64 = f64 → Boolean
+i64 = d → Boolean
+i64 = dw → Boolean
+i64 = s → Boolean
+i64 = bin → refused (bind)
+i64 = dt → Boolean
+i64 = tm → refused (bind)
+i64 = ts → refused (bind)
+i64 = tsn → refused (bind)
+i64 = tsz → refused (bind)
+i64 = iv → refused (bind)
+i64 = li → refused (bind)
+i64 = ls → refused (bind)
+i64 = j → Boolean
+i64 = u → refused (bind)
+i64 = 1 → Boolean
+i64 = 1.5 → Boolean
+i64 = 'x' → refused (bind)
+i64 = NULL → Boolean
+f32 = b → refused (bind)
+f32 = i16 → Boolean
+f32 = i32 → Boolean
+f32 = i64 → Boolean
+f32 = f32 → Boolean
+f32 = f64 → Boolean
+f32 = d → Boolean
+f32 = dw → Boolean
+f32 = s → Boolean
+f32 = bin → refused (bind)
+f32 = dt → refused (bind)
+f32 = tm → refused (bind)
+f32 = ts → refused (bind)
+f32 = tsn → refused (bind)
+f32 = tsz → refused (bind)
+f32 = iv → refused (bind)
+f32 = li → refused (bind)
+f32 = ls → refused (bind)
+f32 = j → Boolean
+f32 = u → refused (bind)
+f32 = 1 → Boolean
+f32 = 1.5 → Boolean
+f32 = 'x' → refused (bind)
+f32 = NULL → Boolean
+f64 = b → refused (bind)
+f64 = i16 → Boolean
+f64 = i32 → Boolean
+f64 = i64 → Boolean
+f64 = f32 → Boolean
+f64 = f64 → Boolean
+f64 = d → Boolean
+f64 = dw → Boolean
+f64 = s → Boolean
+f64 = bin → refused (bind)
+f64 = dt → refused (bind)
+f64 = tm → refused (bind)
+f64 = ts → refused (bind)
+f64 = tsn → refused (bind)
+f64 = tsz → refused (bind)
+f64 = iv → refused (bind)
+f64 = li → refused (bind)
+f64 = ls → refused (bind)
+f64 = j → Boolean
+f64 = u → refused (bind)
+f64 = 1 → Boolean
+f64 = 1.5 → Boolean
+f64 = 'x' → refused (bind)
+f64 = NULL → Boolean
+d = b → refused (bind)
+d = i16 → Boolean
+d = i32 → Boolean
+d = i64 → Boolean
+d = f32 → Boolean
+d = f64 → Boolean
+d = d → Boolean
+d = dw → Boolean
+d = s → Boolean
+d = bin → refused (bind)
+d = dt → refused (bind)
+d = tm → refused (bind)
+d = ts → refused (bind)
+d = tsn → refused (bind)
+d = tsz → refused (bind)
+d = iv → refused (bind)
+d = li → refused (bind)
+d = ls → refused (bind)
+d = j → Boolean
+d = u → refused (bind)
+d = 1 → Boolean
+d = 1.5 → Boolean
+d = 'x' → refused (bind)
+d = NULL → Boolean
+dw = b → refused (bind)
+dw = i16 → Boolean
+dw = i32 → Boolean
+dw = i64 → Boolean
+dw = f32 → Boolean
+dw = f64 → Boolean
+dw = d → Boolean
+dw = dw → Boolean
+dw = s → Boolean
+dw = bin → refused (bind)
+dw = dt → refused (bind)
+dw = tm → refused (bind)
+dw = ts → refused (bind)
+dw = tsn → refused (bind)
+dw = tsz → refused (bind)
+dw = iv → refused (bind)
+dw = li → refused (bind)
+dw = ls → refused (bind)
+dw = j → Boolean
+dw = u → refused (bind)
+dw = 1 → Boolean
+dw = 1.5 → Boolean
+dw = 'x' → refused (bind)
+dw = NULL → Boolean
+s = b → refused (bind)
+s = i16 → Boolean
+s = i32 → Boolean
+s = i64 → Boolean
+s = f32 → Boolean
+s = f64 → Boolean
+s = d → Boolean
+s = dw → Boolean
+s = s → Boolean
+s = bin → Boolean
+s = dt → Boolean
+s = tm → Boolean
+s = ts → Boolean
+s = tsn → Boolean
+s = tsz → Boolean
+s = iv → refused (bind)
+s = li → refused (bind)
+s = ls → refused (bind)
+s = j → Boolean
+s = u → refused (bind)
+s = 1 → Boolean
+s = 1.5 → Boolean
+s = 'x' → Boolean
+s = NULL → Boolean
+bin = b → refused (bind)
+bin = i16 → refused (bind)
+bin = i32 → refused (bind)
+bin = i64 → refused (bind)
+bin = f32 → refused (bind)
+bin = f64 → refused (bind)
+bin = d → refused (bind)
+bin = dw → refused (bind)
+bin = s → Boolean
+bin = bin → Boolean
+bin = dt → refused (bind)
+bin = tm → refused (bind)
+bin = ts → refused (bind)
+bin = tsn → refused (bind)
+bin = tsz → refused (bind)
+bin = iv → refused (bind)
+bin = li → refused (bind)
+bin = ls → refused (bind)
+bin = j → Boolean
+bin = u → Boolean
+bin = 1 → refused (bind)
+bin = 1.5 → refused (bind)
+bin = 'x' → Boolean
+bin = NULL → Boolean
+dt = b → refused (bind)
+dt = i16 → refused (bind)
+dt = i32 → Boolean
+dt = i64 → Boolean
+dt = f32 → refused (bind)
+dt = f64 → refused (bind)
+dt = d → refused (bind)
+dt = dw → refused (bind)
+dt = s → Boolean
+dt = bin → refused (bind)
+dt = dt → Boolean
+dt = tm → refused (bind)
+dt = ts → Boolean
+dt = tsn → Boolean
+dt = tsz → Boolean
+dt = iv → refused (bind)
+dt = li → refused (bind)
+dt = ls → refused (bind)
+dt = j → Boolean
+dt = u → refused (bind)
+dt = 1 → Boolean
+dt = 1.5 → refused (bind)
+dt = 'x' → refused (bind)
+dt = NULL → Boolean
+tm = b → refused (bind)
+tm = i16 → refused (bind)
+tm = i32 → refused (bind)
+tm = i64 → refused (bind)
+tm = f32 → refused (bind)
+tm = f64 → refused (bind)
+tm = d → refused (bind)
+tm = dw → refused (bind)
+tm = s → Boolean
+tm = bin → refused (bind)
+tm = dt → refused (bind)
+tm = tm → Boolean
+tm = ts → refused (bind)
+tm = tsn → refused (bind)
+tm = tsz → refused (bind)
+tm = iv → refused (bind)
+tm = li → refused (bind)
+tm = ls → refused (bind)
+tm = j → Boolean
+tm = u → refused (bind)
+tm = 1 → refused (bind)
+tm = 1.5 → refused (bind)
+tm = 'x' → refused (bind)
+tm = NULL → Boolean
+ts = b → refused (bind)
+ts = i16 → refused (bind)
+ts = i32 → refused (bind)
+ts = i64 → refused (bind)
+ts = f32 → refused (bind)
+ts = f64 → refused (bind)
+ts = d → refused (bind)
+ts = dw → refused (bind)
+ts = s → Boolean
+ts = bin → refused (bind)
+ts = dt → Boolean
+ts = tm → refused (bind)
+ts = ts → Boolean
+ts = tsn → Boolean
+ts = tsz → Boolean
+ts = iv → refused (bind)
+ts = li → refused (bind)
+ts = ls → refused (bind)
+ts = j → Boolean
+ts = u → refused (bind)
+ts = 1 → refused (bind)
+ts = 1.5 → refused (bind)
+ts = 'x' → refused (bind)
+ts = NULL → Boolean
+tsn = b → refused (bind)
+tsn = i16 → refused (bind)
+tsn = i32 → refused (bind)
+tsn = i64 → refused (bind)
+tsn = f32 → refused (bind)
+tsn = f64 → refused (bind)
+tsn = d → refused (bind)
+tsn = dw → refused (bind)
+tsn = s → Boolean
+tsn = bin → refused (bind)
+tsn = dt → Boolean
+tsn = tm → refused (bind)
+tsn = ts → Boolean
+tsn = tsn → Boolean
+tsn = tsz → Boolean
+tsn = iv → refused (bind)
+tsn = li → refused (bind)
+tsn = ls → refused (bind)
+tsn = j → Boolean
+tsn = u → refused (bind)
+tsn = 1 → refused (bind)
+tsn = 1.5 → refused (bind)
+tsn = 'x' → refused (bind)
+tsn = NULL → Boolean
+tsz = b → refused (bind)
+tsz = i16 → refused (bind)
+tsz = i32 → refused (bind)
+tsz = i64 → refused (bind)
+tsz = f32 → refused (bind)
+tsz = f64 → refused (bind)
+tsz = d → refused (bind)
+tsz = dw → refused (bind)
+tsz = s → Boolean
+tsz = bin → refused (bind)
+tsz = dt → Boolean
+tsz = tm → refused (bind)
+tsz = ts → Boolean
+tsz = tsn → Boolean
+tsz = tsz → Boolean
+tsz = iv → refused (bind)
+tsz = li → refused (bind)
+tsz = ls → refused (bind)
+tsz = j → Boolean
+tsz = u → refused (bind)
+tsz = 1 → refused (bind)
+tsz = 1.5 → refused (bind)
+tsz = 'x' → refused (bind)
+tsz = NULL → Boolean
+iv = b → refused (bind)
+iv = i16 → refused (bind)
+iv = i32 → refused (bind)
+iv = i64 → refused (bind)
+iv = f32 → refused (bind)
+iv = f64 → refused (bind)
+iv = d → refused (bind)
+iv = dw → refused (bind)
+iv = s → refused (bind)
+iv = bin → refused (bind)
+iv = dt → refused (bind)
+iv = tm → refused (bind)
+iv = ts → refused (bind)
+iv = tsn → refused (bind)
+iv = tsz → refused (bind)
+iv = iv → Boolean
+iv = li → refused (bind)
+iv = ls → refused (bind)
+iv = j → refused (bind)
+iv = u → refused (bind)
+iv = 1 → refused (bind)
+iv = 1.5 → refused (bind)
+iv = 'x' → refused (bind)
+iv = NULL → Boolean
+li = b → refused (bind)
+li = i16 → refused (bind)
+li = i32 → refused (bind)
+li = i64 → refused (bind)
+li = f32 → refused (bind)
+li = f64 → refused (bind)
+li = d → refused (bind)
+li = dw → refused (bind)
+li = s → refused (bind)
+li = bin → refused (bind)
+li = dt → refused (bind)
+li = tm → refused (bind)
+li = ts → refused (bind)
+li = tsn → refused (bind)
+li = tsz → refused (bind)
+li = iv → refused (bind)
+li = li → Boolean
+li = ls → Boolean
+li = j → refused (bind)
+li = u → refused (bind)
+li = 1 → refused (bind)
+li = 1.5 → refused (bind)
+li = 'x' → refused (bind)
+li = NULL → Boolean
+ls = b → refused (bind)
+ls = i16 → refused (bind)
+ls = i32 → refused (bind)
+ls = i64 → refused (bind)
+ls = f32 → refused (bind)
+ls = f64 → refused (bind)
+ls = d → refused (bind)
+ls = dw → refused (bind)
+ls = s → refused (bind)
+ls = bin → refused (bind)
+ls = dt → refused (bind)
+ls = tm → refused (bind)
+ls = ts → refused (bind)
+ls = tsn → refused (bind)
+ls = tsz → refused (bind)
+ls = iv → refused (bind)
+ls = li → Boolean
+ls = ls → Boolean
+ls = j → refused (bind)
+ls = u → refused (bind)
+ls = 1 → refused (bind)
+ls = 1.5 → refused (bind)
+ls = 'x' → refused (bind)
+ls = NULL → Boolean
+j = b → refused (bind)
+j = i16 → Boolean
+j = i32 → Boolean
+j = i64 → Boolean
+j = f32 → Boolean
+j = f64 → Boolean
+j = d → Boolean
+j = dw → Boolean
+j = s → Boolean
+j = bin → Boolean
+j = dt → Boolean
+j = tm → Boolean
+j = ts → Boolean
+j = tsn → Boolean
+j = tsz → Boolean
+j = iv → refused (bind)
+j = li → refused (bind)
+j = ls → refused (bind)
+j = j → Boolean
+j = u → refused (bind)
+j = 1 → Boolean
+j = 1.5 → Boolean
+j = 'x' → Boolean
+j = NULL → Boolean
+u = b → refused (bind)
+u = i16 → refused (bind)
+u = i32 → refused (bind)
+u = i64 → refused (bind)
+u = f32 → refused (bind)
+u = f64 → refused (bind)
+u = d → refused (bind)
+u = dw → refused (bind)
+u = s → refused (bind)
+u = bin → Boolean
+u = dt → refused (bind)
+u = tm → refused (bind)
+u = ts → refused (bind)
+u = tsn → refused (bind)
+u = tsz → refused (bind)
+u = iv → refused (bind)
+u = li → refused (bind)
+u = ls → refused (bind)
+u = j → refused (bind)
+u = u → Boolean
+u = 1 → refused (bind)
+u = 1.5 → refused (bind)
+u = 'x' → refused (bind)
+u = NULL → Boolean
+1 = b → refused (bind)
+1 = i16 → Boolean
+1 = i32 → Boolean
+1 = i64 → Boolean
+1 = f32 → Boolean
+1 = f64 → Boolean
+1 = d → Boolean
+1 = dw → Boolean
+1 = s → Boolean
+1 = bin → refused (bind)
+1 = dt → Boolean
+1 = tm → refused (bind)
+1 = ts → refused (bind)
+1 = tsn → refused (bind)
+1 = tsz → refused (bind)
+1 = iv → refused (bind)
+1 = li → refused (bind)
+1 = ls → refused (bind)
+1 = j → Boolean
+1 = u → refused (bind)
+1 = 1 → Boolean
+1 = 1.5 → Boolean
+1 = 'x' → refused (bind)
+1 = NULL → Boolean
+1.5 = b → refused (bind)
+1.5 = i16 → Boolean
+1.5 = i32 → Boolean
+1.5 = i64 → Boolean
+1.5 = f32 → Boolean
+1.5 = f64 → Boolean
+1.5 = d → Boolean
+1.5 = dw → Boolean
+1.5 = s → Boolean
+1.5 = bin → refused (bind)
+1.5 = dt → refused (bind)
+1.5 = tm → refused (bind)
+1.5 = ts → refused (bind)
+1.5 = tsn → refused (bind)
+1.5 = tsz → refused (bind)
+1.5 = iv → refused (bind)
+1.5 = li → refused (bind)
+1.5 = ls → refused (bind)
+1.5 = j → Boolean
+1.5 = u → refused (bind)
+1.5 = 1 → Boolean
+1.5 = 1.5 → Boolean
+1.5 = 'x' → refused (bind)
+1.5 = NULL → Boolean
+'x' = b → refused (bind)
+'x' = i16 → refused (bind)
+'x' = i32 → refused (bind)
+'x' = i64 → refused (bind)
+'x' = f32 → refused (bind)
+'x' = f64 → refused (bind)
+'x' = d → refused (bind)
+'x' = dw → refused (bind)
+'x' = s → Boolean
+'x' = bin → Boolean
+'x' = dt → refused (bind)
+'x' = tm → refused (bind)
+'x' = ts → refused (bind)
+'x' = tsn → refused (bind)
+'x' = tsz → refused (bind)
+'x' = iv → refused (bind)
+'x' = li → refused (bind)
+'x' = ls → refused (bind)
+'x' = j → Boolean
+'x' = u → refused (bind)
+'x' = 1 → refused (bind)
+'x' = 1.5 → refused (bind)
+'x' = 'x' → Boolean
+'x' = NULL → Boolean
+NULL = b → Boolean
+NULL = i16 → Boolean
+NULL = i32 → Boolean
+NULL = i64 → Boolean
+NULL = f32 → Boolean
+NULL = f64 → Boolean
+NULL = d → Boolean
+NULL = dw → Boolean
+NULL = s → Boolean
+NULL = bin → Boolean
+NULL = dt → Boolean
+NULL = tm → Boolean
+NULL = ts → Boolean
+NULL = tsn → Boolean
+NULL = tsz → Boolean
+NULL = iv → Boolean
+NULL = li → Boolean
+NULL = ls → Boolean
+NULL = j → Boolean
+NULL = u → Boolean
+NULL = 1 → Boolean
+NULL = 1.5 → Boolean
+NULL = 'x' → Boolean
+NULL = NULL → Boolean
+b <> b → Boolean
+i16 <> i16 → Boolean
+i32 <> i32 → Boolean
+i64 <> i64 → Boolean
+f32 <> f32 → Boolean
+f64 <> f64 → Boolean
+d <> d → Boolean
+dw <> dw → Boolean
+s <> s → Boolean
+bin <> bin → Boolean
+dt <> dt → Boolean
+tm <> tm → Boolean
+ts <> ts → Boolean
+tsn <> tsn → Boolean
+tsz <> tsz → Boolean
+iv <> iv → Boolean
+i32 <> f64 → Boolean
+d <> i64 → Boolean
+dt <> ts → Boolean
+ts <> tsz → Boolean
+s <> i64 → Boolean
+b != b → Boolean
+i16 != i16 → Boolean
+i32 != i32 → Boolean
+i64 != i64 → Boolean
+f32 != f32 → Boolean
+f64 != f64 → Boolean
+d != d → Boolean
+dw != dw → Boolean
+s != s → Boolean
+bin != bin → Boolean
+dt != dt → Boolean
+tm != tm → Boolean
+ts != ts → Boolean
+tsn != tsn → Boolean
+tsz != tsz → Boolean
+iv != iv → Boolean
+i32 != f64 → Boolean
+d != i64 → Boolean
+dt != ts → Boolean
+ts != tsz → Boolean
+s != i64 → Boolean
+b < b → Boolean
+i16 < i16 → Boolean
+i32 < i32 → Boolean
+i64 < i64 → Boolean
+f32 < f32 → Boolean
+f64 < f64 → Boolean
+d < d → Boolean
+dw < dw → Boolean
+s < s → Boolean
+bin < bin → Boolean
+dt < dt → Boolean
+tm < tm → Boolean
+ts < ts → Boolean
+tsn < tsn → Boolean
+tsz < tsz → Boolean
+iv < iv → Boolean
+i32 < f64 → Boolean
+d < i64 → Boolean
+dt < ts → Boolean
+ts < tsz → Boolean
+s < i64 → Boolean
+b <= b → Boolean
+i16 <= i16 → Boolean
+i32 <= i32 → Boolean
+i64 <= i64 → Boolean
+f32 <= f32 → Boolean
+f64 <= f64 → Boolean
+d <= d → Boolean
+dw <= dw → Boolean
+s <= s → Boolean
+bin <= bin → Boolean
+dt <= dt → Boolean
+tm <= tm → Boolean
+ts <= ts → Boolean
+tsn <= tsn → Boolean
+tsz <= tsz → Boolean
+iv <= iv → Boolean
+i32 <= f64 → Boolean
+d <= i64 → Boolean
+dt <= ts → Boolean
+ts <= tsz → Boolean
+s <= i64 → Boolean
+b > b → Boolean
+i16 > i16 → Boolean
+i32 > i32 → Boolean
+i64 > i64 → Boolean
+f32 > f32 → Boolean
+f64 > f64 → Boolean
+d > d → Boolean
+dw > dw → Boolean
+s > s → Boolean
+bin > bin → Boolean
+dt > dt → Boolean
+tm > tm → Boolean
+ts > ts → Boolean
+tsn > tsn → Boolean
+tsz > tsz → Boolean
+iv > iv → Boolean
+i32 > f64 → Boolean
+d > i64 → Boolean
+dt > ts → Boolean
+ts > tsz → Boolean
+s > i64 → Boolean
+b >= b → Boolean
+i16 >= i16 → Boolean
+i32 >= i32 → Boolean
+i64 >= i64 → Boolean
+f32 >= f32 → Boolean
+f64 >= f64 → Boolean
+d >= d → Boolean
+dw >= dw → Boolean
+s >= s → Boolean
+bin >= bin → Boolean
+dt >= dt → Boolean
+tm >= tm → Boolean
+ts >= ts → Boolean
+tsn >= tsn → Boolean
+tsz >= tsz → Boolean
+iv >= iv → Boolean
+i32 >= f64 → Boolean
+d >= i64 → Boolean
+dt >= ts → Boolean
+ts >= tsz → Boolean
+s >= i64 → Boolean
+i64 IS DISTINCT FROM i64 → Boolean
+i32 IS DISTINCT FROM f64 → Boolean
+d IS DISTINCT FROM i64 → Boolean
+s IS DISTINCT FROM s → Boolean
+s IS DISTINCT FROM i64 → Boolean
+dt IS DISTINCT FROM ts → Boolean
+ts IS DISTINCT FROM tsz → Boolean
+li IS DISTINCT FROM li → Boolean
+i64 IS DISTINCT FROM NULL → Boolean
+i64 IS NOT DISTINCT FROM i64 → Boolean
+i32 IS NOT DISTINCT FROM f64 → Boolean
+d IS NOT DISTINCT FROM i64 → Boolean
+s IS NOT DISTINCT FROM s → Boolean
+s IS NOT DISTINCT FROM i64 → Boolean
+dt IS NOT DISTINCT FROM ts → Boolean
+ts IS NOT DISTINCT FROM tsz → Boolean
+li IS NOT DISTINCT FROM li → Boolean
+i64 IS NOT DISTINCT FROM NULL → Boolean
+i32 IN (1, 2) → Boolean
+i64 IN (1.5, 2) → Boolean
+d IN (1, 2.5) → Boolean
+s IN ('a', 'b') → Boolean
+s IN ('a', 1) → refused (bind)
+i64 IN ('1', 2) → Boolean
+dt IN (ts) → Boolean
+i32 NOT IN (1, NULL) → Boolean
+i32 BETWEEN 1 AND 2.5 → Boolean
+d BETWEEN 1 AND 2 → Boolean
+s BETWEEN 'a' AND 'b' → Boolean
+s BETWEEN 1 AND 2 → Boolean
+ts BETWEEN dt AND tsz → Boolean
+i64 NOT BETWEEN 1 AND 2 → Boolean
+b IS NULL → Boolean
+i64 IS NULL → Boolean
+s IS NULL → Boolean
+NULL IS NULL → Boolean
+b IS NOT NULL → Boolean
+i64 IS NOT NULL → Boolean
+s IS NOT NULL → Boolean
+NULL IS NOT NULL → Boolean
+b IS TRUE → Boolean
+i64 IS TRUE → refused (bind)
+s IS TRUE → refused (bind)
+NULL IS TRUE → Boolean
+b IS NOT TRUE → Boolean
+i64 IS NOT TRUE → refused (bind)
+s IS NOT TRUE → refused (bind)
+NULL IS NOT TRUE → Boolean
+b IS FALSE → Boolean
+i64 IS FALSE → refused (bind)
+s IS FALSE → refused (bind)
+NULL IS FALSE → Boolean
+b IS NOT FALSE → Boolean
+i64 IS NOT FALSE → refused (bind)
+s IS NOT FALSE → refused (bind)
+NULL IS NOT FALSE → Boolean
+b IS UNKNOWN → Boolean
+i64 IS UNKNOWN → refused (bind)
+s IS UNKNOWN → refused (bind)
+NULL IS UNKNOWN → Boolean
+b IS NOT UNKNOWN → Boolean
+i64 IS NOT UNKNOWN → refused (bind)
+s IS NOT UNKNOWN → refused (bind)
+NULL IS NOT UNKNOWN → Boolean
+b AND b → Boolean
+b AND i64 → refused (bind)
+b AND s → refused (bind)
+b AND NULL → Boolean
+i64 AND b → refused (bind)
+i64 AND i64 → refused (bind)
+i64 AND s → refused (bind)
+i64 AND NULL → refused (bind)
+s AND b → refused (bind)
+s AND i64 → refused (bind)
+s AND s → refused (bind)
+s AND NULL → refused (bind)
+NULL AND b → Boolean
+NULL AND i64 → refused (bind)
+NULL AND s → refused (bind)
+NULL AND NULL → Boolean
+b OR b → Boolean
+b OR i64 → refused (bind)
+b OR s → refused (bind)
+b OR NULL → Boolean
+i64 OR b → refused (bind)
+i64 OR i64 → refused (bind)
+i64 OR s → refused (bind)
+i64 OR NULL → refused (bind)
+s OR b → refused (bind)
+s OR i64 → refused (bind)
+s OR s → refused (bind)
+s OR NULL → refused (bind)
+NULL OR b → Boolean
+NULL OR i64 → refused (bind)
+NULL OR s → refused (bind)
+NULL OR NULL → Boolean
+NOT b → Boolean
+NOT i64 → refused (bind)
+NOT s → refused (bind)
+NOT NULL → Boolean
+s || s → Utf8
+s || i64 → Utf8
+s || f64 → Utf8
+s || d → Utf8
+s || b → Utf8
+s || dt → Utf8
+s || ts → Utf8
+s || bin → Utf8
+s || li → refused (bind)
+s || ls → List(Utf8)
+s || j → Utf8
+s || 'x' → Utf8
+s || 1 → Utf8
+s || NULL → Utf8
+i64 || s → Utf8
+i64 || i64 → refused (bind)
+i64 || f64 → refused (bind)
+i64 || d → refused (bind)
+i64 || b → refused (bind)
+i64 || dt → refused (bind)
+i64 || ts → refused (bind)
+i64 || bin → refused (bind)
+i64 || li → List(Int64)
+i64 || ls → List(Int64)
+i64 || j → Utf8
+i64 || 'x' → Utf8
+i64 || 1 → refused (bind)
+i64 || NULL → refused (bind)
+f64 || s → Utf8
+f64 || i64 → refused (bind)
+f64 || f64 → refused (bind)
+f64 || d → refused (bind)
+f64 || b → refused (bind)
+f64 || dt → refused (bind)
+f64 || ts → refused (bind)
+f64 || bin → refused (bind)
+f64 || li → List(Float64)
+f64 || ls → List(Float64)
+f64 || j → Utf8
+f64 || 'x' → Utf8
+f64 || 1 → refused (bind)
+f64 || NULL → refused (bind)
+d || s → Utf8
+d || i64 → refused (bind)
+d || f64 → refused (bind)
+d || d → refused (bind)
+d || b → refused (bind)
+d || dt → refused (bind)
+d || ts → refused (bind)
+d || bin → refused (bind)
+d || li → refused (bind)
+d || ls → List(Decimal128(12, 2))
+d || j → Utf8
+d || 'x' → Utf8
+d || 1 → refused (bind)
+d || NULL → refused (bind)
+b || s → Utf8
+b || i64 → refused (bind)
+b || f64 → refused (bind)
+b || d → refused (bind)
+b || b → refused (bind)
+b || dt → refused (bind)
+b || ts → refused (bind)
+b || bin → refused (bind)
+b || li → refused (bind)
+b || ls → refused (bind)
+b || j → Utf8
+b || 'x' → Utf8
+b || 1 → refused (bind)
+b || NULL → refused (bind)
+dt || s → Utf8
+dt || i64 → refused (bind)
+dt || f64 → refused (bind)
+dt || d → refused (bind)
+dt || b → refused (bind)
+dt || dt → refused (bind)
+dt || ts → refused (bind)
+dt || bin → refused (bind)
+dt || li → refused (bind)
+dt || ls → refused (bind)
+dt || j → Utf8
+dt || 'x' → Utf8
+dt || 1 → refused (bind)
+dt || NULL → refused (bind)
+ts || s → Utf8
+ts || i64 → refused (bind)
+ts || f64 → refused (bind)
+ts || d → refused (bind)
+ts || b → refused (bind)
+ts || dt → refused (bind)
+ts || ts → refused (bind)
+ts || bin → refused (bind)
+ts || li → refused (bind)
+ts || ls → refused (bind)
+ts || j → Utf8
+ts || 'x' → Utf8
+ts || 1 → refused (bind)
+ts || NULL → refused (bind)
+bin || s → Utf8
+bin || i64 → refused (bind)
+bin || f64 → refused (bind)
+bin || d → refused (bind)
+bin || b → refused (bind)
+bin || dt → refused (bind)
+bin || ts → refused (bind)
+bin || bin → Binary
+bin || li → refused (bind)
+bin || ls → refused (bind)
+bin || j → Utf8
+bin || 'x' → Utf8
+bin || 1 → refused (bind)
+bin || NULL → Binary
+li || s → refused (bind)
+li || i64 → List(Int64)
+li || f64 → List(Float64)
+li || d → refused (bind)
+li || b → refused (bind)
+li || dt → refused (bind)
+li || ts → refused (bind)
+li || bin → refused (bind)
+li || li → List(Int64)
+li || ls → List(Int64)
+li || j → refused (bind)
+li || 'x' → refused (bind)
+li || 1 → List(Int64)
+li || NULL → List(Int64)
+ls || s → List(Utf8)
+ls || i64 → List(Int64)
+ls || f64 → List(Float64)
+ls || d → List(Decimal128(12, 2))
+ls || b → refused (bind)
+ls || dt → refused (bind)
+ls || ts → refused (bind)
+ls || bin → refused (bind)
+ls || li → List(Int64)
+ls || ls → List(Utf8)
+ls || j → List(Utf8)
+ls || 'x' → List(Utf8)
+ls || 1 → List(Int64)
+ls || NULL → List(Utf8)
+j || s → Utf8
+j || i64 → Utf8
+j || f64 → Utf8
+j || d → Utf8
+j || b → Utf8
+j || dt → Utf8
+j || ts → Utf8
+j || bin → Utf8
+j || li → refused (bind)
+j || ls → List(Utf8)
+j || j → Utf8
+j || 'x' → Utf8
+j || 1 → Utf8
+j || NULL → Utf8
+'x' || s → Utf8
+'x' || i64 → Utf8
+'x' || f64 → Utf8
+'x' || d → Utf8
+'x' || b → Utf8
+'x' || dt → Utf8
+'x' || ts → Utf8
+'x' || bin → Utf8
+'x' || li → refused (bind)
+'x' || ls → List(Utf8)
+'x' || j → Utf8
+'x' || 'x' → Utf8
+'x' || 1 → Utf8
+'x' || NULL → Utf8
+1 || s → Utf8
+1 || i64 → refused (bind)
+1 || f64 → refused (bind)
+1 || d → refused (bind)
+1 || b → refused (bind)
+1 || dt → refused (bind)
+1 || ts → refused (bind)
+1 || bin → refused (bind)
+1 || li → List(Int64)
+1 || ls → List(Int64)
+1 || j → Utf8
+1 || 'x' → Utf8
+1 || 1 → refused (bind)
+1 || NULL → refused (bind)
+NULL || s → Utf8
+NULL || i64 → refused (bind)
+NULL || f64 → refused (bind)
+NULL || d → refused (bind)
+NULL || b → refused (bind)
+NULL || dt → refused (bind)
+NULL || ts → refused (bind)
+NULL || bin → Binary
+NULL || li → List(Int64)
+NULL || ls → List(Utf8)
+NULL || j → Utf8
+NULL || 'x' → Utf8
+NULL || 1 → refused (bind)
+NULL || NULL → refused (bind)
+s LIKE 'x' → Boolean
+j LIKE 'x' → Boolean
+i64 LIKE 'x' → refused (bind)
+bin LIKE 'x' → Boolean
+NULL LIKE 'x' → Boolean
+s LIKE s → Boolean
+s NOT LIKE 'x' → Boolean
+j NOT LIKE 'x' → Boolean
+i64 NOT LIKE 'x' → refused (bind)
+bin NOT LIKE 'x' → Boolean
+NULL NOT LIKE 'x' → Boolean
+s NOT LIKE s → Boolean
+s ILIKE 'x' → Boolean
+j ILIKE 'x' → Boolean
+i64 ILIKE 'x' → refused (bind)
+bin ILIKE 'x' → Boolean
+NULL ILIKE 'x' → Boolean
+s ILIKE s → Boolean
+s NOT ILIKE 'x' → Boolean
+j NOT ILIKE 'x' → Boolean
+i64 NOT ILIKE 'x' → refused (bind)
+bin NOT ILIKE 'x' → Boolean
+NULL NOT ILIKE 'x' → Boolean
+s NOT ILIKE s → Boolean
+s SIMILAR TO 'x' → Boolean
+j SIMILAR TO 'x' → Boolean
+i64 SIMILAR TO 'x' → refused (bind)
+bin SIMILAR TO 'x' → refused (bind)
+NULL SIMILAR TO 'x' → Boolean
+s SIMILAR TO s → Boolean
+s NOT SIMILAR TO 'x' → Boolean
+j NOT SIMILAR TO 'x' → Boolean
+i64 NOT SIMILAR TO 'x' → refused (bind)
+bin NOT SIMILAR TO 'x' → refused (bind)
+NULL NOT SIMILAR TO 'x' → Boolean
+s NOT SIMILAR TO s → Boolean
+s ~ 'x' → Boolean
+j ~ 'x' → Boolean
+i64 ~ 'x' → refused (bind)
+bin ~ 'x' → refused (bind)
+NULL ~ 'x' → Boolean
+s ~ s → Boolean
+s ~* 'x' → Boolean
+j ~* 'x' → Boolean
+i64 ~* 'x' → refused (bind)
+bin ~* 'x' → refused (bind)
+NULL ~* 'x' → Boolean
+s ~* s → Boolean
+s !~ 'x' → Boolean
+j !~ 'x' → Boolean
+i64 !~ 'x' → refused (bind)
+bin !~ 'x' → refused (bind)
+NULL !~ 'x' → Boolean
+s !~ s → Boolean
+s !~* 'x' → Boolean
+j !~* 'x' → Boolean
+i64 !~* 'x' → refused (bind)
+bin !~* 'x' → refused (bind)
+NULL !~* 'x' → Boolean
+s !~* s → Boolean
+CASE WHEN b THEN i16 ELSE i16 END → Int16
+CASE WHEN b THEN i16 ELSE i32 END → Int32
+CASE WHEN b THEN i16 ELSE i64 END → Int64
+CASE WHEN b THEN i16 ELSE f32 END → Float32
+CASE WHEN b THEN i16 ELSE f64 END → Float64
+CASE WHEN b THEN i16 ELSE d END → Decimal128(12, 2)
+CASE WHEN b THEN i16 ELSE dw END → Decimal128(38, 10)
+CASE WHEN b THEN i16 ELSE s END → Utf8
+CASE WHEN b THEN i16 ELSE dt END → refused (bind)
+CASE WHEN b THEN i16 ELSE ts END → refused (bind)
+CASE WHEN b THEN i16 ELSE tsz END → refused (bind)
+CASE WHEN b THEN i16 ELSE b END → refused (bind)
+CASE WHEN b THEN i32 ELSE i16 END → Int32
+CASE WHEN b THEN i32 ELSE i32 END → Int32
+CASE WHEN b THEN i32 ELSE i64 END → Int64
+CASE WHEN b THEN i32 ELSE f32 END → Float32
+CASE WHEN b THEN i32 ELSE f64 END → Float64
+CASE WHEN b THEN i32 ELSE d END → Decimal128(12, 2)
+CASE WHEN b THEN i32 ELSE dw END → Decimal128(38, 10)
+CASE WHEN b THEN i32 ELSE s END → Utf8
+CASE WHEN b THEN i32 ELSE dt END → Date32
+CASE WHEN b THEN i32 ELSE ts END → refused (bind)
+CASE WHEN b THEN i32 ELSE tsz END → refused (bind)
+CASE WHEN b THEN i32 ELSE b END → refused (bind)
+CASE WHEN b THEN i64 ELSE i16 END → Int64
+CASE WHEN b THEN i64 ELSE i32 END → Int64
+CASE WHEN b THEN i64 ELSE i64 END → Int64
+CASE WHEN b THEN i64 ELSE f32 END → Float32
+CASE WHEN b THEN i64 ELSE f64 END → Float64
+CASE WHEN b THEN i64 ELSE d END → Decimal128(22, 2)
+CASE WHEN b THEN i64 ELSE dw END → Decimal128(38, 10)
+CASE WHEN b THEN i64 ELSE s END → Utf8
+CASE WHEN b THEN i64 ELSE dt END → Date32
+CASE WHEN b THEN i64 ELSE ts END → refused (bind)
+CASE WHEN b THEN i64 ELSE tsz END → refused (bind)
+CASE WHEN b THEN i64 ELSE b END → refused (bind)
+CASE WHEN b THEN f32 ELSE i16 END → Float32
+CASE WHEN b THEN f32 ELSE i32 END → Float32
+CASE WHEN b THEN f32 ELSE i64 END → Float32
+CASE WHEN b THEN f32 ELSE f32 END → Float32
+CASE WHEN b THEN f32 ELSE f64 END → Float64
+CASE WHEN b THEN f32 ELSE d END → Decimal128(17, 7)
+CASE WHEN b THEN f32 ELSE dw END → Decimal128(38, 10)
+CASE WHEN b THEN f32 ELSE s END → Utf8
+CASE WHEN b THEN f32 ELSE dt END → refused (bind)
+CASE WHEN b THEN f32 ELSE ts END → refused (bind)
+CASE WHEN b THEN f32 ELSE tsz END → refused (bind)
+CASE WHEN b THEN f32 ELSE b END → refused (bind)
+CASE WHEN b THEN f64 ELSE i16 END → Float64
+CASE WHEN b THEN f64 ELSE i32 END → Float64
+CASE WHEN b THEN f64 ELSE i64 END → Float64
+CASE WHEN b THEN f64 ELSE f32 END → Float64
+CASE WHEN b THEN f64 ELSE f64 END → Float64
+CASE WHEN b THEN f64 ELSE d END → Decimal128(30, 15)
+CASE WHEN b THEN f64 ELSE dw END → Decimal128(38, 15)
+CASE WHEN b THEN f64 ELSE s END → Utf8
+CASE WHEN b THEN f64 ELSE dt END → refused (bind)
+CASE WHEN b THEN f64 ELSE ts END → refused (bind)
+CASE WHEN b THEN f64 ELSE tsz END → refused (bind)
+CASE WHEN b THEN f64 ELSE b END → refused (bind)
+CASE WHEN b THEN d ELSE i16 END → Decimal128(12, 2)
+CASE WHEN b THEN d ELSE i32 END → Decimal128(12, 2)
+CASE WHEN b THEN d ELSE i64 END → Decimal128(22, 2)
+CASE WHEN b THEN d ELSE f32 END → Decimal128(17, 7)
+CASE WHEN b THEN d ELSE f64 END → Decimal128(30, 15)
+CASE WHEN b THEN d ELSE d END → Decimal128(12, 2)
+CASE WHEN b THEN d ELSE dw END → Decimal128(38, 10)
+CASE WHEN b THEN d ELSE s END → Utf8
+CASE WHEN b THEN d ELSE dt END → refused (bind)
+CASE WHEN b THEN d ELSE ts END → refused (bind)
+CASE WHEN b THEN d ELSE tsz END → refused (bind)
+CASE WHEN b THEN d ELSE b END → refused (bind)
+CASE WHEN b THEN dw ELSE i16 END → Decimal128(38, 10)
+CASE WHEN b THEN dw ELSE i32 END → Decimal128(38, 10)
+CASE WHEN b THEN dw ELSE i64 END → Decimal128(38, 10)
+CASE WHEN b THEN dw ELSE f32 END → Decimal128(38, 10)
+CASE WHEN b THEN dw ELSE f64 END → Decimal128(38, 15)
+CASE WHEN b THEN dw ELSE d END → Decimal128(38, 10)
+CASE WHEN b THEN dw ELSE dw END → Decimal128(38, 10)
+CASE WHEN b THEN dw ELSE s END → Utf8
+CASE WHEN b THEN dw ELSE dt END → refused (bind)
+CASE WHEN b THEN dw ELSE ts END → refused (bind)
+CASE WHEN b THEN dw ELSE tsz END → refused (bind)
+CASE WHEN b THEN dw ELSE b END → refused (bind)
+CASE WHEN b THEN s ELSE i16 END → Utf8
+CASE WHEN b THEN s ELSE i32 END → Utf8
+CASE WHEN b THEN s ELSE i64 END → Utf8
+CASE WHEN b THEN s ELSE f32 END → Utf8
+CASE WHEN b THEN s ELSE f64 END → Utf8
+CASE WHEN b THEN s ELSE d END → Utf8
+CASE WHEN b THEN s ELSE dw END → Utf8
+CASE WHEN b THEN s ELSE s END → Utf8
+CASE WHEN b THEN s ELSE dt END → Date32
+CASE WHEN b THEN s ELSE ts END → Timestamp(ns)
+CASE WHEN b THEN s ELSE tsz END → Timestamp(ns, "UTC")
+CASE WHEN b THEN s ELSE b END → refused (bind)
+CASE WHEN b THEN dt ELSE i16 END → refused (bind)
+CASE WHEN b THEN dt ELSE i32 END → Date32
+CASE WHEN b THEN dt ELSE i64 END → Date32
+CASE WHEN b THEN dt ELSE f32 END → refused (bind)
+CASE WHEN b THEN dt ELSE f64 END → refused (bind)
+CASE WHEN b THEN dt ELSE d END → refused (bind)
+CASE WHEN b THEN dt ELSE dw END → refused (bind)
+CASE WHEN b THEN dt ELSE s END → Date32
+CASE WHEN b THEN dt ELSE dt END → Date32
+CASE WHEN b THEN dt ELSE ts END → Timestamp(ns)
+CASE WHEN b THEN dt ELSE tsz END → Timestamp(ns)
+CASE WHEN b THEN dt ELSE b END → refused (bind)
+CASE WHEN b THEN ts ELSE i16 END → refused (bind)
+CASE WHEN b THEN ts ELSE i32 END → refused (bind)
+CASE WHEN b THEN ts ELSE i64 END → refused (bind)
+CASE WHEN b THEN ts ELSE f32 END → refused (bind)
+CASE WHEN b THEN ts ELSE f64 END → refused (bind)
+CASE WHEN b THEN ts ELSE d END → refused (bind)
+CASE WHEN b THEN ts ELSE dw END → refused (bind)
+CASE WHEN b THEN ts ELSE s END → Timestamp(ns)
+CASE WHEN b THEN ts ELSE dt END → Timestamp(ns)
+CASE WHEN b THEN ts ELSE ts END → Timestamp(µs)
+CASE WHEN b THEN ts ELSE tsz END → Timestamp(µs, "UTC")
+CASE WHEN b THEN ts ELSE b END → refused (bind)
+CASE WHEN b THEN tsz ELSE i16 END → refused (bind)
+CASE WHEN b THEN tsz ELSE i32 END → refused (bind)
+CASE WHEN b THEN tsz ELSE i64 END → refused (bind)
+CASE WHEN b THEN tsz ELSE f32 END → refused (bind)
+CASE WHEN b THEN tsz ELSE f64 END → refused (bind)
+CASE WHEN b THEN tsz ELSE d END → refused (bind)
+CASE WHEN b THEN tsz ELSE dw END → refused (bind)
+CASE WHEN b THEN tsz ELSE s END → Timestamp(ns, "UTC")
+CASE WHEN b THEN tsz ELSE dt END → Timestamp(ns)
+CASE WHEN b THEN tsz ELSE ts END → Timestamp(µs, "UTC")
+CASE WHEN b THEN tsz ELSE tsz END → Timestamp(µs, "UTC")
+CASE WHEN b THEN tsz ELSE b END → refused (bind)
+CASE WHEN b THEN b ELSE i16 END → refused (bind)
+CASE WHEN b THEN b ELSE i32 END → refused (bind)
+CASE WHEN b THEN b ELSE i64 END → refused (bind)
+CASE WHEN b THEN b ELSE f32 END → refused (bind)
+CASE WHEN b THEN b ELSE f64 END → refused (bind)
+CASE WHEN b THEN b ELSE d END → refused (bind)
+CASE WHEN b THEN b ELSE dw END → refused (bind)
+CASE WHEN b THEN b ELSE s END → refused (bind)
+CASE WHEN b THEN b ELSE dt END → refused (bind)
+CASE WHEN b THEN b ELSE ts END → refused (bind)
+CASE WHEN b THEN b ELSE tsz END → refused (bind)
+CASE WHEN b THEN b ELSE b END → Boolean
+CASE WHEN b THEN 1 END → Int64
+CASE WHEN b THEN 'x' END → Utf8
+CASE i64 WHEN 1 THEN 'a' WHEN 2 THEN 'b' ELSE 'c' END → Utf8
+CASE s WHEN 1 THEN 'a' END → Utf8
+CASE WHEN b THEN NULL ELSE i32 END → Int32
+EXTRACT(YEAR FROM ts) → Int32
+EXTRACT(YEAR FROM dt) → Int32
+EXTRACT(MONTH FROM tsz) → Int32
+EXTRACT(DOW FROM ts) → Int32
+EXTRACT(SECOND FROM ts) → Int32
+EXTRACT(EPOCH FROM tsz) → Float64
+EXTRACT(HOUR FROM tm) → Int32
+POSITION('x' IN s) → Int32
+SUBSTRING(s FROM 2 FOR 3) → Utf8
+SUBSTRING(s FROM 2) → Utf8
+TRIM(s) → Utf8
+TRIM(BOTH 'x' FROM s) → Utf8
+TRIM(LEADING 'x' FROM s) → Utf8
+TRIM(TRAILING FROM s) → refused (syntax)
+OVERLAY(s PLACING 'x' FROM 2 FOR 1) → Utf8
+CEIL(f64) → Float64
+FLOOR(d) → Decimal128(12, 2)
+ts AT TIME ZONE 'Europe/Berlin' → Timestamp(µs, "UTC")
+tsz AT TIME ZONE 'Europe/Berlin' → Timestamp(µs)
+tsn AT TIME ZONE 'UTC' → Timestamp(ns, "UTC")
+ts AT TIME ZONE s → Timestamp(µs, "UTC")
+j -> 'a' → Utf8 arrow.json
+j -> 'a' -> 0 → Utf8 arrow.json
+j ->> 'a' → Utf8
+j #> ARRAY['a', 'b'] → Utf8 arrow.json
+j #>> ARRAY['a', 'b'] → Utf8
+j ? 'a' → Boolean
+s -> 'a' → Utf8 arrow.json
+s ->> 'a' → Utf8
+(j -> 'a') = 1 → Boolean
+(j -> 'a') = 'x' → Boolean
+(j -> 'a') > 1.5 → Boolean
+CAST(j -> 'a' AS BIGINT) → Int64
+CAST(j -> 'a' AS DOUBLE) → Float64
+CAST(j -> 'a' AS BOOLEAN) → Boolean
+CAST(j -> 'a' AS VARCHAR) → Utf8
+CAST(j ->> 'a' AS INTEGER) → Int32
+CAST(b AS BOOLEAN) → Boolean
+CAST(i16 AS BOOLEAN) → Boolean
+CAST(i32 AS BOOLEAN) → Boolean
+CAST(i64 AS BOOLEAN) → Boolean
+CAST(f32 AS BOOLEAN) → Boolean
+CAST(f64 AS BOOLEAN) → Boolean
+CAST(d AS BOOLEAN) → refused (bind)
+CAST(dw AS BOOLEAN) → refused (bind)
+CAST(s AS BOOLEAN) → Boolean
+CAST(bin AS BOOLEAN) → refused (bind)
+CAST(dt AS BOOLEAN) → refused (bind)
+CAST(tm AS BOOLEAN) → refused (bind)
+CAST(ts AS BOOLEAN) → refused (bind)
+CAST(tsn AS BOOLEAN) → refused (bind)
+CAST(tsz AS BOOLEAN) → refused (bind)
+CAST(iv AS BOOLEAN) → refused (bind)
+CAST(li AS BOOLEAN) → refused (bind)
+CAST(j AS BOOLEAN) → Boolean
+CAST(u AS BOOLEAN) → refused (bind)
+CAST('1' AS BOOLEAN) → Boolean
+CAST(1 AS BOOLEAN) → Boolean
+CAST(1.5 AS BOOLEAN) → Boolean
+CAST(NULL AS BOOLEAN) → Boolean
+CAST(b AS TINYINT) → Int16
+CAST(i16 AS TINYINT) → Int16
+CAST(i32 AS TINYINT) → Int16
+CAST(i64 AS TINYINT) → Int16
+CAST(f32 AS TINYINT) → Int16
+CAST(f64 AS TINYINT) → Int16
+CAST(d AS TINYINT) → Int16
+CAST(dw AS TINYINT) → Int16
+CAST(s AS TINYINT) → Int16
+CAST(bin AS TINYINT) → refused (bind)
+CAST(dt AS TINYINT) → refused (bind)
+CAST(tm AS TINYINT) → refused (bind)
+CAST(ts AS TINYINT) → Int16
+CAST(tsn AS TINYINT) → Int16
+CAST(tsz AS TINYINT) → Int16
+CAST(iv AS TINYINT) → refused (bind)
+CAST(li AS TINYINT) → refused (bind)
+CAST(j AS TINYINT) → Int16
+CAST(u AS TINYINT) → refused (bind)
+CAST('1' AS TINYINT) → Int16
+CAST(1 AS TINYINT) → Int16
+CAST(1.5 AS TINYINT) → Int16
+CAST(NULL AS TINYINT) → Int16
+CAST(b AS SMALLINT) → Int16
+CAST(i16 AS SMALLINT) → Int16
+CAST(i32 AS SMALLINT) → Int16
+CAST(i64 AS SMALLINT) → Int16
+CAST(f32 AS SMALLINT) → Int16
+CAST(f64 AS SMALLINT) → Int16
+CAST(d AS SMALLINT) → Int16
+CAST(dw AS SMALLINT) → Int16
+CAST(s AS SMALLINT) → Int16
+CAST(bin AS SMALLINT) → refused (bind)
+CAST(dt AS SMALLINT) → refused (bind)
+CAST(tm AS SMALLINT) → refused (bind)
+CAST(ts AS SMALLINT) → Int16
+CAST(tsn AS SMALLINT) → Int16
+CAST(tsz AS SMALLINT) → Int16
+CAST(iv AS SMALLINT) → refused (bind)
+CAST(li AS SMALLINT) → refused (bind)
+CAST(j AS SMALLINT) → Int16
+CAST(u AS SMALLINT) → refused (bind)
+CAST('1' AS SMALLINT) → Int16
+CAST(1 AS SMALLINT) → Int16
+CAST(1.5 AS SMALLINT) → Int16
+CAST(NULL AS SMALLINT) → Int16
+CAST(b AS INT) → Int32
+CAST(i16 AS INT) → Int32
+CAST(i32 AS INT) → Int32
+CAST(i64 AS INT) → Int32
+CAST(f32 AS INT) → Int32
+CAST(f64 AS INT) → Int32
+CAST(d AS INT) → Int32
+CAST(dw AS INT) → Int32
+CAST(s AS INT) → Int32
+CAST(bin AS INT) → refused (bind)
+CAST(dt AS INT) → Int32
+CAST(tm AS INT) → refused (bind)
+CAST(ts AS INT) → Int32
+CAST(tsn AS INT) → Int32
+CAST(tsz AS INT) → Int32
+CAST(iv AS INT) → refused (bind)
+CAST(li AS INT) → refused (bind)
+CAST(j AS INT) → Int32
+CAST(u AS INT) → refused (bind)
+CAST('1' AS INT) → Int32
+CAST(1 AS INT) → Int32
+CAST(1.5 AS INT) → Int32
+CAST(NULL AS INT) → Int32
+CAST(b AS INTEGER) → Int32
+CAST(i16 AS INTEGER) → Int32
+CAST(i32 AS INTEGER) → Int32
+CAST(i64 AS INTEGER) → Int32
+CAST(f32 AS INTEGER) → Int32
+CAST(f64 AS INTEGER) → Int32
+CAST(d AS INTEGER) → Int32
+CAST(dw AS INTEGER) → Int32
+CAST(s AS INTEGER) → Int32
+CAST(bin AS INTEGER) → refused (bind)
+CAST(dt AS INTEGER) → Int32
+CAST(tm AS INTEGER) → refused (bind)
+CAST(ts AS INTEGER) → Int32
+CAST(tsn AS INTEGER) → Int32
+CAST(tsz AS INTEGER) → Int32
+CAST(iv AS INTEGER) → refused (bind)
+CAST(li AS INTEGER) → refused (bind)
+CAST(j AS INTEGER) → Int32
+CAST(u AS INTEGER) → refused (bind)
+CAST('1' AS INTEGER) → Int32
+CAST(1 AS INTEGER) → Int32
+CAST(1.5 AS INTEGER) → Int32
+CAST(NULL AS INTEGER) → Int32
+CAST(b AS BIGINT) → Int64
+CAST(i16 AS BIGINT) → Int64
+CAST(i32 AS BIGINT) → Int64
+CAST(i64 AS BIGINT) → Int64
+CAST(f32 AS BIGINT) → Int64
+CAST(f64 AS BIGINT) → Int64
+CAST(d AS BIGINT) → Int64
+CAST(dw AS BIGINT) → Int64
+CAST(s AS BIGINT) → Int64
+CAST(bin AS BIGINT) → refused (bind)
+CAST(dt AS BIGINT) → Int64
+CAST(tm AS BIGINT) → Int64
+CAST(ts AS BIGINT) → Int64
+CAST(tsn AS BIGINT) → Int64
+CAST(tsz AS BIGINT) → Int64
+CAST(iv AS BIGINT) → refused (bind)
+CAST(li AS BIGINT) → refused (bind)
+CAST(j AS BIGINT) → Int64
+CAST(u AS BIGINT) → refused (bind)
+CAST('1' AS BIGINT) → Int64
+CAST(1 AS BIGINT) → Int64
+CAST(1.5 AS BIGINT) → Int64
+CAST(NULL AS BIGINT) → Int64
+CAST(b AS TINYINT UNSIGNED) → Int16
+CAST(i16 AS TINYINT UNSIGNED) → Int16
+CAST(i32 AS TINYINT UNSIGNED) → Int16
+CAST(i64 AS TINYINT UNSIGNED) → Int16
+CAST(f32 AS TINYINT UNSIGNED) → Int16
+CAST(f64 AS TINYINT UNSIGNED) → Int16
+CAST(d AS TINYINT UNSIGNED) → Int16
+CAST(dw AS TINYINT UNSIGNED) → Int16
+CAST(s AS TINYINT UNSIGNED) → Int16
+CAST(bin AS TINYINT UNSIGNED) → refused (bind)
+CAST(dt AS TINYINT UNSIGNED) → refused (bind)
+CAST(tm AS TINYINT UNSIGNED) → refused (bind)
+CAST(ts AS TINYINT UNSIGNED) → Int16
+CAST(tsn AS TINYINT UNSIGNED) → Int16
+CAST(tsz AS TINYINT UNSIGNED) → Int16
+CAST(iv AS TINYINT UNSIGNED) → refused (bind)
+CAST(li AS TINYINT UNSIGNED) → refused (bind)
+CAST(j AS TINYINT UNSIGNED) → Int16
+CAST(u AS TINYINT UNSIGNED) → refused (bind)
+CAST('1' AS TINYINT UNSIGNED) → Int16
+CAST(1 AS TINYINT UNSIGNED) → Int16
+CAST(1.5 AS TINYINT UNSIGNED) → Int16
+CAST(NULL AS TINYINT UNSIGNED) → Int16
+CAST(b AS SMALLINT UNSIGNED) → Int32
+CAST(i16 AS SMALLINT UNSIGNED) → Int32
+CAST(i32 AS SMALLINT UNSIGNED) → Int32
+CAST(i64 AS SMALLINT UNSIGNED) → Int32
+CAST(f32 AS SMALLINT UNSIGNED) → Int32
+CAST(f64 AS SMALLINT UNSIGNED) → Int32
+CAST(d AS SMALLINT UNSIGNED) → Int32
+CAST(dw AS SMALLINT UNSIGNED) → Int32
+CAST(s AS SMALLINT UNSIGNED) → Int32
+CAST(bin AS SMALLINT UNSIGNED) → refused (bind)
+CAST(dt AS SMALLINT UNSIGNED) → refused (bind)
+CAST(tm AS SMALLINT UNSIGNED) → refused (bind)
+CAST(ts AS SMALLINT UNSIGNED) → Int32
+CAST(tsn AS SMALLINT UNSIGNED) → Int32
+CAST(tsz AS SMALLINT UNSIGNED) → Int32
+CAST(iv AS SMALLINT UNSIGNED) → refused (bind)
+CAST(li AS SMALLINT UNSIGNED) → refused (bind)
+CAST(j AS SMALLINT UNSIGNED) → Int32
+CAST(u AS SMALLINT UNSIGNED) → refused (bind)
+CAST('1' AS SMALLINT UNSIGNED) → Int32
+CAST(1 AS SMALLINT UNSIGNED) → Int32
+CAST(1.5 AS SMALLINT UNSIGNED) → Int32
+CAST(NULL AS SMALLINT UNSIGNED) → Int32
+CAST(b AS INT UNSIGNED) → Int64
+CAST(i16 AS INT UNSIGNED) → Int64
+CAST(i32 AS INT UNSIGNED) → Int64
+CAST(i64 AS INT UNSIGNED) → Int64
+CAST(f32 AS INT UNSIGNED) → Int64
+CAST(f64 AS INT UNSIGNED) → Int64
+CAST(d AS INT UNSIGNED) → Int64
+CAST(dw AS INT UNSIGNED) → Int64
+CAST(s AS INT UNSIGNED) → Int64
+CAST(bin AS INT UNSIGNED) → refused (bind)
+CAST(dt AS INT UNSIGNED) → refused (bind)
+CAST(tm AS INT UNSIGNED) → refused (bind)
+CAST(ts AS INT UNSIGNED) → Int64
+CAST(tsn AS INT UNSIGNED) → Int64
+CAST(tsz AS INT UNSIGNED) → Int64
+CAST(iv AS INT UNSIGNED) → refused (bind)
+CAST(li AS INT UNSIGNED) → refused (bind)
+CAST(j AS INT UNSIGNED) → Int64
+CAST(u AS INT UNSIGNED) → refused (bind)
+CAST('1' AS INT UNSIGNED) → Int64
+CAST(1 AS INT UNSIGNED) → Int64
+CAST(1.5 AS INT UNSIGNED) → Int64
+CAST(NULL AS INT UNSIGNED) → Int64
+CAST(b AS INTEGER UNSIGNED) → Int64
+CAST(i16 AS INTEGER UNSIGNED) → Int64
+CAST(i32 AS INTEGER UNSIGNED) → Int64
+CAST(i64 AS INTEGER UNSIGNED) → Int64
+CAST(f32 AS INTEGER UNSIGNED) → Int64
+CAST(f64 AS INTEGER UNSIGNED) → Int64
+CAST(d AS INTEGER UNSIGNED) → Int64
+CAST(dw AS INTEGER UNSIGNED) → Int64
+CAST(s AS INTEGER UNSIGNED) → Int64
+CAST(bin AS INTEGER UNSIGNED) → refused (bind)
+CAST(dt AS INTEGER UNSIGNED) → refused (bind)
+CAST(tm AS INTEGER UNSIGNED) → refused (bind)
+CAST(ts AS INTEGER UNSIGNED) → Int64
+CAST(tsn AS INTEGER UNSIGNED) → Int64
+CAST(tsz AS INTEGER UNSIGNED) → Int64
+CAST(iv AS INTEGER UNSIGNED) → refused (bind)
+CAST(li AS INTEGER UNSIGNED) → refused (bind)
+CAST(j AS INTEGER UNSIGNED) → Int64
+CAST(u AS INTEGER UNSIGNED) → refused (bind)
+CAST('1' AS INTEGER UNSIGNED) → Int64
+CAST(1 AS INTEGER UNSIGNED) → Int64
+CAST(1.5 AS INTEGER UNSIGNED) → Int64
+CAST(NULL AS INTEGER UNSIGNED) → Int64
+CAST(b AS BIGINT UNSIGNED) → Int64
+CAST(i16 AS BIGINT UNSIGNED) → Int64
+CAST(i32 AS BIGINT UNSIGNED) → Int64
+CAST(i64 AS BIGINT UNSIGNED) → Int64
+CAST(f32 AS BIGINT UNSIGNED) → Int64
+CAST(f64 AS BIGINT UNSIGNED) → Int64
+CAST(d AS BIGINT UNSIGNED) → Int64
+CAST(dw AS BIGINT UNSIGNED) → Int64
+CAST(s AS BIGINT UNSIGNED) → Int64
+CAST(bin AS BIGINT UNSIGNED) → refused (bind)
+CAST(dt AS BIGINT UNSIGNED) → refused (bind)
+CAST(tm AS BIGINT UNSIGNED) → refused (bind)
+CAST(ts AS BIGINT UNSIGNED) → Int64
+CAST(tsn AS BIGINT UNSIGNED) → Int64
+CAST(tsz AS BIGINT UNSIGNED) → Int64
+CAST(iv AS BIGINT UNSIGNED) → refused (bind)
+CAST(li AS BIGINT UNSIGNED) → refused (bind)
+CAST(j AS BIGINT UNSIGNED) → Int64
+CAST(u AS BIGINT UNSIGNED) → refused (bind)
+CAST('1' AS BIGINT UNSIGNED) → Int64
+CAST(1 AS BIGINT UNSIGNED) → Int64
+CAST(1.5 AS BIGINT UNSIGNED) → Int64
+CAST(NULL AS BIGINT UNSIGNED) → Int64
+CAST(b AS REAL) → Float32
+CAST(i16 AS REAL) → Float32
+CAST(i32 AS REAL) → Float32
+CAST(i64 AS REAL) → Float32
+CAST(f32 AS REAL) → Float32
+CAST(f64 AS REAL) → Float32
+CAST(d AS REAL) → Float32
+CAST(dw AS REAL) → Float32
+CAST(s AS REAL) → Float32
+CAST(bin AS REAL) → refused (bind)
+CAST(dt AS REAL) → refused (bind)
+CAST(tm AS REAL) → refused (bind)
+CAST(ts AS REAL) → Float32
+CAST(tsn AS REAL) → Float32
+CAST(tsz AS REAL) → Float32
+CAST(iv AS REAL) → refused (bind)
+CAST(li AS REAL) → refused (bind)
+CAST(j AS REAL) → Float32
+CAST(u AS REAL) → refused (bind)
+CAST('1' AS REAL) → Float32
+CAST(1 AS REAL) → Float32
+CAST(1.5 AS REAL) → Float32
+CAST(NULL AS REAL) → Float32
+CAST(b AS DOUBLE) → Float64
+CAST(i16 AS DOUBLE) → Float64
+CAST(i32 AS DOUBLE) → Float64
+CAST(i64 AS DOUBLE) → Float64
+CAST(f32 AS DOUBLE) → Float64
+CAST(f64 AS DOUBLE) → Float64
+CAST(d AS DOUBLE) → Float64
+CAST(dw AS DOUBLE) → Float64
+CAST(s AS DOUBLE) → Float64
+CAST(bin AS DOUBLE) → refused (bind)
+CAST(dt AS DOUBLE) → refused (bind)
+CAST(tm AS DOUBLE) → refused (bind)
+CAST(ts AS DOUBLE) → Float64
+CAST(tsn AS DOUBLE) → Float64
+CAST(tsz AS DOUBLE) → Float64
+CAST(iv AS DOUBLE) → refused (bind)
+CAST(li AS DOUBLE) → refused (bind)
+CAST(j AS DOUBLE) → Float64
+CAST(u AS DOUBLE) → refused (bind)
+CAST('1' AS DOUBLE) → Float64
+CAST(1 AS DOUBLE) → Float64
+CAST(1.5 AS DOUBLE) → Float64
+CAST(NULL AS DOUBLE) → Float64
+CAST(b AS DECIMAL(12, 2)) → refused (bind)
+CAST(i16 AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(i32 AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(i64 AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(f32 AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(f64 AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(d AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(dw AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(s AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(bin AS DECIMAL(12, 2)) → refused (bind)
+CAST(dt AS DECIMAL(12, 2)) → refused (bind)
+CAST(tm AS DECIMAL(12, 2)) → refused (bind)
+CAST(ts AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(tsn AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(tsz AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(iv AS DECIMAL(12, 2)) → refused (bind)
+CAST(li AS DECIMAL(12, 2)) → refused (bind)
+CAST(j AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(u AS DECIMAL(12, 2)) → refused (bind)
+CAST('1' AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(1 AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(1.5 AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(NULL AS DECIMAL(12, 2)) → Decimal128(12, 2)
+CAST(b AS DECIMAL(38, 0)) → refused (bind)
+CAST(i16 AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(i32 AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(i64 AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(f32 AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(f64 AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(d AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(dw AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(s AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(bin AS DECIMAL(38, 0)) → refused (bind)
+CAST(dt AS DECIMAL(38, 0)) → refused (bind)
+CAST(tm AS DECIMAL(38, 0)) → refused (bind)
+CAST(ts AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(tsn AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(tsz AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(iv AS DECIMAL(38, 0)) → refused (bind)
+CAST(li AS DECIMAL(38, 0)) → refused (bind)
+CAST(j AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(u AS DECIMAL(38, 0)) → refused (bind)
+CAST('1' AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(1 AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(1.5 AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(NULL AS DECIMAL(38, 0)) → Decimal128(38, 0)
+CAST(b AS VARCHAR) → Utf8
+CAST(i16 AS VARCHAR) → Utf8
+CAST(i32 AS VARCHAR) → Utf8
+CAST(i64 AS VARCHAR) → Utf8
+CAST(f32 AS VARCHAR) → Utf8
+CAST(f64 AS VARCHAR) → Utf8
+CAST(d AS VARCHAR) → Utf8
+CAST(dw AS VARCHAR) → Utf8
+CAST(s AS VARCHAR) → Utf8
+CAST(bin AS VARCHAR) → Utf8
+CAST(dt AS VARCHAR) → Utf8
+CAST(tm AS VARCHAR) → Utf8
+CAST(ts AS VARCHAR) → Utf8
+CAST(tsn AS VARCHAR) → Utf8
+CAST(tsz AS VARCHAR) → Utf8
+CAST(iv AS VARCHAR) → Utf8
+CAST(li AS VARCHAR) → Utf8
+CAST(j AS VARCHAR) → Utf8
+CAST(u AS VARCHAR) → refused (bind)
+CAST('1' AS VARCHAR) → Utf8
+CAST(1 AS VARCHAR) → Utf8
+CAST(1.5 AS VARCHAR) → Utf8
+CAST(NULL AS VARCHAR) → Utf8
+CAST(b AS TEXT) → Utf8
+CAST(i16 AS TEXT) → Utf8
+CAST(i32 AS TEXT) → Utf8
+CAST(i64 AS TEXT) → Utf8
+CAST(f32 AS TEXT) → Utf8
+CAST(f64 AS TEXT) → Utf8
+CAST(d AS TEXT) → Utf8
+CAST(dw AS TEXT) → Utf8
+CAST(s AS TEXT) → Utf8
+CAST(bin AS TEXT) → Utf8
+CAST(dt AS TEXT) → Utf8
+CAST(tm AS TEXT) → Utf8
+CAST(ts AS TEXT) → Utf8
+CAST(tsn AS TEXT) → Utf8
+CAST(tsz AS TEXT) → Utf8
+CAST(iv AS TEXT) → Utf8
+CAST(li AS TEXT) → Utf8
+CAST(j AS TEXT) → Utf8
+CAST(u AS TEXT) → refused (bind)
+CAST('1' AS TEXT) → Utf8
+CAST(1 AS TEXT) → Utf8
+CAST(1.5 AS TEXT) → Utf8
+CAST(NULL AS TEXT) → Utf8
+CAST(b AS BYTEA) → refused (bind)
+CAST(i16 AS BYTEA) → Binary
+CAST(i32 AS BYTEA) → Binary
+CAST(i64 AS BYTEA) → Binary
+CAST(f32 AS BYTEA) → refused (bind)
+CAST(f64 AS BYTEA) → refused (bind)
+CAST(d AS BYTEA) → refused (bind)
+CAST(dw AS BYTEA) → refused (bind)
+CAST(s AS BYTEA) → Binary
+CAST(bin AS BYTEA) → Binary
+CAST(dt AS BYTEA) → refused (bind)
+CAST(tm AS BYTEA) → refused (bind)
+CAST(ts AS BYTEA) → refused (bind)
+CAST(tsn AS BYTEA) → refused (bind)
+CAST(tsz AS BYTEA) → refused (bind)
+CAST(iv AS BYTEA) → refused (bind)
+CAST(li AS BYTEA) → refused (bind)
+CAST(j AS BYTEA) → Binary
+CAST(u AS BYTEA) → Binary
+CAST('1' AS BYTEA) → Binary
+CAST(1 AS BYTEA) → Binary
+CAST(1.5 AS BYTEA) → refused (bind)
+CAST(NULL AS BYTEA) → Binary
+CAST(b AS DATE) → refused (bind)
+CAST(i16 AS DATE) → refused (bind)
+CAST(i32 AS DATE) → Date32
+CAST(i64 AS DATE) → Date32
+CAST(f32 AS DATE) → refused (bind)
+CAST(f64 AS DATE) → refused (bind)
+CAST(d AS DATE) → refused (bind)
+CAST(dw AS DATE) → refused (bind)
+CAST(s AS DATE) → Date32
+CAST(bin AS DATE) → refused (bind)
+CAST(dt AS DATE) → Date32
+CAST(tm AS DATE) → refused (bind)
+CAST(ts AS DATE) → Date32
+CAST(tsn AS DATE) → Date32
+CAST(tsz AS DATE) → Date32
+CAST(iv AS DATE) → refused (bind)
+CAST(li AS DATE) → refused (bind)
+CAST(j AS DATE) → Date32
+CAST(u AS DATE) → refused (bind)
+CAST('1' AS DATE) → refused (bind)
+CAST(1 AS DATE) → Date32
+CAST(1.5 AS DATE) → refused (bind)
+CAST(NULL AS DATE) → Date32
+CAST(b AS TIME) → Time64(ns), which an output can't hold
+CAST(i16 AS TIME) → Time64(ns), which an output can't hold
+CAST(i32 AS TIME) → Time64(ns), which an output can't hold
+CAST(i64 AS TIME) → Time64(ns), which an output can't hold
+CAST(f32 AS TIME) → Time64(ns), which an output can't hold
+CAST(f64 AS TIME) → Time64(ns), which an output can't hold
+CAST(d AS TIME) → Time64(ns), which an output can't hold
+CAST(dw AS TIME) → Time64(ns), which an output can't hold
+CAST(s AS TIME) → Time64(ns), which an output can't hold
+CAST(bin AS TIME) → Time64(ns), which an output can't hold
+CAST(dt AS TIME) → Time64(ns), which an output can't hold
+CAST(tm AS TIME) → Time64(ns), which an output can't hold
+CAST(ts AS TIME) → Time64(ns), which an output can't hold
+CAST(tsn AS TIME) → Time64(ns), which an output can't hold
+CAST(tsz AS TIME) → Time64(ns), which an output can't hold
+CAST(iv AS TIME) → Time64(ns), which an output can't hold
+CAST(li AS TIME) → Time64(ns), which an output can't hold
+CAST(j AS TIME) → Time64(ns), which an output can't hold
+CAST(u AS TIME) → Time64(ns), which an output can't hold
+CAST('1' AS TIME) → Time64(ns), which an output can't hold
+CAST(1 AS TIME) → Time64(ns), which an output can't hold
+CAST(1.5 AS TIME) → Time64(ns), which an output can't hold
+CAST(NULL AS TIME) → Time64(ns), which an output can't hold
+CAST(b AS TIMESTAMP) → refused (bind)
+CAST(i16 AS TIMESTAMP) → Timestamp(ns)
+CAST(i32 AS TIMESTAMP) → Timestamp(ns)
+CAST(i64 AS TIMESTAMP) → Timestamp(ns)
+CAST(f32 AS TIMESTAMP) → Timestamp(ns)
+CAST(f64 AS TIMESTAMP) → Timestamp(ns)
+CAST(d AS TIMESTAMP) → Timestamp(ns)
+CAST(dw AS TIMESTAMP) → Timestamp(ns)
+CAST(s AS TIMESTAMP) → Timestamp(ns)
+CAST(bin AS TIMESTAMP) → refused (bind)
+CAST(dt AS TIMESTAMP) → Timestamp(ns)
+CAST(tm AS TIMESTAMP) → refused (bind)
+CAST(ts AS TIMESTAMP) → Timestamp(ns)
+CAST(tsn AS TIMESTAMP) → Timestamp(ns)
+CAST(tsz AS TIMESTAMP) → Timestamp(ns)
+CAST(iv AS TIMESTAMP) → refused (bind)
+CAST(li AS TIMESTAMP) → refused (bind)
+CAST(j AS TIMESTAMP) → Timestamp(ns)
+CAST(u AS TIMESTAMP) → refused (bind)
+CAST('1' AS TIMESTAMP) → refused (bind)
+CAST(1 AS TIMESTAMP) → Timestamp(ns)
+CAST(1.5 AS TIMESTAMP) → Timestamp(ns)
+CAST(NULL AS TIMESTAMP) → Timestamp(ns)
+CAST(b AS TIMESTAMP(6)) → refused (bind)
+CAST(i16 AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(i32 AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(i64 AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(f32 AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(f64 AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(d AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(dw AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(s AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(bin AS TIMESTAMP(6)) → refused (bind)
+CAST(dt AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(tm AS TIMESTAMP(6)) → refused (bind)
+CAST(ts AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(tsn AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(tsz AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(iv AS TIMESTAMP(6)) → refused (bind)
+CAST(li AS TIMESTAMP(6)) → refused (bind)
+CAST(j AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(u AS TIMESTAMP(6)) → refused (bind)
+CAST('1' AS TIMESTAMP(6)) → refused (bind)
+CAST(1 AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(1.5 AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(NULL AS TIMESTAMP(6)) → Timestamp(µs)
+CAST(b AS TIMESTAMP(9)) → refused (bind)
+CAST(i16 AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(i32 AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(i64 AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(f32 AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(f64 AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(d AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(dw AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(s AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(bin AS TIMESTAMP(9)) → refused (bind)
+CAST(dt AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(tm AS TIMESTAMP(9)) → refused (bind)
+CAST(ts AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(tsn AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(tsz AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(iv AS TIMESTAMP(9)) → refused (bind)
+CAST(li AS TIMESTAMP(9)) → refused (bind)
+CAST(j AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(u AS TIMESTAMP(9)) → refused (bind)
+CAST('1' AS TIMESTAMP(9)) → refused (bind)
+CAST(1 AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(1.5 AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(NULL AS TIMESTAMP(9)) → Timestamp(ns)
+CAST(b AS TIMESTAMPTZ) → refused (bind)
+CAST(i16 AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(i32 AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(i64 AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(f32 AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(f64 AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(d AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(dw AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(s AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(bin AS TIMESTAMPTZ) → refused (bind)
+CAST(dt AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(tm AS TIMESTAMPTZ) → refused (bind)
+CAST(ts AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(tsn AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(tsz AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(iv AS TIMESTAMPTZ) → refused (bind)
+CAST(li AS TIMESTAMPTZ) → refused (bind)
+CAST(j AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(u AS TIMESTAMPTZ) → refused (bind)
+CAST('1' AS TIMESTAMPTZ) → refused (bind)
+CAST(1 AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(1.5 AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(NULL AS TIMESTAMPTZ) → Timestamp(ns)
+CAST(b AS INTERVAL) → refused (bind)
+CAST(i16 AS INTERVAL) → refused (bind)
+CAST(i32 AS INTERVAL) → refused (bind)
+CAST(i64 AS INTERVAL) → refused (bind)
+CAST(f32 AS INTERVAL) → refused (bind)
+CAST(f64 AS INTERVAL) → refused (bind)
+CAST(d AS INTERVAL) → refused (bind)
+CAST(dw AS INTERVAL) → refused (bind)
+CAST(s AS INTERVAL) → Interval(MonthDayNano)
+CAST(bin AS INTERVAL) → refused (bind)
+CAST(dt AS INTERVAL) → refused (bind)
+CAST(tm AS INTERVAL) → refused (bind)
+CAST(ts AS INTERVAL) → refused (bind)
+CAST(tsn AS INTERVAL) → refused (bind)
+CAST(tsz AS INTERVAL) → refused (bind)
+CAST(iv AS INTERVAL) → Interval(MonthDayNano)
+CAST(li AS INTERVAL) → refused (bind)
+CAST(j AS INTERVAL) → Interval(MonthDayNano)
+CAST(u AS INTERVAL) → refused (bind)
+CAST('1' AS INTERVAL) → Interval(MonthDayNano)
+CAST(1 AS INTERVAL) → refused (bind)
+CAST(1.5 AS INTERVAL) → refused (bind)
+CAST(NULL AS INTERVAL) → Interval(MonthDayNano)
+TRY_CAST(s AS BIGINT) → Int64
+TRY_CAST(s AS DATE) → Date32
+TRY_CAST(f64 AS INTEGER) → Int32
+s::BIGINT → Int64
+i64::TEXT → Utf8
+'2024-01-31'::DATE → Date32
+coalesce(i32, i64) → Int64
+coalesce(i64, f64) → Float64
+coalesce(i64, d) → Decimal128(22, 2)
+coalesce(s, i64) → Int64
+coalesce(ts, tsz) → Timestamp(µs, "UTC")
+coalesce(dt, ts) → Timestamp(ns)
+greatest(i32, i64) → Int64
+greatest(i64, f64) → Float64
+greatest(d, dw) → Decimal128(38, 10)
+greatest(s, 'x') → Utf8
+greatest(dt, ts) → Timestamp(ns)
+least(i16, d) → Decimal128(12, 2)
+least(f32, f64) → Float64
+nullif(i64, 0) → Int64
+nullif(s, 'x') → Utf8
+nvl(i32, i64) → Int64
+ifnull(s, 'x') → Utf8
+nvl2(s, i32, i64) → Utf8
+get_field(named_struct('a', i64), 'a') → Int64
+named_struct('a', i64)['a'] → Int64
+struct(i64, s)['c1'] → Utf8
+row(i64, s)['c0'] → Int64
+ascii(s) → Int32
+bit_length(s) → Int32
+btrim(s) → Utf8
+btrim(s, 'x') → Utf8
+trim(s) → Utf8
+chr(i64) → Utf8
+concat(s, i64, f64, b, dt) → Utf8
+concat_ws(',', s, i64) → Utf8
+contains(s, 'x') → Boolean
+ends_with(s, 'x') → Boolean
+levenshtein(s, 'x') → Int32
+lower(s) → Utf8
+ltrim(s) → Utf8
+octet_length(s) → Int32
+octet_length(bin) → refused (bind)
+repeat(s, 3) → Utf8
+replace(s, 'a', 'b') → Utf8
+rtrim(s, 'x') → Utf8
+split_part(s, ',', 2) → Utf8
+starts_with(s, 'x') → Boolean
+to_hex(i64) → Utf8
+to_hex(i32) → Utf8
+upper(s) → Utf8
+uuid() → Utf8
+character_length(s) → Int32
+char_length(s) → Int32
+length(s) → Int32
+find_in_set(s, 'a,b') → Int32
+initcap(s) → Utf8
+left(s, 2) → Utf8
+lpad(s, 5) → Utf8
+lpad(s, 5, 'x') → Utf8
+reverse(s) → Utf8
+right(s, 2) → Utf8
+rpad(s, 5, 'x') → Utf8
+strpos(s, 'x') → Int32
+instr(s, 'x') → Int32
+position(s, 'x') → Int32
+substr(s, 2) → Utf8
+substr(s, 2, 3) → Utf8
+substring(s, 2, 3) → Utf8
+substr_index(s, ',', 1) → Utf8
+substring_index(s, ',', -1) → Utf8
+translate(s, 'ab', 'xy') → Utf8
+overlay(s, 'x', 2) → Utf8
+overlay(s, 'x', 2, 1) → Utf8
+regexp_count(s, 'a+') → Int64
+regexp_count(s, 'a+', 1, 'i') → Int64
+regexp_instr(s, 'a+') → Int64
+regexp_like(s, 'a+') → Boolean
+regexp_like(s, 'a+', 'i') → Boolean
+regexp_match(s, '(a)(b)') → List(Utf8)
+regexp_match(s, '(a)', 'i') → List(Utf8)
+regexp_replace(s, 'a', 'b') → Utf8
+regexp_replace(s, 'a', 'b', 'g') → Utf8
+abs(i16) → Int16
+abs(i32) → Int32
+abs(i64) → Int64
+abs(f32) → Float32
+abs(f64) → Float64
+abs(d) → Decimal128(12, 2)
+acos(f64) → Float64
+acos(i64) → Float64
+acos(d) → Float64
+acosh(f64) → Float64
+asin(f32) → Float32
+asinh(f64) → Float64
+atan(f64) → Float64
+atan2(f64, i64) → Float64
+atan2(f32, f32) → Float32
+atanh(f64) → Float64
+cbrt(f64) → Float64
+cbrt(i64) → Float64
+ceil(i64) → Float64
+ceil(f32) → Float32
+ceil(f64) → Float64
+ceil(d) → Decimal128(12, 2)
+cos(f64) → Float64
+cosh(f64) → Float64
+cot(f64) → Float64
+cot(f32) → Float32
+degrees(f64) → Float64
+exp(f64) → Float64
+exp(i64) → Float64
+exp(d) → Float64
+factorial(i64) → Int64
+factorial(i32) → Int64
+floor(i32) → Float64
+floor(f64) → Float64
+floor(d) → Decimal128(12, 2)
+gcd(i64, i64) → Int64
+gcd(i32, i32) → Int64
+isnan(f64) → Boolean
+isnan(f32) → Boolean
+iszero(f64) → Boolean
+iszero(i64) → Boolean
+lcm(i64, i32) → Int64
+ln(f64) → Float64
+ln(i64) → Float64
+ln(d) → Float64
+log(f64) → Float64
+log(2, f64) → Float64
+log(d) → Float64
+log10(f64) → Float64
+log10(d) → Float64
+log2(f64) → Float64
+nanvl(f64, 0) → Float64
+pi() → Float64
+power(f64, 2) → Float64
+power(i64, 2) → Float64
+power(i64, i64) → Float64
+power(d, 2) → Float64
+pow(f32, 2) → Float64
+radians(f64) → Float64
+random() → Float64
+rand() → Float64
+round(f64) → Float64
+round(f64, 2) → Float64
+round(f32, 1) → Float32
+round(i64) → Int64
+round(d) → Decimal128(12, 0)
+round(d, 1) → Decimal128(12, 1)
+signum(f64) → Float64
+signum(i64) → Float64
+signum(d) → Float64
+sin(f64) → Float64
+sinh(f64) → Float64
+sqrt(f64) → Float64
+sqrt(i64) → Float64
+sqrt(d) → Float64
+tan(f64) → Float64
+tanh(f64) → Float64
+trunc(f64) → Float64
+trunc(f64, 2) → Float64
+trunc(i64) → Float64
+trunc(d) → Decimal128(12, 2)
+current_date → Date32
+current_date() → Date32
+date_bin(INTERVAL '15 minutes', ts) → Timestamp(µs)
+date_bin(INTERVAL '15 minutes', tsz) → Timestamp(ns, "UTC")
+date_bin(INTERVAL '15 minutes', tsn) → Timestamp(ns)
+date_part('year', ts) → Int32
+date_part('year', tsz) → Int32
+date_part('year', dt) → Int32
+date_part('second', ts) → Int32
+date_part('epoch', ts) → Float64
+date_part('hour', tm) → Int32
+datepart('dow', ts) → Int32
+date_trunc('day', ts) → Timestamp(µs)
+date_trunc('day', tsz) → Timestamp(µs, "UTC")
+date_trunc('day', tsn) → Timestamp(ns)
+date_trunc('month', dt) → Timestamp(ns)
+datetrunc('hour', ts) → Timestamp(µs)
+from_unixtime(i64) → Timestamp(µs)
+make_date(2024, 1, 31) → Date32
+make_date(i32, i32, i32) → Date32
+now() → Timestamp(µs, "UTC")
+current_timestamp → Timestamp(µs, "UTC")
+current_timestamp() → Timestamp(µs, "UTC")
+timezone('UTC', ts) → Timestamp(µs, "UTC")
+timezone('UTC', tsz) → Timestamp(µs)
+timezone('UTC', tsn) → Timestamp(ns, "UTC")
+to_char(ts, '%Y-%m-%d') → Utf8
+to_char(dt, '%Y-%m-%d') → Utf8
+date_format(tsz, '%H:%M') → Utf8
+to_date(s) → Date32
+to_date(s, '%Y/%m/%d') → Date32
+to_date(i64) → Date32
+to_timestamp(s) → Timestamp(ns)
+to_timestamp(i64) → Timestamp(ns)
+to_timestamp(f64) → Timestamp(ns)
+to_timestamp(s, '%Y-%m-%d %H:%M:%S') → Timestamp(ns)
+to_timestamp_micros(s) → Timestamp(µs)
+to_timestamp_micros(i64) → Timestamp(µs)
+to_timestamp_millis(s) → Timestamp(µs)
+to_timestamp_millis(i64) → Timestamp(µs)
+to_timestamp_nanos(s) → Timestamp(ns)
+to_timestamp_nanos(i64) → Timestamp(ns)
+to_timestamp_seconds(s) → Timestamp(µs)
+to_timestamp_seconds(i64) → Timestamp(µs)
+to_unixtime(ts) → Int64
+to_unixtime(tsz) → Int64
+to_unixtime(s) → Int64
+to_unixtime(dt) → Int64
+decode(s, 'base64') → Binary
+decode(s, 'hex') → Binary
+digest(s, 'sha256') → Binary
+digest(bin, 'md5') → Binary
+encode(bin, 'base64') → Utf8
+encode(s, 'hex') → Utf8
+md5(s) → Utf8
+md5(bin) → Utf8
+sha224(s) → Binary
+sha256(s) → Binary
+sha256(bin) → Binary
+sha384(s) → Binary
+sha512(s) → Binary
+array_append(li, 1) → List(Int64)
+array_append(ls, 'x') → List(Utf8)
+array_push_back(li, i32) → List(Int64)
+array_concat(li, li) → List(Int64)
+array_cat(ls, ls) → List(Utf8)
+array_distinct(li) → List(Int64)
+array_element(li, 1) → Int64
+array_element(ls, 1) → Utf8
+li[1] → Int64
+ls[i64] → Utf8
+array_has(li, 1) → Boolean
+array_has(ls, 'x') → Boolean
+array_has_all(li, li) → Boolean
+array_has_any(ls, ls) → Boolean
+array_length(li) → Int64
+array_position(li, 2) → Int64
+array_prepend(1, li) → List(Int64)
+array_remove(li, 1) → List(Int64)
+array_reverse(ls) → List(Utf8)
+array_slice(li, 1, 2) → List(Int64)
+array_sort(li) → List(Int64)
+array_sort(ls, 'DESC') → List(Utf8)
+array_to_string(li, ',') → Utf8
+array_to_string(ls, ',') → Utf8
+cardinality(li) → Int64
+flatten(make_array(li, li)) → List(Int64)
+make_array(1, 2) → List(Int64)
+make_array(i32, i64) → List(Int64)
+make_array(i64, f64) → List(Float64)
+make_array(s, 'x') → List(Utf8)
+make_list(dt, dt) → List(Date32)
+string_to_array(s, ',') → List(Utf8)
+json_as_text(j, 'a') → Utf8
+json_as_text(s, 'a', 0) → Utf8
+json_contains(j, 'a') → Boolean
+json_from_scalar(i64) → Utf8 arrow.json
+json_from_scalar(s) → Utf8 arrow.json
+json_from_scalar(b) → Utf8 arrow.json
+json_from_scalar(f64) → Utf8 arrow.json
+scalar_to_json(i64) → Utf8 arrow.json
+json_get(j, 'a') → Utf8 arrow.json
+json_get(s, 'a') → Utf8 arrow.json
+json_get_array(j, 'a') → List(Utf8)
+json_get_bool(j, 'a') → Boolean
+json_get_float(j, 'a') → Float64
+json_get_int(j, 'a') → Int64
+json_get_json(j, 'a') → Utf8 arrow.json
+json_get_str(j, 'a') → Utf8
+json_length(j) → Int64
+json_len(j, 'a') → Int64
+json_object_keys(j) → List(Utf8)
+json_keys(j, 'a') → List(Utf8)
+json_union_to_text(json_get(j, 'a')) → Utf8 arrow.json
+count(*) (group window) → Int64
+count(i64) (group window) → Int64
+count(s) (group window) → Int64
+sum(i16) (group window) → Int64
+sum(i32) (group window) → Int64
+sum(i64) (group window) → Int64
+sum(f32) (group window) → Float64
+sum(f64) (group window) → Float64
+sum(d) (group window) → Decimal128(22, 2)
+sum(dw) (group window) → Decimal128(38, 10)
+sum(iv) (group window) → refused (unsupported)
+avg(i32) (group window) → Float64
+avg(i64) (group window) → Float64
+avg(f32) (group window) → Float64
+avg(f64) (group window) → Float64
+avg(d) (group window) → Decimal128(16, 6)
+mean(i64) (group window) → Float64
+min(i32) (group window) → Int32
+min(f64) (group window) → Float64
+min(d) (group window) → Decimal128(12, 2)
+min(s) (group window) → Utf8
+min(dt) (group window) → Date32
+min(ts) (group window) → Timestamp(µs)
+min(tsz) (group window) → Timestamp(µs, "UTC")
+min(b) (group window) → Boolean
+max(i64) (group window) → Int64
+max(s) (group window) → Utf8
+max(tsn) (group window) → Timestamp(ns)
+approx_distinct(i64) (group window) → Int64
+approx_distinct(s) (group window) → Int64
+median(i32) (group window) → Float64
+median(i64) (group window) → Float64
+median(f64) (group window) → Float64
+median(d) (group window) → Decimal128(12, 2)
+percentile_cont(0.5) WITHIN GROUP (ORDER BY i32) (group window) → Float64
+percentile_cont(0.5) WITHIN GROUP (ORDER BY f64) (group window) → Float64
+percentile_cont(0.5) WITHIN GROUP (ORDER BY d) (group window) → Float64
+quantile_cont(0.9) WITHIN GROUP (ORDER BY i64 DESC) (group window) → Float64
+count(*) FILTER (WHERE b) (group window) → Int64
+sum(i32) FILTER (WHERE b) (group window) → Int64
+count(*) OVER (…) → Int64
+count(s) OVER (…) → Int64
+sum(i16) OVER (…) → Int64
+sum(i32) OVER (…) → Int64
+sum(i64) OVER (…) → Int64
+sum(f32) OVER (…) → Float64
+sum(f64) OVER (…) → Float64
+sum(d) OVER (…) → Decimal128(22, 2)
+avg(i32) OVER (…) → Float64
+avg(f64) OVER (…) → Float64
+avg(d) OVER (…) → Decimal128(16, 6)
+min(i64) OVER (…) → Int64
+min(s) OVER (…) → Utf8
+max(d) OVER (…) → Decimal128(12, 2)
+max(ts) OVER (…) → Timestamp(µs)
+lag(i32) OVER (…) → Int32
+lag(s, 2) OVER (…) → Utf8
+lag(d, 1, 0) OVER (…) → Decimal128(12, 2)
+lag(i64, 1, 0) OVER (…) → Int64
+first_value(f32) OVER (…) → Float32
+first_value(tsz) OVER (…) → Timestamp(µs, "UTC")

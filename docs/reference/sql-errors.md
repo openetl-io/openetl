@@ -53,6 +53,33 @@ A view of one of these kinds is refused too, where the view is defined.
 | No `INSERT INTO` | `a transform writes at least one output, with INSERT INTO … SELECT` |
 | A view more than 32 views deep | `view v32 is 33 views deep, counting each view it reads through: views go at most 32 deep; read a view nearer the stream, or merge views into one` |
 
+### Expressions
+
+Expressions take the operators, syntax and types that [SQL expressions and types](./sql-expressions.md) lists. Other syntax that the parser reads is refused at the place it is written, with a message that names it. Some examples:
+
+| What | Message |
+|---|---|
+| An operator that is not in the list, such as `^`, `&`, `\|`, `#`, `<<`, `>>`, `@>` or `~~` | `^ isn't an operator transforms take: power(x, y) raises x to the power y`, with the operator, and what to write where there is an equivalent |
+| A type that `CAST` does not take, such as `FLOAT`, `NUMERIC`, `VARCHAR(10)`, `CHAR` or `JSON` | `FLOAT isn't a type transforms take: write REAL for a 32-bit float or DOUBLE for a 64-bit one`, with the type, and what to write |
+| A typed literal other than `DATE '…'`, `TIMESTAMP '…'` and `TIMESTAMPTZ '…'`, such as `TIME '12:00'` | `TIME '…' isn't a literal transforms take: write DATE '…', TIMESTAMP '…' or TIMESTAMPTZ '…', or a CAST` |
+| `INTERVAL` with its units outside the quotes, such as `INTERVAL '1' DAY` | `an INTERVAL is written with its units inside the quotes, such as INTERVAL '1 hour'` |
+| A string with escapes, such as `E'\n'` | `E'…' isn't supported: write '…', with '' for a quote, and chr(n) for a character by its code` |
+| Another kind of string, such as `$$…$$` or `N'…'` | `a string is written '…', with '' for a quote` |
+| `X'…'` or `B'…'` | `X'…' and B'…' aren't supported: decode('…', 'hex') gives binary` |
+| `= ANY (…)`, `= ALL (…)` | `ANY (…) and ALL (…) aren't supported: write IN (…) for a list of values, or array_has(list, x)` |
+| `COLLATE` | `COLLATE isn't supported: strings compare by their bytes, in UTF-8` |
+| `LIKE … ESCAPE` | `ESCAPE isn't supported: a pattern escapes % and _ with a backslash` |
+| A slice, such as `list[1:2]` | `a slice, list[a:b], isn't supported: write array_slice(list, a, b)` |
+| A struct's field read with a dot, such as `s.a` or `(s).a` | `s.a reads a field with a dot, which transforms don't: write s['a']` |
+| A row of values, such as `(a, b) = (1, 2)` | `a row of values in parentheses isn't supported: compare each value on its own` |
+| `RESPECT NULLS` | `first_value(…) RESPECT NULLS isn't supported: leave it out` |
+| An argument by name, such as `f(x => 1)` | `f takes its arguments in order, not by name` |
+| `ORDER BY` in a function's arguments, such as `array_to_string(tags, ',' ORDER BY tag)` | `array_to_string takes its arguments without ORDER BY` |
+| `NULLS FIRST` or `NULLS LAST` in `OVER` or `WITHIN GROUP` | `NULLS FIRST and NULLS LAST aren't supported` |
+| `SELECT ALL` | `SELECT ALL isn't supported: write SELECT` |
+| Types in `FROM`'s alias, such as `FROM orders AS o (a INT)` | `FROM's alias is a name, and the names of the columns, as AS t (a, b), without their types` |
+| A column read, or named with `AS`, whose name starts with `__openetl_` | `__openetl_x starts with __openetl_, as the engine's own columns do: give it another name` |
+
 ### Names and columns
 
 | What | Message |
