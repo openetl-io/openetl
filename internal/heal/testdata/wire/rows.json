@@ -1,0 +1,13 @@
+{
+  "incidents.actions": {
+    "full": [
+      {
+        "description": "[].description",
+        "kind": "[].kind",
+        "state": "[].state",
+        "time": "2026-01-02T03:04:05.000000006Z"
+      }
+    ],
+    "zero": null
+  }
+}

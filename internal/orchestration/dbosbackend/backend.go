@@ -71,7 +71,25 @@ func queueFor(workflow string) string {
 // their way through DBOS.
 const stoppedCode = "OPENETL_STOPPED"
 
-func init() { gob.Register(&orchestration.Failure{}) }
+// failureName is what a workflow's failure is kept under in the system
+// database. DBOS gob-encodes the error a workflow ends with, under the name
+// its type is registered by.
+const failureName = "openetl.Failure"
+
+func init() { gob.RegisterName(failureName, &storedFailure{}) }
+
+// storedFailure is the Failure a workflow ends with, as the system database
+// keeps it: gob carries it under failureName, and its fields as their JSON,
+// so that renaming the type or its fields in Go changes nothing stored.
+type storedFailure struct{ f orchestration.Failure }
+
+func (s *storedFailure) Error() string { return s.f.Error() }
+
+func (s *storedFailure) Unwrap() error { return &s.f }
+
+func (s *storedFailure) GobEncode() ([]byte, error) { return json.Marshal(&s.f) }
+
+func (s *storedFailure) GobDecode(b []byte) error { return json.Unmarshal(b, &s.f) }
 
 // Options say how to reach the system database.
 type Options struct {
@@ -319,13 +337,13 @@ func (b *Backend) Run(ctx context.Context, workflows []orchestration.Workflow, s
 // workflow knows about itself without having to ask.
 type envelope struct {
 	// The ID it was started under, which all its generations share.
-	ID string
+	ID string `json:"ID"`
 	// Which of them this is. Zero is the first.
-	Generation int                      `json:",omitzero"`
-	Attributes orchestration.Attributes `json:",omitzero"`
+	Generation int                      `json:"Generation,omitzero"`
+	Attributes orchestration.Attributes `json:"Attributes,omitzero"`
 	// The trace of what started it.
-	Trace map[string]string `json:",omitempty"`
-	Input json.RawMessage
+	Trace map[string]string `json:"Trace,omitempty"`
+	Input json.RawMessage   `json:"Input"`
 }
 
 // execer is a pool or a transaction.

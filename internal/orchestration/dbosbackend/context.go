@@ -136,10 +136,10 @@ func workflowError(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, orchestration.ErrStopped):
-		return &orchestration.Failure{Code: stoppedCode, Message: err.Error(), NonRetryable: true}
+		return &storedFailure{orchestration.Failure{Code: stoppedCode, Message: err.Error(), NonRetryable: true}}
 	}
 	f := orchestration.NewFailure(err)
-	return &orchestration.Failure{Code: f.Code, Message: err.Error(), NonRetryable: true}
+	return &storedFailure{orchestration.Failure{Code: f.Code, Message: err.Error(), NonRetryable: true}}
 }
 
 // continued ends a workflow that should start over.
@@ -150,8 +150,8 @@ func (c *continued) Error() string { return "continued as new" }
 // stepResult is what's recorded of a step, whose failure is an outcome like
 // any other. An error from DBOS means it isn't recorded.
 type stepResult struct {
-	Out     json.RawMessage        `json:",omitempty"`
-	Failure *orchestration.Failure `json:",omitempty"`
+	Out     json.RawMessage        `json:"Out,omitempty"`
+	Failure *orchestration.Failure `json:"Failure,omitempty"`
 }
 
 type workflowContext struct {
@@ -337,7 +337,7 @@ func (c *workflowContext) Continue(input any) error { return &continued{input} }
 func (c *workflowContext) continueWith(input any) (json.RawMessage, error) {
 	raw, err := json.Marshal(input)
 	if err != nil {
-		return nil, orchestration.NewFailure(err)
+		return nil, workflowError(err)
 	}
 	if c.hooks.Continue == nil {
 		return nil, workflowError(fmt.Errorf("%s continued, and nothing starts its next generation", c.id))

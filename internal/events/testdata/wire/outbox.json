@@ -1,0 +1,537 @@
+{
+  "incident.escalated": {
+    "full": {
+      "class": "class",
+      "code": "code",
+      "details": {
+        "details<key>": "details{}"
+      },
+      "fingerprint": "fingerprint",
+      "firstSeenTime": "2026-01-02T03:04:05.000000006Z",
+      "incident": "incident",
+      "lastSeenTime": "2026-01-02T03:04:05.000000006Z",
+      "message": "message",
+      "nextSteps": "nextSteps",
+      "occurrences": 49,
+      "pipeline": "pipeline",
+      "resolution": "resolution",
+      "resolveTime": "2026-01-02T03:04:05.000000006Z",
+      "severity": "severity",
+      "stream": "stream",
+      "summary": "summary",
+      "sync": "sync"
+    },
+    "zero": {
+      "class": "",
+      "fingerprint": "",
+      "firstSeenTime": "0001-01-01T00:00:00Z",
+      "incident": "",
+      "lastSeenTime": "0001-01-01T00:00:00Z",
+      "message": "",
+      "occurrences": 0,
+      "pipeline": "",
+      "severity": "",
+      "summary": ""
+    }
+  },
+  "incident.opened": {
+    "full": {
+      "class": "class",
+      "code": "code",
+      "details": {
+        "details<key>": "details{}"
+      },
+      "fingerprint": "fingerprint",
+      "firstSeenTime": "2026-01-02T03:04:05.000000006Z",
+      "incident": "incident",
+      "lastSeenTime": "2026-01-02T03:04:05.000000006Z",
+      "message": "message",
+      "nextSteps": "nextSteps",
+      "occurrences": 49,
+      "pipeline": "pipeline",
+      "resolution": "resolution",
+      "resolveTime": "2026-01-02T03:04:05.000000006Z",
+      "severity": "severity",
+      "stream": "stream",
+      "summary": "summary",
+      "sync": "sync"
+    },
+    "zero": {
+      "class": "",
+      "fingerprint": "",
+      "firstSeenTime": "0001-01-01T00:00:00Z",
+      "incident": "",
+      "lastSeenTime": "0001-01-01T00:00:00Z",
+      "message": "",
+      "occurrences": 0,
+      "pipeline": "",
+      "severity": "",
+      "summary": ""
+    }
+  },
+  "incident.resolved": {
+    "full": {
+      "class": "class",
+      "code": "code",
+      "details": {
+        "details<key>": "details{}"
+      },
+      "fingerprint": "fingerprint",
+      "firstSeenTime": "2026-01-02T03:04:05.000000006Z",
+      "incident": "incident",
+      "lastSeenTime": "2026-01-02T03:04:05.000000006Z",
+      "message": "message",
+      "nextSteps": "nextSteps",
+      "occurrences": 49,
+      "pipeline": "pipeline",
+      "resolution": "resolution",
+      "resolveTime": "2026-01-02T03:04:05.000000006Z",
+      "severity": "severity",
+      "stream": "stream",
+      "summary": "summary",
+      "sync": "sync"
+    },
+    "zero": {
+      "class": "",
+      "fingerprint": "",
+      "firstSeenTime": "0001-01-01T00:00:00Z",
+      "incident": "",
+      "lastSeenTime": "0001-01-01T00:00:00Z",
+      "message": "",
+      "occurrences": 0,
+      "pipeline": "",
+      "severity": "",
+      "summary": ""
+    }
+  },
+  "payload": {
+    "full": {
+      "data": "data",
+      "timestamp": "2026-01-02T03:04:05.000000006Z",
+      "type": "type"
+    },
+    "zero": {
+      "data": null,
+      "timestamp": "0001-01-01T00:00:00Z",
+      "type": ""
+    }
+  },
+  "pipeline.created": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "pipeline.deleted": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "pipeline.lagging": {
+    "full": {
+      "lagSeconds": 93.5,
+      "pipeline": "pipeline",
+      "since": "2026-01-02T03:04:05.000000006Z",
+      "stream": "stream",
+      "sync": "sync",
+      "thresholdSeconds": 42.5
+    },
+    "zero": {
+      "lagSeconds": 0,
+      "pipeline": "",
+      "since": "0001-01-01T00:00:00Z",
+      "sync": "",
+      "thresholdSeconds": 0
+    }
+  },
+  "pipeline.overridden": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "pipeline.paused": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "pipeline.recovered": {
+    "full": {
+      "lagSeconds": 93.5,
+      "pipeline": "pipeline",
+      "since": "2026-01-02T03:04:05.000000006Z",
+      "stream": "stream",
+      "sync": "sync",
+      "thresholdSeconds": 42.5
+    },
+    "zero": {
+      "lagSeconds": 0,
+      "pipeline": "",
+      "since": "0001-01-01T00:00:00Z",
+      "sync": "",
+      "thresholdSeconds": 0
+    }
+  },
+  "pipeline.rescaled": {
+    "full": {
+      "by": "by",
+      "fromLanes": 72,
+      "lanes": 3,
+      "pipeline": "pipeline",
+      "size": "size",
+      "version": "version"
+    },
+    "zero": {
+      "by": "",
+      "pipeline": "",
+      "version": ""
+    }
+  },
+  "pipeline.reset": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "pipeline.resumed": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "pipeline.teardown_failed": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "pipeline.updated": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "schema.blocked": {
+    "full": {
+      "code": "code",
+      "continuous": true,
+      "endTime": "2026-01-02T03:04:05.000000006Z",
+      "error": "error",
+      "pipeline": "pipeline",
+      "startTime": "2026-01-02T03:04:05.000000006Z",
+      "sync": "sync",
+      "version": "version"
+    },
+    "zero": {
+      "continuous": false,
+      "pipeline": "",
+      "startTime": "0001-01-01T00:00:00Z",
+      "sync": "",
+      "version": ""
+    }
+  },
+  "schema.changed": {
+    "full": {
+      "added": [
+        "added[]"
+      ],
+      "changed": [
+        "changed[]"
+      ],
+      "columns": [
+        {
+          "name": "columns[].name",
+          "nullable": true,
+          "type": "columns[].type"
+        }
+      ],
+      "output": true,
+      "pipeline": "pipeline",
+      "removed": [
+        "removed[]"
+      ],
+      "stream": "stream",
+      "table": "table",
+      "version": 17
+    },
+    "zero": {
+      "columns": null,
+      "pipeline": "",
+      "stream": "",
+      "table": "",
+      "version": 0
+    }
+  },
+  "stream.paused": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "stream.quarantined": {
+    "full": {
+      "epoch": 59,
+      "files": [
+        {
+          "causes": [
+            {
+              "code": "files[].causes[].code",
+              "column": "files[].causes[].column",
+              "notHeld": "files[].causes[].notHeld",
+              "rows": 44
+            }
+          ],
+          "path": "files[].path",
+          "rows": 69,
+          "url": "files[].url"
+        }
+      ],
+      "generation": 97,
+      "output": true,
+      "pipeline": "pipeline",
+      "rows": 9,
+      "stream": "stream",
+      "sync": "sync"
+    },
+    "zero": {
+      "epoch": 0,
+      "files": null,
+      "generation": 0,
+      "pipeline": "",
+      "rows": 0,
+      "stream": ""
+    }
+  },
+  "stream.resumed": {
+    "full": {
+      "connector": "connector",
+      "error": "error",
+      "field": "field",
+      "incident": "incident",
+      "pipeline": "pipeline",
+      "previousVersion": "previousVersion",
+      "provenance": "provenance",
+      "stream": "stream",
+      "streams": [
+        "streams[]"
+      ],
+      "value": "value",
+      "version": "version"
+    },
+    "zero": {
+      "pipeline": ""
+    }
+  },
+  "sync.failed": {
+    "full": {
+      "code": "code",
+      "continuous": true,
+      "endTime": "2026-01-02T03:04:05.000000006Z",
+      "error": "error",
+      "pipeline": "pipeline",
+      "startTime": "2026-01-02T03:04:05.000000006Z",
+      "sync": "sync",
+      "version": "version"
+    },
+    "zero": {
+      "continuous": false,
+      "pipeline": "",
+      "startTime": "0001-01-01T00:00:00Z",
+      "sync": "",
+      "version": ""
+    }
+  },
+  "sync.started": {
+    "full": {
+      "code": "code",
+      "continuous": true,
+      "endTime": "2026-01-02T03:04:05.000000006Z",
+      "error": "error",
+      "pipeline": "pipeline",
+      "startTime": "2026-01-02T03:04:05.000000006Z",
+      "sync": "sync",
+      "version": "version"
+    },
+    "zero": {
+      "continuous": false,
+      "pipeline": "",
+      "startTime": "0001-01-01T00:00:00Z",
+      "sync": "",
+      "version": ""
+    }
+  },
+  "sync.stopped": {
+    "full": {
+      "code": "code",
+      "continuous": true,
+      "endTime": "2026-01-02T03:04:05.000000006Z",
+      "error": "error",
+      "pipeline": "pipeline",
+      "startTime": "2026-01-02T03:04:05.000000006Z",
+      "sync": "sync",
+      "version": "version"
+    },
+    "zero": {
+      "continuous": false,
+      "pipeline": "",
+      "startTime": "0001-01-01T00:00:00Z",
+      "sync": "",
+      "version": ""
+    }
+  },
+  "sync.succeeded": {
+    "full": {
+      "code": "code",
+      "continuous": true,
+      "endTime": "2026-01-02T03:04:05.000000006Z",
+      "error": "error",
+      "pipeline": "pipeline",
+      "startTime": "2026-01-02T03:04:05.000000006Z",
+      "sync": "sync",
+      "version": "version"
+    },
+    "zero": {
+      "continuous": false,
+      "pipeline": "",
+      "startTime": "0001-01-01T00:00:00Z",
+      "sync": "",
+      "version": ""
+    }
+  },
+  "webhook.test": {
+    "full": {
+      "webhook": "webhook"
+    },
+    "zero": {
+      "webhook": ""
+    }
+  }
+}

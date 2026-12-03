@@ -1,0 +1,399 @@
+{
+  "AuditPartitions": {
+    "input": {
+      "full": {
+        "Before": "2026-01-02T03:04:05.000000006Z",
+        "Now": "2026-01-02T03:04:05.000000006Z"
+      },
+      "zero": {
+        "Before": "0001-01-01T00:00:00Z",
+        "Now": "0001-01-01T00:00:00Z"
+      }
+    },
+    "result": {
+      "full": [
+        "[]"
+      ],
+      "zero": null
+    }
+  },
+  "CancelWork": {
+    "input": {
+      "full": {
+        "ID": "ID",
+        "OrgID": "OrgID"
+      },
+      "zero": {
+        "ID": "",
+        "OrgID": ""
+      }
+    },
+    "result": {
+      "full": {},
+      "zero": {}
+    }
+  },
+  "DropMirrorPartitions": {
+    "input": {
+      "full": {
+        "Before": "2026-01-02T03:04:05.000000006Z"
+      },
+      "zero": {
+        "Before": "0001-01-01T00:00:00Z"
+      }
+    },
+    "result": {
+      "full": [
+        "[]"
+      ],
+      "zero": null
+    }
+  },
+  "EnqueueWork": {
+    "input": {
+      "full": {
+        "Attempt": 7,
+        "Coordinator": {
+          "CPU": 4,
+          "Memory": 66
+        },
+        "DataPlane": "DataPlane",
+        "Heartbeat": 97,
+        "ID": "ID",
+        "Input": "Input",
+        "Kind": "Kind",
+        "Light": "Light",
+        "OnePod": "OnePod",
+        "OrgID": "OrgID",
+        "Pickup": 57,
+        "PipelineID": "PipelineID",
+        "Pool": "Pool",
+        "Priority": 23,
+        "Size": {
+          "CPU": 20,
+          "Memory": 50
+        },
+        "SizeReason": "SizeReason",
+        "SyncID": "SyncID",
+        "Timeout": 52,
+        "Version": "Version",
+        "Workers": 23,
+        "WorkflowID": "WorkflowID"
+      },
+      "zero": {
+        "DataPlane": "",
+        "Heartbeat": 0,
+        "ID": "",
+        "Input": null,
+        "Kind": "",
+        "Light": "",
+        "OrgID": "",
+        "Priority": 0,
+        "Timeout": 0,
+        "WorkflowID": ""
+      }
+    },
+    "result": {
+      "full": {},
+      "zero": {}
+    }
+  },
+  "FinishSync": {
+    "input": {
+      "full": {
+        "Code": "Code",
+        "Error": "Error",
+        "Failures": 79,
+        "OrgID": "OrgID",
+        "PostSync": [
+          {
+            "Dbt": {
+              "Command": "PostSync[].Dbt.Command",
+              "Digest": "PostSync[].Dbt.Digest",
+              "Nodes": {
+                "PostSync[].Dbt.Nodes<key>": 52
+              },
+              "Project": "PostSync[].Dbt.Project",
+              "Seconds": 61.5
+            },
+            "Spark": {
+              "Cluster": "PostSync[].Spark.Cluster",
+              "Seconds": 45.5,
+              "State": "PostSync[].Spark.State",
+              "Submission": "PostSync[].Spark.Submission",
+              "URL": "PostSync[].Spark.URL"
+            }
+          }
+        ],
+        "Result": {
+          "Committed": 55,
+          "Generation": 34,
+          "Last": 38,
+          "Recovery": "Result.Recovery",
+          "Restored": 76
+        },
+        "Stopped": true,
+        "SyncID": "SyncID"
+      },
+      "zero": {
+        "Code": "",
+        "Error": "",
+        "OrgID": "",
+        "PostSync": null,
+        "Result": null,
+        "Stopped": false,
+        "SyncID": ""
+      }
+    },
+    "result": {
+      "full": {},
+      "zero": {}
+    }
+  },
+  "GetStreamState": {
+    "input": {
+      "full": {
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "Run": {
+          "Backoff": 66,
+          "Earlier": 31,
+          "Failed": "Run.Failed",
+          "Failures": 40,
+          "Job": "Run.Job",
+          "JobStart": "2026-01-02T03:04:05.000000006Z",
+          "Retry": true,
+          "RunKey": "Run.RunKey",
+          "State": {
+            "Connectors": [
+              "Run.State.Connectors[]"
+            ],
+            "Continuous": true,
+            "DataPlane": "Run.State.DataPlane",
+            "FailureLimit": 81,
+            "Left": {
+              "DataPlane": "Run.State.Left.DataPlane",
+              "Earlier": 34,
+              "Job": "Run.State.Left.Job",
+              "JobStart": "2026-01-02T03:04:05.000000006Z",
+              "Releases": "Run.State.Left.Releases",
+              "RunKey": "Run.State.Left.RunKey",
+              "SyncID": "Run.State.Left.SyncID",
+              "Version": "Run.State.Left.Version"
+            },
+            "Paused": true,
+            "PausedStreams": "Run.State.PausedStreams",
+            "Pool": "Run.State.Pool",
+            "Releases": "Run.State.Releases",
+            "Version": "Run.State.Version",
+            "WorkspaceID": "Run.State.WorkspaceID"
+          },
+          "SyncID": "Run.SyncID"
+        }
+      },
+      "zero": {
+        "OrgID": "",
+        "PipelineID": "",
+        "Run": null
+      }
+    },
+    "result": {
+      "full": {
+        "Connectors": [
+          "Connectors[]"
+        ],
+        "Continuous": true,
+        "DataPlane": "DataPlane",
+        "FailureLimit": 18,
+        "Left": {
+          "DataPlane": "Left.DataPlane",
+          "Earlier": 44,
+          "Job": "Left.Job",
+          "JobStart": "2026-01-02T03:04:05.000000006Z",
+          "Releases": "Left.Releases",
+          "RunKey": "Left.RunKey",
+          "SyncID": "Left.SyncID",
+          "Version": "Left.Version"
+        },
+        "Paused": true,
+        "PausedStreams": "PausedStreams",
+        "Pool": "Pool",
+        "Releases": "Releases",
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connectors": null,
+        "Continuous": false,
+        "DataPlane": "",
+        "Paused": false,
+        "Releases": "",
+        "Version": "",
+        "WorkspaceID": ""
+      }
+    }
+  },
+  "GetWork": {
+    "input": {
+      "full": {
+        "ID": "ID",
+        "OrgID": "OrgID"
+      },
+      "zero": {
+        "ID": "",
+        "OrgID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Done": true,
+        "Epoch": 39,
+        "Outcome": {
+          "Cancelled": true,
+          "Code": "Outcome.Code",
+          "Message": "Outcome.Message",
+          "NonRetryable": true,
+          "Result": "Outcome.Result",
+          "RetryAfter": 45
+        }
+      },
+      "zero": {
+        "Done": false
+      }
+    }
+  },
+  "ListRetentionProbes": {
+    "input": {
+      "full": {
+        "Before": "2026-01-02T03:04:05.000000006Z",
+        "Max": 19
+      },
+      "zero": {
+        "Before": "0001-01-01T00:00:00Z",
+        "Max": 0
+      }
+    },
+    "result": {
+      "full": [
+        {
+          "Connector": "[].Connector",
+          "DataPlane": "[].DataPlane",
+          "DestinationID": "[].DestinationID",
+          "Op": "[].Op",
+          "OpID": "[].OpID",
+          "OrgID": "[].OrgID",
+          "PipelineID": "[].PipelineID",
+          "SourceID": "[].SourceID",
+          "Try": 7,
+          "Version": "[].Version",
+          "WorkspaceID": "[].WorkspaceID"
+        }
+      ],
+      "zero": null
+    }
+  },
+  "RefreshCatalog": {
+    "input": {
+      "full": {},
+      "zero": {}
+    },
+    "result": {
+      "full": [
+        {
+          "Error": "[].Error",
+          "Org": "[].Org",
+          "Packages": 99,
+          "Source": "[].Source"
+        }
+      ],
+      "zero": null
+    }
+  },
+  "StartRun": {
+    "input": {
+      "full": {
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "Version": "Version"
+      },
+      "zero": {
+        "OrgID": "",
+        "PipelineID": "",
+        "Version": ""
+      }
+    },
+    "result": {
+      "full": {
+        "RunKey": "RunKey",
+        "SyncID": "SyncID"
+      },
+      "zero": {
+        "RunKey": "",
+        "SyncID": ""
+      }
+    }
+  },
+  "StartSync": {
+    "input": {
+      "full": {
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID"
+      },
+      "zero": {
+        "OrgID": "",
+        "PipelineID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Connectors": [
+          "Connectors[]"
+        ],
+        "Continuous": true,
+        "DataPlane": "DataPlane",
+        "Manual": true,
+        "Paused": true,
+        "Pool": "Pool",
+        "PostSync": [
+          {
+            "Dbt": {
+              "Command": "PostSync[].Dbt.Command",
+              "Digest": "PostSync[].Dbt.Digest",
+              "Exclude": "PostSync[].Dbt.Exclude",
+              "Project": "PostSync[].Dbt.Project",
+              "Schema": "PostSync[].Dbt.Schema",
+              "Select": "PostSync[].Dbt.Select"
+            },
+            "Spark": {
+              "Args": [
+                "PostSync[].Spark.Args[]"
+              ],
+              "Cluster": "PostSync[].Spark.Cluster",
+              "ClusterVersion": "PostSync[].Spark.ClusterVersion",
+              "Conf": {
+                "PostSync[].Spark.Conf<key>": "PostSync[].Spark.Conf{}"
+              },
+              "Jar": "PostSync[].Spark.Jar",
+              "MainClass": "PostSync[].Spark.MainClass",
+              "Python": "PostSync[].Spark.Python",
+              "SHA256": "PostSync[].Spark.SHA256"
+            }
+          }
+        ],
+        "SyncID": "SyncID",
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connectors": null,
+        "Continuous": false,
+        "DataPlane": "",
+        "Paused": false,
+        "PostSync": null,
+        "SyncID": "",
+        "Version": "",
+        "WorkspaceID": ""
+      }
+    }
+  }
+}

@@ -1,0 +1,1047 @@
+{
+  "CheckConnector": {
+    "input": {
+      "full": {
+        "Connector": "Connector",
+        "DataPlane": "DataPlane",
+        "DestinationID": "DestinationID",
+        "Op": "Op",
+        "OpID": "OpID",
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SourceID": "SourceID",
+        "Try": 56,
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connector": "",
+        "DataPlane": "",
+        "DestinationID": "",
+        "Op": "",
+        "OpID": "",
+        "OrgID": "",
+        "PipelineID": "",
+        "SourceID": "",
+        "Try": 0,
+        "WorkspaceID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Catalog": "Catalog",
+        "Checks": [
+          {
+            "Code": "Checks[].Code",
+            "Description": "Checks[].Description",
+            "Detail": "Checks[].Detail",
+            "Duration": 13,
+            "Field": "Checks[].Field",
+            "Fix": "Checks[].Fix",
+            "Kind": "Checks[].Kind",
+            "Message": "Checks[].Message",
+            "Name": "Checks[].Name",
+            "Params": {
+              "Checks[].Params<key>": "Checks[].Params{}"
+            },
+            "Reason": "Checks[].Reason",
+            "Status": "Checks[].Status",
+            "Title": "Checks[].Title"
+          }
+        ],
+        "Code": "Code",
+        "Message": "Message",
+        "Preflight": [
+          {
+            "Code": "Preflight[].Code",
+            "Items": [
+              {
+                "Code": "Preflight[].Items[].Code",
+                "Description": "Preflight[].Items[].Description",
+                "Detail": "Preflight[].Items[].Detail",
+                "Duration": 92,
+                "Field": "Preflight[].Items[].Field",
+                "Fix": "Preflight[].Items[].Fix",
+                "Kind": "Preflight[].Items[].Kind",
+                "Message": "Preflight[].Items[].Message",
+                "Name": "Preflight[].Items[].Name",
+                "Params": {
+                  "Preflight[].Items[].Params<key>": "Preflight[].Items[].Params{}"
+                },
+                "Reason": "Preflight[].Items[].Reason",
+                "Status": "Preflight[].Items[].Status",
+                "Title": "Preflight[].Items[].Title"
+              }
+            ],
+            "Message": "Preflight[].Message",
+            "Role": "Preflight[].Role",
+            "Skipped": "Preflight[].Skipped",
+            "Stage": "Preflight[].Stage",
+            "Version": "Preflight[].Version"
+          }
+        ],
+        "Version": "Version"
+      },
+      "zero": {
+        "Catalog": "",
+        "Code": "",
+        "Message": "",
+        "Version": ""
+      }
+    }
+  },
+  "DiscoverSource": {
+    "input": {
+      "full": {
+        "Connector": "Connector",
+        "DataPlane": "DataPlane",
+        "DestinationID": "DestinationID",
+        "Op": "Op",
+        "OpID": "OpID",
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SourceID": "SourceID",
+        "Try": 56,
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connector": "",
+        "DataPlane": "",
+        "DestinationID": "",
+        "Op": "",
+        "OpID": "",
+        "OrgID": "",
+        "PipelineID": "",
+        "SourceID": "",
+        "Try": 0,
+        "WorkspaceID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Catalog": "Catalog",
+        "Checks": [
+          {
+            "Code": "Checks[].Code",
+            "Description": "Checks[].Description",
+            "Detail": "Checks[].Detail",
+            "Duration": 13,
+            "Field": "Checks[].Field",
+            "Fix": "Checks[].Fix",
+            "Kind": "Checks[].Kind",
+            "Message": "Checks[].Message",
+            "Name": "Checks[].Name",
+            "Params": {
+              "Checks[].Params<key>": "Checks[].Params{}"
+            },
+            "Reason": "Checks[].Reason",
+            "Status": "Checks[].Status",
+            "Title": "Checks[].Title"
+          }
+        ],
+        "Code": "Code",
+        "Message": "Message",
+        "Preflight": [
+          {
+            "Code": "Preflight[].Code",
+            "Items": [
+              {
+                "Code": "Preflight[].Items[].Code",
+                "Description": "Preflight[].Items[].Description",
+                "Detail": "Preflight[].Items[].Detail",
+                "Duration": 92,
+                "Field": "Preflight[].Items[].Field",
+                "Fix": "Preflight[].Items[].Fix",
+                "Kind": "Preflight[].Items[].Kind",
+                "Message": "Preflight[].Items[].Message",
+                "Name": "Preflight[].Items[].Name",
+                "Params": {
+                  "Preflight[].Items[].Params<key>": "Preflight[].Items[].Params{}"
+                },
+                "Reason": "Preflight[].Items[].Reason",
+                "Status": "Preflight[].Items[].Status",
+                "Title": "Preflight[].Items[].Title"
+              }
+            ],
+            "Message": "Preflight[].Message",
+            "Role": "Preflight[].Role",
+            "Skipped": "Preflight[].Skipped",
+            "Stage": "Preflight[].Stage",
+            "Version": "Preflight[].Version"
+          }
+        ],
+        "Version": "Version"
+      },
+      "zero": {
+        "Catalog": "",
+        "Code": "",
+        "Message": "",
+        "Version": ""
+      }
+    }
+  },
+  "PlanSQL": {
+    "input": {
+      "full": {
+        "DataPlane": "DataPlane",
+        "OrgID": "OrgID",
+        "Request": {
+          "sql": "Request.sql",
+          "streams": [
+            {
+              "changelog": true,
+              "columns": [
+                {
+                  "name": "Request.streams[].columns[].name",
+                  "type": "Request.streams[].columns[].type"
+                }
+              ],
+              "declared_schema": "UmVxdWVzdC5zdHJlYW1zW10uZGVjbGFyZWRfc2NoZW1h",
+              "dedupe_retention_us": 70,
+              "event_time": "Request.streams[].event_time",
+              "key": [
+                "Request.streams[].key[]"
+              ],
+              "name": "Request.streams[].name",
+              "nanoseconds": true,
+              "restored_schema": "UmVxdWVzdC5zdHJlYW1zW10ucmVzdG9yZWRfc2NoZW1h"
+            }
+          ]
+        }
+      },
+      "zero": {
+        "DataPlane": "",
+        "OrgID": "",
+        "Request": {
+          "sql": ""
+        }
+      }
+    },
+    "result": {
+      "full": {
+        "errors": [
+          {
+            "at": {
+              "column": 14,
+              "line": 52
+            },
+            "class": "errors[].class",
+            "kind": "errors[].kind",
+            "message": "errors[].message",
+            "tier": 93
+          }
+        ],
+        "notes": [
+          {
+            "at": {
+              "column": 85,
+              "line": 70
+            },
+            "message": "notes[].message"
+          }
+        ],
+        "statements": [
+          {
+            "arrow_schema": "c3RhdGVtZW50c1tdLmFycm93X3NjaGVtYQ==",
+            "at": {
+              "column": 66,
+              "line": 3
+            },
+            "class": "statements[].class",
+            "columns": [
+              {
+                "name": "statements[].columns[].name",
+                "nullable": true,
+                "type": "statements[].columns[].type"
+              }
+            ],
+            "inputs": [
+              "statements[].inputs[]"
+            ],
+            "key": [
+              "statements[].key[]"
+            ],
+            "need": [
+              "statements[].need[]"
+            ],
+            "operator": "statements[].operator",
+            "output": "statements[].output",
+            "passes": {
+              "statements[].passes<key>": "statements[].passes{}"
+            },
+            "replaces": true,
+            "state": {
+              "aggregates": [
+                "statements[].state.aggregates[]"
+              ],
+              "event_time": "statements[].state.event_time",
+              "functions": [
+                "statements[].state.functions[]"
+              ],
+              "guarantee": "statements[].state.guarantee",
+              "keep": "statements[].state.keep",
+              "keys": [
+                "statements[].state.keys[]"
+              ],
+              "retention_us": 95,
+              "size_us": 55,
+              "slide_us": 86,
+              "window": "statements[].state.window"
+            },
+            "tier": 29,
+            "views": [
+              "statements[].views[]"
+            ]
+          }
+        ],
+        "views": [
+          {
+            "at": {
+              "column": 83,
+              "line": 77
+            },
+            "columns": [
+              {
+                "name": "views[].columns[].name",
+                "nullable": true,
+                "type": "views[].columns[].type"
+              }
+            ],
+            "inputs": [
+              "views[].inputs[]"
+            ],
+            "key": [
+              "views[].key[]"
+            ],
+            "name": "views[].name"
+          }
+        ]
+      },
+      "zero": {
+        "errors": null,
+        "notes": null,
+        "statements": null,
+        "views": null
+      }
+    }
+  },
+  "PreflightPipeline": {
+    "input": {
+      "full": {
+        "Connector": "Connector",
+        "DataPlane": "DataPlane",
+        "DestinationID": "DestinationID",
+        "Op": "Op",
+        "OpID": "OpID",
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SourceID": "SourceID",
+        "Try": 56,
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connector": "",
+        "DataPlane": "",
+        "DestinationID": "",
+        "Op": "",
+        "OpID": "",
+        "OrgID": "",
+        "PipelineID": "",
+        "SourceID": "",
+        "Try": 0,
+        "WorkspaceID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Catalog": "Catalog",
+        "Checks": [
+          {
+            "Code": "Checks[].Code",
+            "Description": "Checks[].Description",
+            "Detail": "Checks[].Detail",
+            "Duration": 13,
+            "Field": "Checks[].Field",
+            "Fix": "Checks[].Fix",
+            "Kind": "Checks[].Kind",
+            "Message": "Checks[].Message",
+            "Name": "Checks[].Name",
+            "Params": {
+              "Checks[].Params<key>": "Checks[].Params{}"
+            },
+            "Reason": "Checks[].Reason",
+            "Status": "Checks[].Status",
+            "Title": "Checks[].Title"
+          }
+        ],
+        "Code": "Code",
+        "Message": "Message",
+        "Preflight": [
+          {
+            "Code": "Preflight[].Code",
+            "Items": [
+              {
+                "Code": "Preflight[].Items[].Code",
+                "Description": "Preflight[].Items[].Description",
+                "Detail": "Preflight[].Items[].Detail",
+                "Duration": 92,
+                "Field": "Preflight[].Items[].Field",
+                "Fix": "Preflight[].Items[].Fix",
+                "Kind": "Preflight[].Items[].Kind",
+                "Message": "Preflight[].Items[].Message",
+                "Name": "Preflight[].Items[].Name",
+                "Params": {
+                  "Preflight[].Items[].Params<key>": "Preflight[].Items[].Params{}"
+                },
+                "Reason": "Preflight[].Items[].Reason",
+                "Status": "Preflight[].Items[].Status",
+                "Title": "Preflight[].Items[].Title"
+              }
+            ],
+            "Message": "Preflight[].Message",
+            "Role": "Preflight[].Role",
+            "Skipped": "Preflight[].Skipped",
+            "Stage": "Preflight[].Stage",
+            "Version": "Preflight[].Version"
+          }
+        ],
+        "Version": "Version"
+      },
+      "zero": {
+        "Catalog": "",
+        "Code": "",
+        "Message": "",
+        "Version": ""
+      }
+    }
+  },
+  "ProbeRetention": {
+    "input": {
+      "full": {
+        "Connector": "Connector",
+        "DataPlane": "DataPlane",
+        "DestinationID": "DestinationID",
+        "Op": "Op",
+        "OpID": "OpID",
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SourceID": "SourceID",
+        "Try": 56,
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connector": "",
+        "DataPlane": "",
+        "DestinationID": "",
+        "Op": "",
+        "OpID": "",
+        "OrgID": "",
+        "PipelineID": "",
+        "SourceID": "",
+        "Try": 0,
+        "WorkspaceID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Catalog": "Catalog",
+        "Checks": [
+          {
+            "Code": "Checks[].Code",
+            "Description": "Checks[].Description",
+            "Detail": "Checks[].Detail",
+            "Duration": 13,
+            "Field": "Checks[].Field",
+            "Fix": "Checks[].Fix",
+            "Kind": "Checks[].Kind",
+            "Message": "Checks[].Message",
+            "Name": "Checks[].Name",
+            "Params": {
+              "Checks[].Params<key>": "Checks[].Params{}"
+            },
+            "Reason": "Checks[].Reason",
+            "Status": "Checks[].Status",
+            "Title": "Checks[].Title"
+          }
+        ],
+        "Code": "Code",
+        "Message": "Message",
+        "Preflight": [
+          {
+            "Code": "Preflight[].Code",
+            "Items": [
+              {
+                "Code": "Preflight[].Items[].Code",
+                "Description": "Preflight[].Items[].Description",
+                "Detail": "Preflight[].Items[].Detail",
+                "Duration": 92,
+                "Field": "Preflight[].Items[].Field",
+                "Fix": "Preflight[].Items[].Fix",
+                "Kind": "Preflight[].Items[].Kind",
+                "Message": "Preflight[].Items[].Message",
+                "Name": "Preflight[].Items[].Name",
+                "Params": {
+                  "Preflight[].Items[].Params<key>": "Preflight[].Items[].Params{}"
+                },
+                "Reason": "Preflight[].Items[].Reason",
+                "Status": "Preflight[].Items[].Status",
+                "Title": "Preflight[].Items[].Title"
+              }
+            ],
+            "Message": "Preflight[].Message",
+            "Role": "Preflight[].Role",
+            "Skipped": "Preflight[].Skipped",
+            "Stage": "Preflight[].Stage",
+            "Version": "Preflight[].Version"
+          }
+        ],
+        "Version": "Version"
+      },
+      "zero": {
+        "Catalog": "",
+        "Code": "",
+        "Message": "",
+        "Version": ""
+      }
+    }
+  },
+  "ReadLogs": {
+    "input": {
+      "full": {
+        "After": {
+          "Key": "After.Key",
+          "Lines": 33
+        },
+        "DataPlane": "DataPlane",
+        "MaxBytes": 13,
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SyncID": "SyncID"
+      },
+      "zero": {
+        "After": {
+          "Key": "",
+          "Lines": 0
+        },
+        "DataPlane": "",
+        "MaxBytes": 0,
+        "OrgID": "",
+        "PipelineID": "",
+        "SyncID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Lines": [
+          {
+            "Task": "Lines[].Task",
+            "Text": "Lines[].Text"
+          }
+        ],
+        "Next": {
+          "Key": "Next.Key",
+          "Lines": 18
+        }
+      },
+      "zero": {
+        "Lines": null,
+        "Next": {
+          "Key": "",
+          "Lines": 0
+        }
+      }
+    }
+  },
+  "ReadQuarantine": {
+    "input": {
+      "full": {
+        "Lines": 1,
+        "OrgID": "OrgID",
+        "Path": "Path",
+        "PipelineID": "PipelineID"
+      },
+      "zero": {
+        "Lines": 0,
+        "OrgID": "",
+        "Path": "",
+        "PipelineID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Lines": [
+          "Lines[]"
+        ],
+        "Missing": true,
+        "More": true
+      },
+      "zero": {
+        "Lines": null,
+        "More": false
+      }
+    }
+  },
+  "RunDbt": {
+    "input": {
+      "full": {
+        "Attempt": 7,
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "Step": {
+          "Command": "Step.Command",
+          "Digest": "Step.Digest",
+          "Exclude": "Step.Exclude",
+          "Project": "Step.Project",
+          "Schema": "Step.Schema",
+          "Select": "Step.Select"
+        },
+        "StepNumber": 16,
+        "SyncID": "SyncID",
+        "Version": "Version"
+      },
+      "zero": {
+        "Attempt": 0,
+        "OrgID": "",
+        "PipelineID": "",
+        "Step": {
+          "Command": "",
+          "Digest": "",
+          "Exclude": "",
+          "Project": "",
+          "Schema": "",
+          "Select": ""
+        },
+        "StepNumber": 0,
+        "SyncID": "",
+        "Version": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Command": "Command",
+        "Digest": "Digest",
+        "Nodes": {
+          "Nodes<key>": 46
+        },
+        "Project": "Project",
+        "Seconds": 35.5
+      },
+      "zero": {
+        "Command": "",
+        "Digest": "",
+        "Nodes": null,
+        "Project": "",
+        "Seconds": 0
+      }
+    }
+  },
+  "RunSpark": {
+    "input": {
+      "full": {
+        "Attempt": 7,
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "RunKey": "RunKey",
+        "Step": {
+          "Args": [
+            "Step.Args[]"
+          ],
+          "Cluster": "Step.Cluster",
+          "ClusterVersion": "Step.ClusterVersion",
+          "Conf": {
+            "Step.Conf<key>": "Step.Conf{}"
+          },
+          "Jar": "Step.Jar",
+          "MainClass": "Step.MainClass",
+          "Python": "Step.Python",
+          "SHA256": "Step.SHA256"
+        },
+        "StepNumber": 16,
+        "SyncID": "SyncID",
+        "Version": "Version"
+      },
+      "zero": {
+        "Attempt": 0,
+        "OrgID": "",
+        "PipelineID": "",
+        "RunKey": "",
+        "Step": {
+          "Args": null,
+          "Cluster": "",
+          "ClusterVersion": "",
+          "Conf": null,
+          "Jar": "",
+          "MainClass": "",
+          "Python": "",
+          "SHA256": ""
+        },
+        "StepNumber": 0,
+        "SyncID": "",
+        "Version": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Cluster": "Cluster",
+        "Seconds": 35.5,
+        "State": "State",
+        "Submission": "Submission",
+        "URL": "URL"
+      },
+      "zero": {
+        "Cluster": "",
+        "Seconds": 0,
+        "State": "",
+        "Submission": ""
+      }
+    }
+  },
+  "RunStreamJob": {
+    "input": {
+      "full": {
+        "Attempt": 7,
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "RunKey": "RunKey",
+        "SyncID": "SyncID",
+        "Version": "Version"
+      },
+      "zero": {
+        "Attempt": 0,
+        "OrgID": "",
+        "PipelineID": "",
+        "RunKey": "",
+        "SyncID": "",
+        "Version": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Committed": 50,
+        "Generation": 31,
+        "Last": 24,
+        "Recovery": "Recovery",
+        "Restored": 60
+      },
+      "zero": {
+        "Committed": 0,
+        "Generation": 0,
+        "Last": 0,
+        "Recovery": "",
+        "Restored": 0
+      }
+    }
+  },
+  "RunSyncAttempt": {
+    "input": {
+      "full": {
+        "Attempt": 7,
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "RunKey": "RunKey",
+        "SyncID": "SyncID",
+        "Version": "Version"
+      },
+      "zero": {
+        "Attempt": 0,
+        "OrgID": "",
+        "PipelineID": "",
+        "RunKey": "",
+        "SyncID": "",
+        "Version": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Committed": 50,
+        "Generation": 31,
+        "Last": 24,
+        "Recovery": "Recovery",
+        "Restored": 60
+      },
+      "zero": {
+        "Committed": 0,
+        "Generation": 0,
+        "Last": 0,
+        "Recovery": "",
+        "Restored": 0
+      }
+    }
+  },
+  "TeardownDestination": {
+    "input": {
+      "full": {
+        "Connector": "Connector",
+        "DataPlane": "DataPlane",
+        "DestinationID": "DestinationID",
+        "Op": "Op",
+        "OpID": "OpID",
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SourceID": "SourceID",
+        "Try": 56,
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connector": "",
+        "DataPlane": "",
+        "DestinationID": "",
+        "Op": "",
+        "OpID": "",
+        "OrgID": "",
+        "PipelineID": "",
+        "SourceID": "",
+        "Try": 0,
+        "WorkspaceID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Catalog": "Catalog",
+        "Checks": [
+          {
+            "Code": "Checks[].Code",
+            "Description": "Checks[].Description",
+            "Detail": "Checks[].Detail",
+            "Duration": 13,
+            "Field": "Checks[].Field",
+            "Fix": "Checks[].Fix",
+            "Kind": "Checks[].Kind",
+            "Message": "Checks[].Message",
+            "Name": "Checks[].Name",
+            "Params": {
+              "Checks[].Params<key>": "Checks[].Params{}"
+            },
+            "Reason": "Checks[].Reason",
+            "Status": "Checks[].Status",
+            "Title": "Checks[].Title"
+          }
+        ],
+        "Code": "Code",
+        "Message": "Message",
+        "Preflight": [
+          {
+            "Code": "Preflight[].Code",
+            "Items": [
+              {
+                "Code": "Preflight[].Items[].Code",
+                "Description": "Preflight[].Items[].Description",
+                "Detail": "Preflight[].Items[].Detail",
+                "Duration": 92,
+                "Field": "Preflight[].Items[].Field",
+                "Fix": "Preflight[].Items[].Fix",
+                "Kind": "Preflight[].Items[].Kind",
+                "Message": "Preflight[].Items[].Message",
+                "Name": "Preflight[].Items[].Name",
+                "Params": {
+                  "Preflight[].Items[].Params<key>": "Preflight[].Items[].Params{}"
+                },
+                "Reason": "Preflight[].Items[].Reason",
+                "Status": "Preflight[].Items[].Status",
+                "Title": "Preflight[].Items[].Title"
+              }
+            ],
+            "Message": "Preflight[].Message",
+            "Role": "Preflight[].Role",
+            "Skipped": "Preflight[].Skipped",
+            "Stage": "Preflight[].Stage",
+            "Version": "Preflight[].Version"
+          }
+        ],
+        "Version": "Version"
+      },
+      "zero": {
+        "Catalog": "",
+        "Code": "",
+        "Message": "",
+        "Version": ""
+      }
+    }
+  },
+  "TeardownFlink": {
+    "input": {
+      "full": {
+        "Connector": "Connector",
+        "DataPlane": "DataPlane",
+        "DestinationID": "DestinationID",
+        "Op": "Op",
+        "OpID": "OpID",
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SourceID": "SourceID",
+        "Try": 56,
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connector": "",
+        "DataPlane": "",
+        "DestinationID": "",
+        "Op": "",
+        "OpID": "",
+        "OrgID": "",
+        "PipelineID": "",
+        "SourceID": "",
+        "Try": 0,
+        "WorkspaceID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Catalog": "Catalog",
+        "Checks": [
+          {
+            "Code": "Checks[].Code",
+            "Description": "Checks[].Description",
+            "Detail": "Checks[].Detail",
+            "Duration": 13,
+            "Field": "Checks[].Field",
+            "Fix": "Checks[].Fix",
+            "Kind": "Checks[].Kind",
+            "Message": "Checks[].Message",
+            "Name": "Checks[].Name",
+            "Params": {
+              "Checks[].Params<key>": "Checks[].Params{}"
+            },
+            "Reason": "Checks[].Reason",
+            "Status": "Checks[].Status",
+            "Title": "Checks[].Title"
+          }
+        ],
+        "Code": "Code",
+        "Message": "Message",
+        "Preflight": [
+          {
+            "Code": "Preflight[].Code",
+            "Items": [
+              {
+                "Code": "Preflight[].Items[].Code",
+                "Description": "Preflight[].Items[].Description",
+                "Detail": "Preflight[].Items[].Detail",
+                "Duration": 92,
+                "Field": "Preflight[].Items[].Field",
+                "Fix": "Preflight[].Items[].Fix",
+                "Kind": "Preflight[].Items[].Kind",
+                "Message": "Preflight[].Items[].Message",
+                "Name": "Preflight[].Items[].Name",
+                "Params": {
+                  "Preflight[].Items[].Params<key>": "Preflight[].Items[].Params{}"
+                },
+                "Reason": "Preflight[].Items[].Reason",
+                "Status": "Preflight[].Items[].Status",
+                "Title": "Preflight[].Items[].Title"
+              }
+            ],
+            "Message": "Preflight[].Message",
+            "Role": "Preflight[].Role",
+            "Skipped": "Preflight[].Skipped",
+            "Stage": "Preflight[].Stage",
+            "Version": "Preflight[].Version"
+          }
+        ],
+        "Version": "Version"
+      },
+      "zero": {
+        "Catalog": "",
+        "Code": "",
+        "Message": "",
+        "Version": ""
+      }
+    }
+  },
+  "TeardownSource": {
+    "input": {
+      "full": {
+        "Connector": "Connector",
+        "DataPlane": "DataPlane",
+        "DestinationID": "DestinationID",
+        "Op": "Op",
+        "OpID": "OpID",
+        "OrgID": "OrgID",
+        "PipelineID": "PipelineID",
+        "SourceID": "SourceID",
+        "Try": 56,
+        "Version": "Version",
+        "WorkspaceID": "WorkspaceID"
+      },
+      "zero": {
+        "Connector": "",
+        "DataPlane": "",
+        "DestinationID": "",
+        "Op": "",
+        "OpID": "",
+        "OrgID": "",
+        "PipelineID": "",
+        "SourceID": "",
+        "Try": 0,
+        "WorkspaceID": ""
+      }
+    },
+    "result": {
+      "full": {
+        "Catalog": "Catalog",
+        "Checks": [
+          {
+            "Code": "Checks[].Code",
+            "Description": "Checks[].Description",
+            "Detail": "Checks[].Detail",
+            "Duration": 13,
+            "Field": "Checks[].Field",
+            "Fix": "Checks[].Fix",
+            "Kind": "Checks[].Kind",
+            "Message": "Checks[].Message",
+            "Name": "Checks[].Name",
+            "Params": {
+              "Checks[].Params<key>": "Checks[].Params{}"
+            },
+            "Reason": "Checks[].Reason",
+            "Status": "Checks[].Status",
+            "Title": "Checks[].Title"
+          }
+        ],
+        "Code": "Code",
+        "Message": "Message",
+        "Preflight": [
+          {
+            "Code": "Preflight[].Code",
+            "Items": [
+              {
+                "Code": "Preflight[].Items[].Code",
+                "Description": "Preflight[].Items[].Description",
+                "Detail": "Preflight[].Items[].Detail",
+                "Duration": 92,
+                "Field": "Preflight[].Items[].Field",
+                "Fix": "Preflight[].Items[].Fix",
+                "Kind": "Preflight[].Items[].Kind",
+                "Message": "Preflight[].Items[].Message",
+                "Name": "Preflight[].Items[].Name",
+                "Params": {
+                  "Preflight[].Items[].Params<key>": "Preflight[].Items[].Params{}"
+                },
+                "Reason": "Preflight[].Items[].Reason",
+                "Status": "Preflight[].Items[].Status",
+                "Title": "Preflight[].Items[].Title"
+              }
+            ],
+            "Message": "Preflight[].Message",
+            "Role": "Preflight[].Role",
+            "Skipped": "Preflight[].Skipped",
+            "Stage": "Preflight[].Stage",
+            "Version": "Preflight[].Version"
+          }
+        ],
+        "Version": "Version"
+      },
+      "zero": {
+        "Catalog": "",
+        "Code": "",
+        "Message": "",
+        "Version": ""
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "attributes": [
+    "connectors",
+    "dataPlane",
+    "id",
+    "org",
+    "pipeline",
+    "workspace"
+  ],
+  "failure": "openetl.Failure",
+  "mailbox": "mailbox",
+  "queues": {
+    "CatalogRefreshWorkflow": "openetl-ops",
+    "ConnectorOpWorkflow": "openetl-ops",
+    "PlanSQLWorkflow": "openetl-ops",
+    "ReadLogsWorkflow": "openetl-ops",
+    "RetentionProbeWorkflow": "openetl-ops",
+    "RetentionWorkflow": "openetl-syncs",
+    "StreamSupervisorWorkflow": "openetl-long-lived",
+    "SyncWorkflow": "openetl-syncs"
+  },
+  "steps": [
+    "continue",
+    "now"
+  ],
+  "stoppedCode": "OPENETL_STOPPED"
+}

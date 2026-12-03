@@ -3,8 +3,6 @@ package api
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -13,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
@@ -354,6 +351,12 @@ func (s *Server) GetConnectorConfig(ctx context.Context, req *connect.Request[da
 		Workspace: ws, Name: c.name}), nil
 }
 
+// catalogDigest is a discovered catalog's key in source_catalogs: the same
+// catalog keeps it, as digest says.
+func catalogDigest(cat *apiv1.Catalog) (string, error) {
+	return digest(cat)
+}
+
 func (s *Server) ReportCatalog(ctx context.Context, req *connect.Request[dataplanev1.ReportCatalogRequest]) (*connect.Response[dataplanev1.ReportCatalogResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetSourceId())
 	if err != nil {
@@ -363,12 +366,10 @@ func (s *Server) ReportCatalog(ctx context.Context, req *connect.Request[datapla
 		return nil, err
 	}
 	cat := &apiv1.Catalog{Streams: req.Msg.GetCatalog().GetStreams()}
-	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(cat)
+	digest, err := catalogDigest(cat)
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(b)
-	digest := hex.EncodeToString(sum[:])
 	stored, err := protojson.Marshal(cat)
 	if err != nil {
 		return nil, err

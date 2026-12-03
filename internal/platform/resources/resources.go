@@ -15,9 +15,9 @@ const (
 // Size is an amount of CPU and memory.
 type Size struct {
 	// Millicores.
-	CPU int64
+	CPU int64 `json:"CPU"`
 	// Bytes.
-	Memory int64
+	Memory int64 `json:"Memory"`
 }
 
 var (
