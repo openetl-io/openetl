@@ -795,6 +795,11 @@ mod tests {
     fn every_operator_is_pinned() {
         use DfOperator as O;
         let unbound = [
+            O::BitwiseAnd,
+            O::BitwiseOr,
+            O::BitwiseXor,
+            O::BitwiseShiftRight,
+            O::BitwiseShiftLeft,
             O::IntegerDivide,
             O::LikeMatch,
             O::ILikeMatch,
@@ -834,11 +839,6 @@ mod tests {
             O::RegexIMatch,
             O::RegexNotMatch,
             O::RegexNotIMatch,
-            O::BitwiseAnd,
-            O::BitwiseOr,
-            O::BitwiseXor,
-            O::BitwiseShiftRight,
-            O::BitwiseShiftLeft,
             O::StringConcat,
         ];
         let lines = pinned();
