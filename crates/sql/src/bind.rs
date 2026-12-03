@@ -170,6 +170,29 @@ pub(crate) fn plan(
     Ok(plan)
 }
 
+/// The query as it binds, before type coercion or any rewrite, with the
+/// views it reads inlined as `views` gives them, which are bound likewise:
+/// what a stateful operator's canonical text is written from. Its columns
+/// are cast to logical types where they aren't, as [`plan`]'s are, so a
+/// statement reading it as a view binds as it does to [`plan`]'s.
+pub(crate) fn bound(
+    query: &ast::Query,
+    catalog: &Catalog,
+    views: &[(&str, &LogicalPlan)],
+    at: Position,
+    column: &dyn Fn(&str) -> Position,
+) -> Result<LogicalPlan, Error> {
+    let p = Provider {
+        catalog,
+        views,
+        options: options(),
+    };
+    let plan = SqlToRel::new(&p)
+        .sql_statement_to_plan(ast::Statement::Query(Box::new(query.clone())))
+        .map_err(|e| Error::datafusion(ErrorKind::Bind, at, &e))?;
+    logical(plan, at, column)
+}
+
 /// Refuses a time zone that simplifying folded to a constant that isn't
 /// one, where the SQL doesn't write it as a literal, as `'C' || 'ET'`.
 fn zones(plan: &LogicalPlan, at: Position, column: &dyn Fn(&str) -> Position) -> Result<(), Error> {

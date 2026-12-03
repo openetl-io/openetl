@@ -6356,6 +6356,24 @@ components:
                 operator:
                     type: string
                     description: Its statement's stateful operator's ID; empty for none.
+                operatorCanon:
+                    type: integer
+                    description: |-
+                        The version of the rules the operator's description is written by; 0
+                         for none.
+                    format: uint32
+                operatorDescription:
+                    type: string
+                    description: |-
+                        What the operator computes and keeps, which its ID hashes: a later
+                         release compares it to prove that another ID names the same operator.
+                operatorAliases:
+                    type: array
+                    items:
+                        type: string
+                    description: |-
+                        The operator's earlier IDs, under other versions of the rules, whose
+                         state it adopts.
         SqlPlan:
             type: object
             properties:
@@ -6375,8 +6393,10 @@ components:
                         type: string
                     description: |-
                         The stateful operators of earlier versions that this one doesn't keep,
-                         changed or dropped by the version that applied it. A sync drops their
-                         state from the checkpoint it starts from.
+                         changed or dropped by the version that applied it, with their aliases.
+                         An operator's alias that this one keeps, as an operator or an alias,
+                         isn't dropped. A sync drops their state from the checkpoint it starts
+                         from.
             description: |-
                 SqlPlan is what a pipeline version keeps of planning its transform.sql.
                  Every attempt plans the statements again, and checks what it gets against

@@ -123,11 +123,17 @@ impl Statement {
 
     /// Its stateful operator's ID; `None` for a statement without state.
     pub fn operator_id(&self) -> Option<&str> {
+        self.operator_identity().map(|i| i.id.as_str())
+    }
+
+    /// What names its stateful operator's state; `None` for a statement
+    /// without state.
+    pub fn operator_identity(&self) -> Option<&Identity> {
         match &self.operator {
             Operator::RowWise(_) => None,
-            Operator::GroupWindow(g) => Some(&g.id),
-            Operator::Over(o) => Some(&o.id),
-            Operator::Dedupe(d) => Some(&d.id),
+            Operator::GroupWindow(g) => Some(&g.identity),
+            Operator::Over(o) => Some(&o.identity),
+            Operator::Dedupe(d) => Some(&d.identity),
         }
     }
 
@@ -159,6 +165,25 @@ impl Plan {
             false => Err(Errors::new(refused)),
         }
     }
+}
+
+/// What names a stateful operator's state in a checkpoint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// `window-`, `over-` or `dedupe-`, by the operator's kind, then a hash
+    /// of `description`.
+    pub id: String,
+    /// The version of the rules `description` is written by:
+    /// [`crate::CANON_VERSION`].
+    pub canon: u32,
+    /// What the operator computes and keeps, a line each: the rules'
+    /// version, the operator's kind, then what it reads and keeps over the
+    /// stream's columns.
+    pub description: String,
+    /// The operator's IDs under earlier versions of the rules, newest
+    /// first: state kept under one of them is this operator's. Empty while
+    /// the rules have one version.
+    pub aliases: Vec<String>,
 }
 
 /// A `CREATE VIEW`, planned on its own.
@@ -216,13 +241,13 @@ pub struct Over {
     /// The stream's columns that reach the output unchanged, with their
     /// names there.
     pub passes: Vec<(String, String)>,
-    /// Stable while what it computes and keeps is: a hash of the output,
-    /// the stream, the time and keys and their types, the functions over the
-    /// stream's columns with their frames and types, the filters before it
-    /// and the state's layout. Names, views, projections, the order of keys
-    /// and functions, the columns passed through, and what follows the
-    /// operator don't change it.
-    pub id: String,
+    /// Stable while what it computes and keeps is: the output, the stream,
+    /// the time and keys and their types, the functions over the stream's
+    /// columns with their frames and types, and the filters before it.
+    /// Names, views, projections, the order of keys and functions, the
+    /// columns passed through, and what follows the operator don't change
+    /// it.
+    pub identity: Identity,
     /// Where its first `OVER` is written.
     pub at: Position,
 }
@@ -314,11 +339,11 @@ pub struct Dedupe {
     /// The stream's columns that reach the output unchanged, with their
     /// names there.
     pub passes: Vec<(String, String)>,
-    /// Stable while what it keeps is: a hash of the output, the stream, the
-    /// time and keys and their types, which row it keeps, the filters before
-    /// it and the state's layout. Names, views, projections, the columns
-    /// passed through, and what follows the operator don't change it.
-    pub id: String,
+    /// Stable while what it keeps is: the output, the stream, the time and
+    /// keys and their types, which row it keeps, and the filters before it.
+    /// Names, views, projections, the columns passed through, and what
+    /// follows the operator don't change it.
+    pub identity: Identity,
     /// Where its `ROW_NUMBER()` is written.
     pub at: Position,
 }
@@ -379,12 +404,12 @@ pub struct GroupWindow {
     /// The stream's columns that reach the output unchanged, with their
     /// names there: its keys.
     pub passes: Vec<(String, String)>,
-    /// Stable while what it computes and keeps is: a hash of the output,
-    /// the stream, the window, the time and keys and their types, the
-    /// aggregates over the stream's columns, the filters before it and the
-    /// state's layout. Names, views, projections, the order of keys and
-    /// aggregates, and what follows the window don't change it.
-    pub id: String,
+    /// Stable while what it computes and keeps is: the output, the stream,
+    /// the window, the time and keys and their types, the aggregates over
+    /// the stream's columns, and the filters before it. Names, views,
+    /// projections, the order of keys and aggregates, and what follows the
+    /// window don't change it.
+    pub identity: Identity,
 }
 
 /// A group key: a column of the rows grouped, which is the stream's

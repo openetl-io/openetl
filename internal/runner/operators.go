@@ -35,13 +35,9 @@ func (j *Job) withoutDropped(rec *checkpoint.Record) (*checkpoint.Record, []stri
 	if rec == nil || len(j.DroppedOperators) == 0 {
 		return rec, nil
 	}
-	var operators []string
-	if j.SQL != nil {
-		operators = j.SQL.Operators
-	}
 	var dropped []string
 	kept := slices.DeleteFunc(slices.Clone(rec.Snapshots), func(s checkpoint.Snapshot) bool {
-		drop := slices.Contains(j.DroppedOperators, s.Operator) && !slices.Contains(operators, s.Operator)
+		drop := slices.Contains(j.DroppedOperators, s.Operator) && !j.SQL.keeps(s.Operator)
 		if drop && !slices.Contains(dropped, s.Operator) {
 			dropped = append(dropped, s.Operator)
 		}

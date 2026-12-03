@@ -26,7 +26,16 @@ statement 1:1 revenue_by_minute group_window
   project window_start := __openetl_window_start, region, revenue := sum(orders.amount), orders := count(*)
   need region
   passes region -> region
-  operator window-29faae33810aefa5
+  operator window-896908a59003a001
+  | openetl canon 1
+  | group_window
+  | output revenue_by_minute
+  | input orders
+  | window tumble size 60000000
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | aggregate count(*) as int64
+  | aggregate sum(amount) of decimal128(12, 2) as decimal128(22, 2)
 
 plan
 INSERT INTO x SELECT window_start, window_end, avg(qty) AS a, min(amount) AS lo, max(region) AS hi, approx_distinct(id) AS n, median(qty) AS m, percentile_cont(0.9) WITHIN GROUP (ORDER BY qty) AS p90
@@ -54,7 +63,21 @@ statement 1:1 x group_window
   project window_start := __openetl_window_start, window_end := __openetl_window_end, a := avg(orders.qty), lo := min(orders.amount), hi := max(orders.region), n := CAST(approx_distinct(orders.id) AS Int64), m := median(orders.qty), p90 := percentile_cont(Float64(0.9)) WITHIN GROUP [orders.qty ASC NULLS LAST]
   need 
   passes 
-  operator window-384bdb7b5a0d1a24
+  operator window-64f620603e2e45cf
+  | openetl canon 1
+  | group_window
+  | output x
+  | input orders
+  | window hop slide 60000000 size 300000000
+  | time created_at timestamp[us, tz='UTC']
+  | aggregate approx_distinct(id) of int64 as uint64
+  | aggregate avg(qty) of float64 as float64
+  | aggregate count(*) as int64
+  | aggregate max(region) of utf8 as utf8
+  | aggregate min(amount) of decimal128(12, 2) as decimal128(12, 2)
+  | aggregate percentile_cont(0.5, qty) of float64 as float64
+  | aggregate percentile_cont(0.9, qty) of float64 as float64
+  | before where (amount > 0::int64)
 
 plan
 INSERT INTO s SELECT window_start, window_end, region AS r, count(qty) FILTER (WHERE qty > 1) AS n
@@ -72,7 +95,15 @@ statement 1:1 s group_window
   project window_start := __openetl_window_start, window_end := __openetl_window_end, r := orders.region, n := count(orders.qty) FILTER (WHERE orders.qty > Int64(1))
   need region
   passes region -> r
-  operator window-0c9a6f78a725f012
+  operator window-6d6994c3295b6308
+  | openetl canon 1
+  | group_window
+  | output s
+  | input orders
+  | window session gap 1800000000
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | aggregate count(qty) FILTER (WHERE (qty > 1::int64)) of int32 as int64
 
 # A view's rows, renamed, are grouped: the key follows the renames, and the
 # need is the stream's column.
@@ -101,7 +132,16 @@ statement 2:1 hourly group_window
   project hour := __openetl_window_start, area, revenue := sum(paid.amount)
   need region
   passes region -> area
-  operator window-c90ffd150aa62683
+  operator window-ba86fc66f267e2b3
+  | openetl canon 1
+  | group_window
+  | output hourly
+  | input orders
+  | window tumble size 3600000000
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | aggregate sum(amount) of decimal128(12, 2) as decimal128(22, 2)
+  | before where (amount > 0::int64)
 
 stream ticks time(at)
   sym utf8
@@ -126,7 +166,17 @@ statement 1:1 bars group_window
   project window_start := __openetl_window_start, sym, lo := min(ticks.price), hi := max(ticks.price), total := sum(ticks.price)
   need sym
   passes sym -> sym
-  operator window-720b35a345a6a333
+  operator window-43bad4603544700a
+  | openetl canon 1
+  | group_window
+  | output bars
+  | input ticks
+  | window tumble size 1000000000
+  | time at timestamp[ns, tz='UTC']
+  | key sym utf8
+  | aggregate max(price) of float64 as float64
+  | aggregate min(price) of float64 as float64
+  | aggregate sum(price) of float64 as float64
 
 plan
 INSERT INTO x SELECT tumble(created_at, INTERVAL '1 minute') AS w, count(*) AS n FROM orders

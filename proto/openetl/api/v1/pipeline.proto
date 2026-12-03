@@ -199,8 +199,10 @@ message SqlPlan {
   // The stateful operators' IDs, in the order of their statements.
   repeated string operators = 2;
   // The stateful operators of earlier versions that this one doesn't keep,
-  // changed or dropped by the version that applied it. A sync drops their
-  // state from the checkpoint it starts from.
+  // changed or dropped by the version that applied it, with their aliases.
+  // An operator's alias that this one keeps, as an operator or an alias,
+  // isn't dropped. A sync drops their state from the checkpoint it starts
+  // from.
   repeated string dropped = 3;
 }
 
@@ -214,6 +216,15 @@ message SqlOutput {
   bytes arrow_schema = 4;
   // Its statement's stateful operator's ID; empty for none.
   string operator = 5;
+  // The version of the rules the operator's description is written by; 0
+  // for none.
+  uint32 operator_canon = 6;
+  // What the operator computes and keeps, which its ID hashes: a later
+  // release compares it to prove that another ID names the same operator.
+  string operator_description = 7;
+  // The operator's earlier IDs, under other versions of the rules, whose
+  // state it adopts.
+  repeated string operator_aliases = 8;
 }
 
 // PinnedConfig is a version of a source's or destination's config.
@@ -1078,7 +1089,8 @@ enum OperatorChange {
   // Unknown: the current version's statements weren't planned when it was
   // applied.
   OPERATOR_CHANGE_UNSPECIFIED = 0;
-  // The current version has it, so it keeps its state.
+  // The current version has it, as it is or under an earlier ID that is
+  // now its alias, so it keeps its state.
   OPERATOR_CHANGE_KEPT = 1;
   // The current version has no stateful operator writing its output. Its
   // state starts empty.

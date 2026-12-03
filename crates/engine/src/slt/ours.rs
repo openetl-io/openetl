@@ -419,7 +419,7 @@ fn keyed(
     stream: &Input,
     typed: &Typed,
 ) -> Result<Applied, Failure> {
-    let Some((plan, id)) = &st.keyed else {
+    let Some((plan, _)) = &st.keyed else {
         return Err(Failure("not a stateful statement".into()));
     };
     let input = st.op.input(&typed.batch).map_err(|e| Failure(e.message))?;
@@ -428,7 +428,7 @@ fn keyed(
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .map_err(|e| Failure(e.to_string()))?;
-        rt.block_on(run_keyed(st, plan, id, stream, &input, &typed.ids))
+        rt.block_on(run_keyed(st, plan, stream, &input, &typed.ids))
     };
     std::thread::scope(|s| s.spawn(run).join())
         .map_err(|_| Failure("a keyed lane's thread panicked".into()))?
@@ -439,7 +439,6 @@ fn keyed(
 async fn run_keyed(
     st: &crate::transform::Statement,
     plan: &crate::transform::Keyed,
-    id: &str,
     stream: &Input,
     input: &RecordBatch,
     ids: &FixedSizeBinaryArray,
@@ -452,8 +451,7 @@ async fn run_keyed(
         .await
         .map_err(|e| Failure(e.to_string()))?;
     // One read, which gives no row again.
-    let mut op =
-        crate::dataflow::keyed::Op::new(st, plan, id, stream, groups, false).map_err(fail)?;
+    let mut op = crate::dataflow::keyed::Op::new(st, plan, stream, groups, false).map_err(fail)?;
     let hashes = arrow_array::UInt64Array::from(vec![0; input.num_rows()]);
     let mut out = op
         .rows(&mut layer, input, ids, &hashes)

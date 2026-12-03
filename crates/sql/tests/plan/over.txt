@@ -48,7 +48,15 @@ statement 1:1 running_revenue over
   project id, region, amount, created_at, revenue_so_far := sum(orders.amount) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, previous_amount := lag(orders.amount) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need region
   passes id -> id, region -> region, amount -> amount, created_at -> created_at
-  operator over-81fa38d0e7ba7bb2
+  operator over-84e41c2357d31b17
+  | openetl canon 1
+  | over
+  | output running_revenue
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function lag(amount, 1) of decimal128(12, 2) as decimal128(12, 2)
+  | function sum(amount) range unbounded of decimal128(12, 2) as decimal128(22, 2)
 
 # The same with its frames written out: ORDER BY alone is RANGE BETWEEN
 # UNBOUNDED PRECEDING AND CURRENT ROW, lag's offset is 1 by default, and
@@ -74,7 +82,15 @@ statement 1:1 running_revenue over
   project id, region, amount, created_at, revenue_so_far := sum(orders.amount) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, previous_amount := lag(orders.amount,Int64(1)) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN 1 PRECEDING AND CURRENT ROW
   need region
   passes id -> id, region -> region, amount -> amount, created_at -> created_at
-  operator over-81fa38d0e7ba7bb2
+  operator over-84e41c2357d31b17
+  | openetl canon 1
+  | over
+  | output running_revenue
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function lag(amount, 1) of decimal128(12, 2) as decimal128(12, 2)
+  | function sum(amount) range unbounded of decimal128(12, 2) as decimal128(22, 2)
 
 # mean is avg by another name, and lag takes an offset without a default.
 plan
@@ -90,12 +106,20 @@ statement 1:1 x over
   over by created_at on region
   function Avg(CAST(orders.qty AS Float64)) Rows { preceding: Some(3) }: Float64
   function Lag { offset: 3, default: None }(orders.amount): Decimal128(12, 2)
-  computes avg(cast(qty as float64)) rows 3; lag(amount, 3)
+  computes avg(qty) rows 3; lag(amount, 3)
   framed id, region, amount, qty, created_at, avg(orders.qty) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN 3 PRECEDING AND CURRENT ROW, lag(orders.amount,Int64(3)) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   project id, m := avg(orders.qty) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN 3 PRECEDING AND CURRENT ROW, third := lag(orders.amount,Int64(3)) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need region
   passes id -> id
-  operator over-1746b8b6f79c8ea7
+  operator over-e608482862c1beb6
+  | openetl canon 1
+  | over
+  | output x
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function avg(qty) rows 3 of float64 as float64
+  | function lag(amount, 3) of decimal128(12, 2) as decimal128(12, 2)
 
 # A running total: ORDER BY alone is RANGE BETWEEN UNBOUNDED PRECEDING AND
 # CURRENT ROW. The output keeps the stream's key.
@@ -116,7 +140,14 @@ statement 1:1 running over
   project id, region, amount, total := sum(orders.amount) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need region
   passes id -> id, region -> region, amount -> amount
-  operator over-2acc389a245b33a8
+  operator over-a5606f3c0c78ff8b
+  | openetl canon 1
+  | over
+  | output running
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function sum(amount) range unbounded of decimal128(12, 2) as decimal128(22, 2)
 
 # Several functions over one PARTITION BY and ORDER BY, each with its own
 # frame, run as one operator.
@@ -145,12 +176,25 @@ statement 1:1 stats over
   function Lag { offset: 2, default: Some(Decimal128(0.00,12,2)) }(orders.amount): Decimal128(12, 2)
   function Max(orders.region) Rows { preceding: Some(0) }: Utf8
   function Min(orders.amount) Rows { preceding: None }: Decimal128(12, 2)
-  computes avg(cast(qty as float64)) range 3600000000; count(*) FILTER (WHERE (qty > "1"::int32)) rows 2; first_value(amount) range unbounded; lag(amount, 1); lag(amount, 2, "0.00"::decimal128(12, 2)); max("region") rows 0; min(amount) rows unbounded
+  computes avg(qty) range 3600000000; count(*) FILTER (WHERE (qty > 1::int64)) rows 2; first_value(amount) range unbounded; lag(amount, 1); lag(amount, 2, 0::int64); max(region) rows 0; min(amount) rows unbounded
   framed id, customer, region, amount, qty, created_at, avg(orders.qty) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN 1 hour PRECEDING AND CURRENT ROW, count(Int64(1)) FILTER (WHERE orders.qty > Int64(1)) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN 2 PRECEDING AND CURRENT ROW, first_value(orders.amount) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, lag(orders.amount) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, lag(orders.amount,Int64(2),Int64(0)) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, max(orders.region) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN CURRENT ROW AND CURRENT ROW, min(orders.amount) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   project id, c := orders.customer, recent := count(Int64(1)) FILTER (WHERE orders.qty > Int64(1)) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN 2 PRECEDING AND CURRENT ROW, hourly := avg(orders.qty) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN 1 hour PRECEDING AND CURRENT ROW, lo := min(orders.amount) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, hi := max(orders.region) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] ROWS BETWEEN CURRENT ROW AND CURRENT ROW, before := lag(orders.amount) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, two_before := lag(orders.amount,Int64(2),Int64(0)) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, opening := first_value(orders.amount) PARTITION BY [orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need customer
   passes id -> id, customer -> c
-  operator over-c6636aa16d0597ab
+  operator over-97709e77a4f469e3
+  | openetl canon 1
+  | over
+  | output stats
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key customer int64
+  | function avg(qty) range 3600000000 of float64 as float64
+  | function count(*) FILTER (WHERE (qty > 1::int64)) rows 2 as int64
+  | function first_value(amount) range unbounded of decimal128(12, 2) as decimal128(12, 2)
+  | function lag(amount, 1) of decimal128(12, 2) as decimal128(12, 2)
+  | function lag(amount, 2, 0::int64) of decimal128(12, 2) as decimal128(12, 2)
+  | function max(region) rows 0 of utf8 as utf8
+  | function min(amount) rows unbounded of decimal128(12, 2) as decimal128(12, 2)
 
 # Keys in another order are one operator's, by the stream's names.
 plan
@@ -167,12 +211,21 @@ statement 1:1 x over
   over by created_at on customer, region
   function Count(*) Range { preceding: None }: Int64
   function Sum(CAST(orders.qty AS Int64)) Range { preceding: None }: Int64
-  computes count(*) range unbounded; sum(cast(qty as int64)) range unbounded
+  computes count(*) range unbounded; sum(qty) range unbounded
   framed id, customer, region, qty, created_at, count(Int64(1)) PARTITION BY [orders.region, orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, sum(orders.qty) PARTITION BY [orders.customer, orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   project id, a := count(Int64(1)) PARTITION BY [orders.region, orders.customer] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, b := sum(orders.qty) PARTITION BY [orders.customer, orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need customer, region
   passes id -> id
-  operator over-0e972a3a04ae0956
+  operator over-1922eea850cd879f
+  | openetl canon 1
+  | over
+  | output x
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key customer int64
+  | key region utf8
+  | function count(*) range unbounded as int64
+  | function sum(qty) range unbounded of int64 as int64
 
 # Without PARTITION BY, every row is one key's, on one lane.
 plan
@@ -190,7 +243,13 @@ statement 1:1 x over
   project id, n := count(Int64(1)) ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need 
   passes id -> id
-  operator over-b76b19b19cb1e37d
+  operator over-f87904ff69bb4d06
+  | openetl canon 1
+  | over
+  | output x
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | function count(*) range unbounded as int64
 
 # A view's rows, renamed and filtered, and a filter on OVER's values after
 # it, in QUALIFY or in a SELECT that reads it.
@@ -220,7 +279,15 @@ statement 2:1 big over
   filter s.total > Decimal128(100.00,22,2)
   need region
   passes id -> id, region -> area
-  operator over-0923f2165c013ff1
+  operator over-8686e4be5a04754f
+  | openetl canon 1
+  | over
+  | output big
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function sum(amount) range unbounded of decimal128(12, 2) as decimal128(22, 2)
+  | before where (amount > 0::int64)
 
 plan
 INSERT INTO big SELECT id, region FROM orders
@@ -240,7 +307,14 @@ statement 1:1 big over
   project id, region
   need region
   passes id -> id, region -> region
-  operator over-57872a16f4f5adbd
+  operator over-660b680295323d29
+  | openetl canon 1
+  | over
+  | output big
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function sum(amount) range unbounded of decimal128(12, 2) as decimal128(22, 2)
 
 # Nanosecond time: a RANGE frame's offset in nanoseconds.
 plan
@@ -259,7 +333,14 @@ statement 1:1 moving over
   project sym, at, avg5 := avg(ticks.price) PARTITION BY [ticks.sym] ORDER BY [ticks.at ASC NULLS LAST] RANGE BETWEEN 5 seconds PRECEDING AND CURRENT ROW
   need sym
   passes sym -> sym, at -> at
-  operator over-3ca72dcb5528cd28
+  operator over-dcded11b97050098
+  | openetl canon 1
+  | over
+  | output moving
+  | input ticks
+  | time at timestamp[ns, tz='UTC']
+  | key sym utf8
+  | function avg(price) range 5000000000 of float64 as float64
 
 # What's refused.
 plan
@@ -505,7 +586,14 @@ statement 1:1 x over
   project id, before := lag(orders.amount) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN 5 PRECEDING AND CURRENT ROW
   need region
   passes id -> id
-  operator over-e9f61fb3819d220e
+  operator over-671d9e55296480b2
+  | openetl canon 1
+  | over
+  | output x
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function lag(amount, 1) of decimal128(12, 2) as decimal128(12, 2)
 
 plan
 INSERT INTO x SELECT id, lag(amount) OVER (PARTITION BY region ORDER BY created_at) AS before FROM orders
@@ -522,7 +610,14 @@ statement 1:1 x over
   project id, before := lag(orders.amount) PARTITION BY [orders.region] ORDER BY [orders.created_at ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need region
   passes id -> id
-  operator over-e9f61fb3819d220e
+  operator over-671d9e55296480b2
+  | openetl canon 1
+  | over
+  | output x
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key region utf8
+  | function lag(amount, 1) of decimal128(12, 2) as decimal128(12, 2)
 
 # PARTITION BY a struct, and OVER by an event time that isn't a timestamp.
 stream shapes key(id) time(at)
@@ -584,9 +679,22 @@ statement 1:1 running over
   function Max(clicks._kafka_offset) Range { preceding: Some(1000000) }: Int64
   function Min(clicks._kafka_offset) Rows { preceding: None }: Int64
   function Sum(clicks._kafka_offset) Range { preceding: None }: Int64
-  computes count(*) rows 2; first_value(_kafka_partition) range unbounded; lag(_kafka_offset, 1); lag(_kafka_offset, 3, "-1"::int64); max(_kafka_offset) range 1000000; min(_kafka_offset) rows unbounded; sum(_kafka_offset) range unbounded
+  computes count(*) rows 2; first_value(_kafka_partition) range unbounded; lag(_kafka_offset, 1); lag(_kafka_offset, 3, -1::int64); max(_kafka_offset) range 1000000; min(_kafka_offset) rows unbounded; sum(_kafka_offset) range unbounded
   framed _kafka_partition, _kafka_offset, _kafka_timestamp, _kafka_key, count(Int64(1)) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] ROWS BETWEEN 2 PRECEDING AND CURRENT ROW, first_value(clicks._kafka_partition) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, lag(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, lag(clicks._kafka_offset,Int64(3),Int64(-1)) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, max(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN 1 second PRECEDING AND CURRENT ROW, min(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, sum(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   project k := clicks._kafka_key, p := clicks._kafka_partition, o := clicks._kafka_offset, total := sum(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, recent := count(Int64(1)) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] ROWS BETWEEN 2 PRECEDING AND CURRENT ROW, top := max(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN 1 second PRECEDING AND CURRENT ROW, lowest := min(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, prev := lag(clicks._kafka_offset) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, third := lag(clicks._kafka_offset,Int64(3),Int64(-1)) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, first_p := first_value(clicks._kafka_partition) PARTITION BY [clicks._kafka_key] ORDER BY [clicks._kafka_timestamp ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
   need _kafka_key
   passes _kafka_partition -> p, _kafka_offset -> o, _kafka_key -> k
-  operator over-ad10d2240da82c49
+  operator over-698bac3aececf5ae
+  | openetl canon 1
+  | over
+  | output running
+  | input clicks
+  | time _kafka_timestamp timestamp[us, tz='UTC']
+  | key _kafka_key utf8
+  | function count(*) rows 2 as int64
+  | function first_value(_kafka_partition) range unbounded of int32 as int32
+  | function lag(_kafka_offset, 1) of int64 as int64
+  | function lag(_kafka_offset, 3, -1::int64) of int64 as int64
+  | function max(_kafka_offset) range 1000000 of int64 as int64
+  | function min(_kafka_offset) rows unbounded of int64 as int64
+  | function sum(_kafka_offset) range unbounded of int64 as int64

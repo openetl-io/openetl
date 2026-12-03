@@ -71,11 +71,11 @@ pub(crate) struct Partitioned {
 }
 
 impl Partitioned {
-    /// `id` is the statement's operator's, `at` where it is, `rows` what
-    /// the operator takes, `time` the column of its event time and
-    /// `key_groups` the pipeline's.
+    /// `id` is the operator's in its state layer, `at` where the statement
+    /// is, `rows` what the operator takes, `time` the column of its event
+    /// time and `key_groups` the pipeline's.
     pub fn new(
-        id: &str,
+        id: OperatorId,
         at: openetl_sql::Position,
         output: &str,
         rows: &SchemaRef,
@@ -89,7 +89,7 @@ impl Partitioned {
         };
         let (fp, ipc) = row::fingerprint(rows).map_err(JobError::internal)?;
         Ok(Self {
-            id: crate::window::operator(id),
+            id,
             at: at.to_string(),
             output: output.to_owned(),
             rows: rows.clone(),

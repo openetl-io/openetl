@@ -35,7 +35,14 @@ statement 1:1 first_events over
   project event_id, kind, at
   need event_id
   passes event_id -> event_id, kind -> kind, at -> at
-  operator dedupe-f2110852e6cff603
+  operator dedupe-177a74f3bc1bf02e
+  | openetl canon 1
+  | dedupe
+  | output first_events
+  | input events
+  | time at timestamp[ns, tz='UTC']
+  | key event_id utf8
+  | keep first
 
 # The latest, read from a subquery whose number is 1: the output's key is
 # the partition keys, renamed or not, and the number reads as 1. A filter
@@ -60,7 +67,16 @@ statement 1:1 latest over
   project c := t.customer, region, amount, rn := CAST(UInt64(1) AS Int64)
   need customer, region
   passes customer -> c, region -> region, amount -> amount
-  operator dedupe-58fff7c547603344
+  operator dedupe-91c6cd1c571506d1
+  | openetl canon 1
+  | dedupe
+  | output "latest"
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key customer int64
+  | key region utf8
+  | keep latest
+  | before where (amount > 0::int64)
 
 plan
 INSERT INTO latest SELECT id, amount FROM (
@@ -77,7 +93,14 @@ statement 1:1 latest over
   project id, amount
   need id
   passes id -> id, amount -> amount
-  operator dedupe-bd9ad3248dbfe379
+  operator dedupe-2a376dd837c18a47
+  | openetl canon 1
+  | dedupe
+  | output "latest"
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key id int64
+  | keep latest
 
 # The number compared = 1 through a cast that keeps numbers apart is
 # dedupe; '01' isn't any number's text, so comparing with it isn't.
@@ -95,7 +118,14 @@ statement 1:1 latest over
   project id, amount
   need id
   passes id -> id, amount -> amount
-  operator dedupe-bd9ad3248dbfe379
+  operator dedupe-2a376dd837c18a47
+  | openetl canon 1
+  | dedupe
+  | output "latest"
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key id int64
+  | keep latest
 
 plan
 INSERT INTO latest SELECT id, amount FROM orders
@@ -128,7 +158,14 @@ statement 1:1 latest over
   project b, amount
   need customer
   passes customer -> b, amount -> amount
-  operator dedupe-b6c848e954c1018a
+  operator dedupe-38ac11d5ce666f19
+  | openetl canon 1
+  | dedupe
+  | output "latest"
+  | input orders
+  | time created_at timestamp[us, tz='UTC']
+  | key customer int64
+  | keep latest
 
 # QUALIFY's names match the stream's columns as the SELECT list's do.
 stream accounts time(At)
@@ -150,7 +187,14 @@ statement 1:1 latest over
   project AccountID, Balance
   need AccountID
   passes AccountID -> AccountID, Balance -> Balance
-  operator dedupe-387287e9e8d04d1f
+  operator dedupe-36fc52200e5bbb82
+  | openetl canon 1
+  | dedupe
+  | output "latest"
+  | input accounts
+  | time "At" timestamp[us, tz='UTC']
+  | key "AccountID" int64
+  | keep latest
 
 # What's refused.
 plan
@@ -271,7 +315,14 @@ statement 1:1 events_once over
   project event_id, kind, amount, created_at
   need event_id
   passes event_id -> event_id, kind -> kind, amount -> amount, created_at -> created_at
-  operator dedupe-811f1c1cde3a7c1a
+  operator dedupe-83a2e426748b9647
+  | openetl canon 1
+  | dedupe
+  | output events_once
+  | input events
+  | time created_at timestamp[us, tz='UTC']
+  | key event_id utf8
+  | keep first
 
 plan
 INSERT INTO latest_profiles
@@ -291,7 +342,14 @@ statement 1:1 latest_profiles over
   project customer_id, email, plan, updated_at
   need customer_id
   passes customer_id -> customer_id, email -> email, plan -> plan, updated_at -> updated_at
-  operator dedupe-efcfcbf11e9e099f
+  operator dedupe-3eef36e8dd372bf9
+  | openetl canon 1
+  | dedupe
+  | output latest_profiles
+  | input profile_changes
+  | time updated_at timestamp[us, tz='UTC']
+  | key customer_id int64
+  | keep latest
 
 # The end-to-end test's two dedupes over a Kafka topic's own columns.
 stream clicks time(_kafka_timestamp)
@@ -322,7 +380,14 @@ statement 1:1 firsts over
   project k := clicks._kafka_key, at := clicks._kafka_timestamp, p := clicks._kafka_partition
   need _kafka_key
   passes _kafka_partition -> p, _kafka_timestamp -> at, _kafka_key -> k
-  operator dedupe-f455dd00aad99ba4
+  operator dedupe-b465f2f901e5bd68
+  | openetl canon 1
+  | dedupe
+  | output firsts
+  | input clicks
+  | time _kafka_timestamp timestamp[us, tz='UTC']
+  | key _kafka_key utf8
+  | keep first
 statement 5:1 latest over
   inputs clicks
   key k
@@ -333,4 +398,11 @@ statement 5:1 latest over
   project k, at, p
   need _kafka_key
   passes _kafka_partition -> p, _kafka_timestamp -> at, _kafka_key -> k
-  operator dedupe-1d7713df24b41388
+  operator dedupe-efd4e121601cb24a
+  | openetl canon 1
+  | dedupe
+  | output "latest"
+  | input clicks
+  | time _kafka_timestamp timestamp[us, tz='UTC']
+  | key _kafka_key utf8
+  | keep latest

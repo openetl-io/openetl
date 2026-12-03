@@ -347,7 +347,7 @@ fn render(p: &Plan) -> String {
                     .map(|(a, b)| format!("{a} -> {b}"))
                     .collect();
                 let _ = writeln!(out, "  passes {}", passes.join(", "));
-                let _ = writeln!(out, "  operator {}", g.id);
+                identity(&mut out, &g.identity);
             }
             Operator::Over(o) => {
                 row_wise(&mut out, &o.input);
@@ -383,7 +383,7 @@ fn render(p: &Plan) -> String {
                 steps(&mut out, &o.steps);
                 let _ = writeln!(out, "  need {}", o.need.join(", "));
                 let _ = writeln!(out, "  passes {}", passes(&o.passes));
-                let _ = writeln!(out, "  operator {}", o.id);
+                identity(&mut out, &o.identity);
             }
             Operator::Dedupe(d) => {
                 row_wise(&mut out, &d.input);
@@ -407,7 +407,7 @@ fn render(p: &Plan) -> String {
                 steps(&mut out, &d.steps);
                 let _ = writeln!(out, "  need {}", d.need.join(", "));
                 let _ = writeln!(out, "  passes {}", passes(&d.passes));
-                let _ = writeln!(out, "  operator {}", d.id);
+                identity(&mut out, &d.identity);
             }
         }
     }
@@ -475,4 +475,12 @@ fn errors(e: &Errors) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// A stateful operator's ID, then the description it hashes, a line each.
+fn identity(out: &mut String, i: &openetl_sql::Identity) {
+    let _ = writeln!(out, "  operator {}", i.id);
+    for line in i.description.lines() {
+        let _ = writeln!(out, "  | {line}");
+    }
 }

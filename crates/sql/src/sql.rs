@@ -187,12 +187,17 @@ impl Sql {
                         nondeterministic: lineage,
                         key: Vec::new(),
                         plan: None,
+                        bound: None,
                     };
                     if check.errors.is_empty() && check.views_planned() {
-                        match check.lower_row_wise(&query, at) {
-                            Ok((l, plan)) => {
+                        match check
+                            .lower_row_wise(&query, at)
+                            .and_then(|(l, plan)| Ok((l, plan, check.bound(&query, at)?)))
+                        {
+                            Ok((l, plan, bound)) => {
                                 defined.key = l.key.clone();
                                 defined.plan = Some(plan);
+                                defined.bound = Some(bound);
                                 planned_views.push(View {
                                     name: name.clone(),
                                     at,
@@ -599,6 +604,9 @@ struct Defined {
     /// `None` if it didn't plan, and then what reads it isn't planned
     /// either.
     plan: Option<LogicalPlan>,
+    /// As it binds, before any rewrite, which is inlined into the bound
+    /// plan of each statement that reads it; with `plan`.
+    bound: Option<LogicalPlan>,
 }
 
 /// The names of a query's output columns that a function that isn't
@@ -1578,11 +1586,12 @@ impl<'a> Check<'a> {
                 ));
             }
             let plan = self.bind(query, at)?;
+            let bound = self.bound(query, at)?;
             let o = crate::over::At {
                 statement: at,
                 over,
             };
-            if let Some(o) = crate::over::lower(&plan, self.catalog, &o, output)? {
+            if let Some(o) = crate::over::lower(&plan, &bound, self.catalog, &o, output)? {
                 return Ok(Lowered::Over(Box::new(o)));
             }
         }
@@ -1592,13 +1601,14 @@ impl<'a> Check<'a> {
                 .map(|(l, _)| Lowered::RowWise(l));
         };
         let plan = self.bind(query, at)?;
+        let bound = self.bound(query, at)?;
         let column = |name: &str| self.column(name).unwrap_or(at);
         let at = crate::window::At {
             statement: at,
             window,
             column: &column,
         };
-        crate::window::lower(&plan, self.catalog, &at, output)
+        crate::window::lower(&plan, &bound, self.catalog, &at, output)
             .map(|g| Lowered::GroupWindow(Box::new(g)))
     }
 
@@ -1614,6 +1624,22 @@ impl<'a> Check<'a> {
             .collect();
         let column = |name: &str| self.column(name).unwrap_or(at);
         bind::plan(query, self.catalog, &views, at, &column)
+    }
+
+    /// The query as it binds, before any rewrite, with the views it reads
+    /// inlined likewise: what a stateful operator's canonical text is
+    /// written from.
+    fn bound(&self, query: &ast::Query, at: Position) -> Result<LogicalPlan, Error> {
+        let views: Vec<(&str, &LogicalPlan)> = self
+            .views
+            .iter()
+            .filter_map(|&v| {
+                let d = &self.defined[v];
+                d.bound.as_ref().map(|p| (d.name.as_str(), p))
+            })
+            .collect();
+        let column = |name: &str| self.column(name).unwrap_or(at);
+        bind::bound(query, self.catalog, &views, at, &column)
     }
 
     /// Binds the query with the views it reads inlined, lowers it, and

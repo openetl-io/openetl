@@ -59,15 +59,7 @@ fn planned_read(sql: &str, retention: Option<i64>, full_read: bool) -> Operator 
         panic!("{sql}: not a dedupe");
     };
     let d = Arc::new(*d);
-    Operator::new(
-        &d.id,
-        st.at,
-        d.clone(),
-        &st.output,
-        (retention, full_read),
-        GROUPS,
-    )
-    .unwrap()
+    Operator::new(st.at, d.clone(), &st.output, (retention, full_read), GROUPS).unwrap()
 }
 
 /// Each region's first order.
@@ -807,7 +799,7 @@ fn a_first_row_dedupe_needs_a_retention() {
         (None, "and stream \"orders\" sets no dedupe.retention"),
         (Some(0), "a dedupe's retention of 0µs"),
     ] {
-        let Err(e) = Operator::new(&d.id, st.at, d.clone(), "o", (retention, false), GROUPS) else {
+        let Err(e) = Operator::new(st.at, d.clone(), "o", (retention, false), GROUPS) else {
             panic!("{retention:?} takes");
         };
         assert!(e.message.contains(want), "{}", e.message);

@@ -1,0 +1,681 @@
+# What a stateful operator's description writes for each part of what it
+# keeps: every function statements can call, every constant SQL writes,
+# every operator and every kind of expression. A description is written as
+# the SQL binds, before DataFusion coerces or rewrites it, so a case that
+# gives other text after an upgrade of DataFusion names what changed; and
+# as the description changes the operator's ID, that's a new canon version.
+# A test checks that every function has a case here.
+
+stream s key(id) time(at)
+  id int64 not null
+  i int32
+  n int64
+  f float64
+  d decimal(12, 2)
+  t utf8
+  b binary
+  on bool
+  day date
+  at timestamp
+  l list<int64>
+  j json
+  st struct<a utf8; b int64>
+
+# Conditionals and structs.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE coalesce(n, 0) > 0 AND greatest(n, 1) > 0 AND least(n, 1) > 0 AND nullif(n, 0) > 0
+  AND nvl(n, 0) > 0 AND ifnull(n, 0) > 0 AND nvl2(n, 1, 2) > 0
+  AND get_field(st, 'a') = 'x' AND st['b'] = 1
+  AND named_struct('a', n) IS NOT NULL AND struct(n, t) IS NOT NULL AND row(n, t) IS NOT NULL
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: n, t, at, st
+  filter CASE WHEN s.n IS NOT NULL THEN s.n ELSE Int64(0) END > Int64(0) AND greatest(s.n, Int64(1)) > Int64(0) AND least(s.n, Int64(1)) > Int64(0) AND nullif(s.n, Int64(0)) > Int64(0) AND CASE WHEN s.n IS NOT NULL THEN Int64(1) ELSE Int64(2) END > Int64(0) AND get_field(s.st, Utf8("a")) = Utf8("x") AND get_field(s.st, Utf8("b")) = Int64(1) AND named_struct(Utf8("a"), s.n) IS NOT NULL AND struct(s.n, s.t) IS NOT NULL
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-108a28f5d82eb013
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (coalesce(n, 0::int64) > 0::int64)
+  | before where (get_field(st, 'a'::utf8) = 'x'::utf8)
+  | before where (get_field(st, 'b'::utf8) = 1::int64)
+  | before where (greatest(n, 1::int64) > 0::int64)
+  | before where (least(n, 1::int64) > 0::int64)
+  | before where (nullif(n, 0::int64) > 0::int64)
+  | before where (nvl(n, 0::int64) > 0::int64)
+  | before where (nvl2(n, 1::int64, 2::int64) > 0::int64)
+  | before where is_not_null(named_struct('a'::utf8, n))
+  | before where is_not_null(struct(n, t))
+
+# Strings.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE ascii(t) > 0 AND bit_length(t) > 0 AND btrim(t) = 'x' AND trim(t) = 'x' AND chr(n) = 'x'
+  AND concat(t, t) = 'x' AND concat_ws(',', t, t) = 'x' AND contains(t, 'a') AND ends_with(t, 'a')
+  AND levenshtein(t, 'a') > 0 AND lower(t) = 'x' AND ltrim(t) = 'x' AND octet_length(t) > 0
+  AND repeat(t, 2) = 'x' AND replace(t, 'a', 'b') = 'x' AND rtrim(t) = 'x'
+  AND split_part(t, ',', 1) = 'x' AND starts_with(t, 'a') AND to_hex(n) = 'x' AND upper(t) = 'x'
+  AND character_length(t) > 0 AND length(t) > 0 AND char_length(t) > 0
+  AND find_in_set(t, 'a,b') > 0 AND initcap(t) = 'x' AND left(t, 2) = 'x' AND lpad(t, 5) = 'x'
+  AND reverse(t) = 'x' AND right(t, 2) = 'x' AND rpad(t, 5) = 'x' AND strpos(t, 'a') > 0
+  AND position('a' IN t) > 0 AND instr(t, 'a') > 0
+  AND substr(t, 1, 2) = 'x' AND substring(t FROM 1 FOR 2) = 'x' AND substr_index(t, ',', 1) = 'x'
+  AND translate(t, 'a', 'b') = 'x' AND overlay(t PLACING 'x' FROM 1) = 'x'
+  AND regexp_count(t, 'a') > 0 AND regexp_instr(t, 'a') > 0 AND regexp_like(t, 'a')
+  AND regexp_match(t, 'a') IS NOT NULL AND regexp_replace(t, 'a', 'b') = 'x'
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: n, t, at
+  filter ascii(s.t) > Int32(0) AND bit_length(s.t) > Int32(0) AND btrim(s.t) = Utf8("x") AND chr(s.n) = Utf8("x") AND concat(s.t, s.t) = Utf8("x") AND concat_ws(Utf8(","), s.t, s.t) = Utf8("x") AND contains(s.t, Utf8("a")) AND ends_with(s.t, Utf8("a")) AND levenshtein(s.t, Utf8("a")) > Int32(0) AND lower(s.t) = Utf8("x") AND ltrim(s.t) = Utf8("x") AND octet_length(s.t) > Int32(0) AND repeat(s.t, Int64(2)) = Utf8("x") AND replace(s.t, Utf8("a"), Utf8("b")) = Utf8("x") AND rtrim(s.t) = Utf8("x") AND split_part(s.t, Utf8(","), Int64(1)) = Utf8("x") AND s.t LIKE Utf8("a%") AND to_hex(s.n) = Utf8("x") AND upper(s.t) = Utf8("x") AND character_length(s.t) > Int32(0) AND find_in_set(s.t, Utf8("a,b")) > Int32(0) AND initcap(s.t) = Utf8("x") AND left(s.t, Int64(2)) = Utf8("x") AND lpad(s.t, Int64(5)) = Utf8("x") AND reverse(s.t) = Utf8("x") AND right(s.t, Int64(2)) = Utf8("x") AND rpad(s.t, Int64(5)) = Utf8("x") AND strpos(s.t, Utf8("a")) > Int32(0) AND substr(s.t, Int64(1), Int64(2)) = Utf8("x") AND substr_index(s.t, Utf8(","), Int64(1)) = Utf8("x") AND translate(s.t, Utf8("a"), Utf8("b")) = Utf8("x") AND overlay(s.t, Utf8("x"), Int64(1)) = Utf8("x") AND regexp_count(s.t, Utf8("a")) > Int64(0) AND regexp_instr(s.t, Utf8("a")) > Int64(0) AND s.t LIKE Utf8("%a%") AND regexp_match(s.t, Utf8("a")) IS NOT NULL AND regexp_replace(s.t, Utf8("a"), Utf8("b")) = Utf8("x")
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-62f4496896106087
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (ascii(t) > 0::int64)
+  | before where (bit_length(t) > 0::int64)
+  | before where (btrim(t) = 'x'::utf8)
+  | before where (character_length(t) > 0::int64)
+  | before where (chr(n) = 'x'::utf8)
+  | before where (concat(t, t) = 'x'::utf8)
+  | before where (concat_ws(','::utf8, t, t) = 'x'::utf8)
+  | before where (find_in_set(t, 'a,b'::utf8) > 0::int64)
+  | before where (initcap(t) = 'x'::utf8)
+  | before where (left(t, 2::int64) = 'x'::utf8)
+  | before where (levenshtein(t, 'a'::utf8) > 0::int64)
+  | before where (lower(t) = 'x'::utf8)
+  | before where (lpad(t, 5::int64) = 'x'::utf8)
+  | before where (ltrim(t) = 'x'::utf8)
+  | before where (octet_length(t) > 0::int64)
+  | before where (overlay(t, 'x'::utf8, 1::int64) = 'x'::utf8)
+  | before where (regexp_count(t, 'a'::utf8) > 0::int64)
+  | before where (regexp_instr(t, 'a'::utf8) > 0::int64)
+  | before where (regexp_replace(t, 'a'::utf8, 'b'::utf8) = 'x'::utf8)
+  | before where (repeat(t, 2::int64) = 'x'::utf8)
+  | before where (replace(t, 'a'::utf8, 'b'::utf8) = 'x'::utf8)
+  | before where (reverse(t) = 'x'::utf8)
+  | before where (right(t, 2::int64) = 'x'::utf8)
+  | before where (rpad(t, 5::int64) = 'x'::utf8)
+  | before where (rtrim(t) = 'x'::utf8)
+  | before where (split_part(t, ','::utf8, 1::int64) = 'x'::utf8)
+  | before where (strpos(t, 'a'::utf8) > 0::int64)
+  | before where (substr(t, 1::int64, 2::int64) = 'x'::utf8)
+  | before where (substr_index(t, ','::utf8, 1::int64) = 'x'::utf8)
+  | before where (to_hex(n) = 'x'::utf8)
+  | before where (translate(t, 'a'::utf8, 'b'::utf8) = 'x'::utf8)
+  | before where (upper(t) = 'x'::utf8)
+  | before where contains(t, 'a'::utf8)
+  | before where ends_with(t, 'a'::utf8)
+  | before where is_not_null(regexp_match(t, 'a'::utf8))
+  | before where regexp_like(t, 'a'::utf8)
+  | before where starts_with(t, 'a'::utf8)
+
+# Numbers.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE abs(f) > 0 AND acos(f) > 0 AND acosh(f) > 0 AND asin(f) > 0 AND asinh(f) > 0
+  AND atan(f) > 0 AND atan2(f, f) > 0 AND atanh(f) > 0 AND cbrt(f) > 0 AND ceil(f) > 0
+  AND cos(f) > 0 AND cosh(f) > 0 AND cot(f) > 0 AND degrees(f) > 0 AND exp(f) > 0
+  AND factorial(n) > 0 AND floor(f) > 0 AND gcd(n, 2) > 0 AND isnan(f) AND iszero(f)
+  AND lcm(n, 2) > 0 AND ln(f) > 0 AND log(f) > 0 AND log(2, f) > 0 AND log10(f) > 0
+  AND log2(f) > 0 AND nanvl(f, 0) > 0 AND pi() > f AND power(f, 2) > 0 AND pow(f, 2) > 0
+  AND radians(f) > 0 AND random() > f AND rand() > f AND round(f, 2) > 0 AND signum(f) > 0
+  AND sin(f) > 0 AND sinh(f) > 0 AND sqrt(f) > 0 AND tan(f) > 0 AND tanh(f) > 0
+  AND trunc(f) > 0
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: n, f, at
+  filter abs(s.f) > Float64(0) AND acos(s.f) > Float64(0) AND acosh(s.f) > Float64(0) AND asin(s.f) > Float64(0) AND asinh(s.f) > Float64(0) AND atan(s.f) > Float64(0) AND atan2(s.f, s.f) > Float64(0) AND atanh(s.f) > Float64(0) AND cbrt(s.f) > Float64(0) AND ceil(s.f) > Float64(0) AND cos(s.f) > Float64(0) AND cosh(s.f) > Float64(0) AND cot(s.f) > Float64(0) AND degrees(s.f) > Float64(0) AND exp(s.f) > Float64(0) AND factorial(s.n) > Int64(0) AND s.f >= Float64(1) AND gcd(s.n, Int64(2)) > Int64(0) AND isnan(s.f) AND iszero(s.f) AND lcm(s.n, Int64(2)) > Int64(0) AND ln(s.f) > Float64(0) AND log(s.f) > Float64(0) AND log(Float64(2), s.f) > Float64(0) AND log10(s.f) > Float64(0) AND log2(s.f) > Float64(0) AND nanvl(s.f, Float64(0)) > Float64(0) AND s.f < Float64(3.141592653589793) AND power(s.f, Float64(2)) > Float64(0) AND radians(s.f) > Float64(0) AND random() > s.f AND random() > s.f AND round(s.f, Int32(2)) > Float64(0) AND signum(s.f) > Float64(0) AND sin(s.f) > Float64(0) AND sinh(s.f) > Float64(0) AND sqrt(s.f) > Float64(0) AND tan(s.f) > Float64(0) AND tanh(s.f) > Float64(0) AND trunc(s.f) > Float64(0)
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-bdf1440345af7165
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (abs(f) > 0::int64)
+  | before where (acos(f) > 0::int64)
+  | before where (acosh(f) > 0::int64)
+  | before where (asin(f) > 0::int64)
+  | before where (asinh(f) > 0::int64)
+  | before where (atan(f) > 0::int64)
+  | before where (atan2(f, f) > 0::int64)
+  | before where (atanh(f) > 0::int64)
+  | before where (cbrt(f) > 0::int64)
+  | before where (ceil(f) > 0::int64)
+  | before where (cos(f) > 0::int64)
+  | before where (cosh(f) > 0::int64)
+  | before where (cot(f) > 0::int64)
+  | before where (degrees(f) > 0::int64)
+  | before where (exp(f) > 0::int64)
+  | before where (factorial(n) > 0::int64)
+  | before where (floor(f) > 0::int64)
+  | before where (gcd(n, 2::int64) > 0::int64)
+  | before where (lcm(n, 2::int64) > 0::int64)
+  | before where (ln(f) > 0::int64)
+  | before where (log(2::int64, f) > 0::int64)
+  | before where (log(f) > 0::int64)
+  | before where (log10(f) > 0::int64)
+  | before where (log2(f) > 0::int64)
+  | before where (nanvl(f, 0::int64) > 0::int64)
+  | before where (pi() > f)
+  | before where (power(f, 2::int64) > 0::int64)
+  | before where (radians(f) > 0::int64)
+  | before where (random#1@0() > f)
+  | before where (random#2@0() > f)
+  | before where (round(f, 2::int64) > 0::int64)
+  | before where (signum(f) > 0::int64)
+  | before where (sin(f) > 0::int64)
+  | before where (sinh(f) > 0::int64)
+  | before where (sqrt(f) > 0::int64)
+  | before where (tan(f) > 0::int64)
+  | before where (tanh(f) > 0::int64)
+  | before where (trunc(f) > 0::int64)
+  | before where isnan(f)
+  | before where iszero(f)
+
+# Time.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE date_bin(INTERVAL '1 hour', at) IS NOT NULL AND date_part('year', at) > 0
+  AND EXTRACT(month FROM at) > 0 AND date_trunc('hour', at) IS NOT NULL
+  AND from_unixtime(n) IS NOT NULL AND make_date(i, i, i) IS NOT NULL
+  AND to_char(at, '%Y') = 'x' AND date_format(at, '%Y') = 'x' AND to_date(t) IS NOT NULL
+  AND to_timestamp(t) IS NOT NULL AND to_timestamp_seconds(n) IS NOT NULL
+  AND to_timestamp_millis(n) IS NOT NULL AND to_timestamp_micros(n) IS NOT NULL
+  AND to_timestamp_nanos(n) IS NOT NULL AND to_unixtime(at) > 0
+  AND at < now() AND at < current_timestamp AND day < current_date
+  AND timezone('Europe/Paris', at) IS NOT NULL
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: i, n, t, day, at
+  filter date_bin(IntervalMonthDayNano("IntervalMonthDayNano { months: 0, days: 0, nanoseconds: 3600000000000 }"), CAST(s.at AS Timestamp(ns, "UTC"))) IS NOT NULL AND s.at >= TimestampMicrosecond(-62135596800000000, Some("UTC")) AND date_part(Utf8("MONTH"), s.at) > Int32(0) AND date_trunc(Utf8("hour"), s.at) IS NOT NULL AND from_unixtime(s.n) IS NOT NULL AND make_date(s.i, s.i, s.i) IS NOT NULL AND to_char(CAST(s.at AS Timestamp(ns, "UTC")), Utf8("%Y")) = Utf8("x") AND to_date(s.t) IS NOT NULL AND to_timestamp(s.t) IS NOT NULL AND to_timestamp_seconds(s.n) IS NOT NULL AND to_timestamp_millis(s.n) IS NOT NULL AND to_timestamp_micros(s.n) IS NOT NULL AND to_timestamp_nanos(s.n) IS NOT NULL AND to_unixtime(s.at) > Int64(0) AND s.at < now() AND s.at < now() AND s.day < current_date() AND timezone(Utf8("Europe/Paris"), s.at) IS NOT NULL
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-ba82c67ee77e3f5f
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (at < now#1@0())
+  | before where (at < now#2@0())
+  | before where (date_part('MONTH'::utf8, at) > 0::int64)
+  | before where (date_part('year'::utf8, at) > 0::int64)
+  | before where (day < current_date#3@0())
+  | before where (to_char(at, '%Y'::utf8) = 'x'::utf8)
+  | before where (to_unixtime(at) > 0::int64)
+  | before where is_not_null(date_bin(0 months 0 days 3600000000000 ns::interval[month_day_nano], at))
+  | before where is_not_null(date_trunc('hour'::utf8, at))
+  | before where is_not_null(from_unixtime(n))
+  | before where is_not_null(make_date(i, i, i))
+  | before where is_not_null(timezone('Europe/Paris'::utf8, at))
+  | before where is_not_null(to_date(t))
+  | before where is_not_null(to_timestamp(t))
+  | before where is_not_null(to_timestamp_micros(n))
+  | before where is_not_null(to_timestamp_millis(n))
+  | before where is_not_null(to_timestamp_nanos(n))
+  | before where is_not_null(to_timestamp_seconds(n))
+
+# Hashes and encodings.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE digest(t, 'sha256') IS NOT NULL AND md5(t) = 'x' AND sha224(t) IS NOT NULL
+  AND sha256(t) IS NOT NULL AND sha384(t) IS NOT NULL AND sha512(t) IS NOT NULL
+  AND encode(b, 'hex') = 'x' AND decode(t, 'hex') IS NOT NULL AND uuid() = t
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: t, b, at
+  filter digest(s.t, Utf8("sha256")) IS NOT NULL AND md5(s.t) = Utf8View("x") AND sha224(s.t) IS NOT NULL AND sha256(s.t) IS NOT NULL AND sha384(s.t) IS NOT NULL AND sha512(s.t) IS NOT NULL AND encode(s.b, Utf8("hex")) = Utf8("x") AND decode(CAST(s.t AS BinaryView), Utf8("hex")) IS NOT NULL AND uuid() = s.t
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-4ae5104a4b7c8b02
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (encode(b, 'hex'::utf8) = 'x'::utf8)
+  | before where (md5(t) = 'x'::utf8)
+  | before where (uuid#1@0() = t)
+  | before where is_not_null(decode(t, 'hex'::utf8))
+  | before where is_not_null(digest(t, 'sha256'::utf8))
+  | before where is_not_null(sha224(t))
+  | before where is_not_null(sha256(t))
+  | before where is_not_null(sha384(t))
+  | before where is_not_null(sha512(t))
+
+# Lists.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE make_array(n, n) IS NOT NULL AND [n, 1] IS NOT NULL AND array_element(l, 1) > 0
+  AND l[1] > 0 AND array_slice(l, 1, 2) IS NOT NULL AND l[1:2] IS NOT NULL
+  AND array_length(l) > 0 AND cardinality(l) > 0 AND array_has(l, 1) AND array_has_all(l, l)
+  AND array_has_any(l, l) AND array_append(l, 1) IS NOT NULL
+  AND array_prepend(1, l) IS NOT NULL AND array_concat(l, l) IS NOT NULL
+  AND array_position(l, 1) > 0 AND array_distinct(l) IS NOT NULL AND array_sort(l) IS NOT NULL
+  AND array_reverse(l) IS NOT NULL AND array_remove(l, 1) IS NOT NULL
+  AND flatten(make_array(l, l)) IS NOT NULL AND array_to_string(l, ',') = 'x'
+  AND string_to_array(t, ',') IS NOT NULL
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: n, t, at, l
+  filter make_array(s.n, s.n) IS NOT NULL AND make_array(s.n, Int64(1)) IS NOT NULL AND array_element(s.l, Int64(1)) > Int64(0) AND array_slice(s.l, Int64(1), Int64(2)) IS NOT NULL AND array_slice(s.l, Int64(1), Int64(2), Int64(1)) IS NOT NULL AND array_length(s.l) > UInt64(0) AND cardinality(s.l) > UInt64(0) AND array_has(s.l, Int64(1)) AND array_has_all(s.l, s.l) AND array_has_any(s.l, s.l) AND array_append(s.l, Int64(1)) IS NOT NULL AND array_prepend(Int64(1), s.l) IS NOT NULL AND array_concat(s.l, s.l) IS NOT NULL AND array_position(s.l, Int64(1)) > UInt64(0) AND array_distinct(s.l) IS NOT NULL AND array_sort(s.l) IS NOT NULL AND array_reverse(s.l) IS NOT NULL AND array_remove(s.l, Int64(1)) IS NOT NULL AND flatten(make_array(s.l, s.l)) IS NOT NULL AND array_to_string(s.l, Utf8(",")) = Utf8("x") AND string_to_array(s.t, Utf8(",")) IS NOT NULL
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-267dcd36555b47dd
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (array_element(l, 1::int64) > 0::int64)
+  | before where (array_length(l) > 0::int64)
+  | before where (array_position(l, 1::int64) > 0::int64)
+  | before where (array_to_string(l, ','::utf8) = 'x'::utf8)
+  | before where (cardinality(l) > 0::int64)
+  | before where array_has(l, 1::int64)
+  | before where array_has_all(l, l)
+  | before where array_has_any(l, l)
+  | before where is_not_null(array_append(l, 1::int64))
+  | before where is_not_null(array_concat(l, l))
+  | before where is_not_null(array_distinct(l))
+  | before where is_not_null(array_prepend(1::int64, l))
+  | before where is_not_null(array_remove(l, 1::int64))
+  | before where is_not_null(array_reverse(l))
+  | before where is_not_null(array_slice(l, 1::int64, 2::int64))
+  | before where is_not_null(array_slice(l, 1::int64, 2::int64, 1::int64))
+  | before where is_not_null(array_sort(l))
+  | before where is_not_null(flatten(make_array(l, l)))
+  | before where is_not_null(make_array(n, 1::int64))
+  | before where is_not_null(make_array(n, n))
+  | before where is_not_null(string_to_array(t, ','::utf8))
+
+# JSON, and its operators, which plan to its functions.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE json_as_text(j, 'a') = 'x' AND json_contains(j, 'a') AND json_from_scalar(n) IS NOT NULL
+  AND json_get(j, 'a') IS NOT NULL AND json_get_array(j, 'a') IS NOT NULL
+  AND json_get_bool(j, 'a') AND json_get_float(j, 'a') > 0 AND json_get_int(j, 'a') > 0
+  AND json_get_json(j, 'a') IS NOT NULL AND json_get_str(j, 'a') = 'x'
+  AND json_length(j) > 0 AND json_object_keys(j) IS NOT NULL
+  AND json_union_to_text(json_get(j, 'a')) IS NOT NULL
+  AND j->'a'->>'b' = 'x' AND j ? 'a' AND CAST(j->'a' AS BIGINT) > 0
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: n, at, j
+  filter json_as_text(s.j, Utf8("a")) = Utf8("x") AND json_contains(s.j, Utf8("a")) AND json_from_scalar(s.n) IS NOT NULL AND json_get(s.j, Utf8("a")) IS NOT NULL AND json_get_array(s.j, Utf8("a")) IS NOT NULL AND json_get_bool(s.j, Utf8("a")) AND json_get_float(s.j, Utf8("a")) > Float64(0) AND json_get_int(s.j, Utf8("a")) > Int64(0) AND json_get_json(s.j, Utf8("a")) IS NOT NULL AND json_get_str(s.j, Utf8("a")) = Utf8("x") AND json_length(s.j) > UInt64(0) AND json_object_keys(s.j) IS NOT NULL AND json_union_to_text(s.j, Utf8("a")) IS NOT NULL AND json_as_text(s.j, Utf8("a"), Utf8("b")) = Utf8("x")
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-2e1e78e6a14e9c7f
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (cast(json_get(j, 'a'::utf8) as int64) > 0::int64)
+  | before where (json_as_text(j, 'a'::utf8) = 'x'::utf8)
+  | before where (json_as_text(json_get(j, 'a'::utf8), 'b'::utf8) = 'x'::utf8)
+  | before where (json_get_float(j, 'a'::utf8) > 0::int64)
+  | before where (json_get_int(j, 'a'::utf8) > 0::int64)
+  | before where (json_get_str(j, 'a'::utf8) = 'x'::utf8)
+  | before where (json_length(j) > 0::int64)
+  | before where is_not_null(json_from_scalar(n))
+  | before where is_not_null(json_get(j, 'a'::utf8))
+  | before where is_not_null(json_get_array(j, 'a'::utf8))
+  | before where is_not_null(json_get_json(j, 'a'::utf8))
+  | before where is_not_null(json_object_keys(j))
+  | before where is_not_null(json_union_to_text(json_get(j, 'a'::utf8)))
+  | before where json_contains(j, 'a'::utf8)
+  | before where json_get_bool(j, 'a'::utf8)
+
+# Constants, as SQL writes them.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE n <> 1 AND n <> -2 AND n <> 9223372036854775808 AND f <> 1.5 AND f <> 1e300
+  AND f <> -0.0 AND d <> 1.25 AND t <> 'it''s' AND t <> E'a\nb' AND t <> 'Ünï ✓'
+  AND on <> true AND on <> false AND n IS DISTINCT FROM NULL AND b <> X'00ff'
+  AND day <> DATE '2020-01-01' AND at > TIMESTAMP '2020-01-01 00:00:00'
+  AND at > now() - INTERVAL '1 day 2 hours' AND at > now() - INTERVAL '1 month'
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: n, f, d, t, b, on, day, at
+  filter s.n != Int64(1) AND s.n != Int64(-2) AND CAST(s.n AS Decimal128(20, 0)) != Decimal128(9223372036854775808,20,0) AND s.f != Float64(1.5) AND s.f != Float64(1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000) AND s.f != Float64(-0) AND s.d != Decimal128(1.25,12,2) AND s.t != Utf8("it's") AND s.t != Utf8("a
+b") AND s.t != Utf8("Ünï ✓") AND NOT s.on AND s.on AND s.n IS DISTINCT FROM Int64(NULL) AND s.b != Binary("0,255") AND s.day != Date32("2020-01-01") AND s.at > TimestampMicrosecond(1577836800000000, Some("UTC")) AND s.at > now() - IntervalMonthDayNano("IntervalMonthDayNano { months: 0, days: 1, nanoseconds: 7200000000000 }") AND s.at > now() - IntervalMonthDayNano("IntervalMonthDayNano { months: 1, days: 0, nanoseconds: 0 }")
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-506d97e932aed136
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (at > (now#1@0() - 0 months 1 days 7200000000000 ns::interval[month_day_nano]))
+  | before where (at > (now#2@0() - 1 months 0 days 0 ns::interval[month_day_nano]))
+  | before where (at > cast('2020-01-01 00:00:00'::utf8 as timestamp[ns]))
+  | before where (b <> x'00ff'::binary)
+  | before where (d <> 1.25::float64)
+  | before where (day <> cast('2020-01-01'::utf8 as date32))
+  | before where (f <> $3a801d16ca300345)
+  | before where (f <> -0::float64)
+  | before where (f <> 1.5::float64)
+  | before where (n <> -2::int64)
+  | before where (n <> 1::int64)
+  | before where (n <> 9223372036854775808::uint64)
+  | before where (n is distinct from null::null)
+  | before where (on <> false::bool)
+  | before where (on <> true::bool)
+  | before where (t <> 'a\u{a}b'::utf8)
+  | before where (t <> 'it''s'::utf8)
+  | before where (t <> 'Ünï ✓'::utf8)
+
+# Operators.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE n + 1 = 1 AND n - 1 <> 1 AND n * 2 < 1 AND n / 2 <= 1 AND n % 2 > 1 AND n >= 1
+  AND n & 1 = 1 AND n | 1 = 1 AND n # 1 = 1 AND n >> 1 = 1 AND n << 1 = 1
+  AND t || 'x' = 'x' AND t ~ 'a' AND t ~* 'a' AND t !~ 'a' AND t !~* 'a'
+  AND n IS DISTINCT FROM 1 AND n IS NOT DISTINCT FROM 1 AND (on OR (n = 1 AND i = 2))
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: i, n, t, on, at
+  filter s.n + Int64(1) = Int64(1) AND s.n - Int64(1) != Int64(1) AND s.n * Int64(2) < Int64(1) AND s.n / Int64(2) <= Int64(1) AND s.n % Int64(2) > Int64(1) AND s.n >= Int64(1) AND s.n & Int64(1) = Int64(1) AND s.n | Int64(1) = Int64(1) AND s.n BIT_XOR Int64(1) = Int64(1) AND s.n >> Int64(1) = Int64(1) AND s.n << Int64(1) = Int64(1) AND s.t || Utf8("x") = Utf8("x") AND s.t LIKE Utf8("%a%") AND s.t ILIKE Utf8("%a%") AND s.t NOT LIKE Utf8("%a%") AND s.t NOT ILIKE Utf8("%a%") AND s.n IS DISTINCT FROM Int64(1) AND s.n IS NOT DISTINCT FROM Int64(1) AND (s.on OR s.n = Int64(1) AND s.i = Int32(2))
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-79121ab8d6142007
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where ((n % 2::int64) > 1::int64)
+  | before where ((n & 1::int64) = 1::int64)
+  | before where ((n * 2::int64) < 1::int64)
+  | before where ((n + 1::int64) = 1::int64)
+  | before where ((n - 1::int64) <> 1::int64)
+  | before where ((n / 2::int64) <= 1::int64)
+  | before where ((n << 1::int64) = 1::int64)
+  | before where ((n >> 1::int64) = 1::int64)
+  | before where ((n xor 1::int64) = 1::int64)
+  | before where ((n | 1::int64) = 1::int64)
+  | before where ((t || 'x'::utf8) = 'x'::utf8)
+  | before where (n >= 1::int64)
+  | before where (n is distinct from 1::int64)
+  | before where (n is not distinct from 1::int64)
+  | before where (on or ((n = 1::int64) and (i = 2::int64)))
+  | before where (t !~ 'a'::utf8)
+  | before where (t !~* 'a'::utf8)
+  | before where (t ~ 'a'::utf8)
+  | before where (t ~* 'a'::utf8)
+
+# Other kinds of expressions.
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM s
+WHERE NOT on AND on IS TRUE AND on IS NOT TRUE AND on IS FALSE AND on IS NOT FALSE
+  AND on IS UNKNOWN AND on IS NOT UNKNOWN AND n IS NULL AND i IS NOT NULL
+  AND n BETWEEN 1 AND 2 AND n NOT BETWEEN 1 AND 2 AND n IN (1, 2) AND n NOT IN (1, 2)
+  AND t LIKE 'a%' AND t NOT LIKE 'a%' AND t ILIKE 'a%' AND t NOT ILIKE 'a%'
+  AND t LIKE 'a\%' ESCAPE '\' AND t SIMILAR TO 'a' AND t NOT SIMILAR TO 'a'
+  AND CASE WHEN n > 1 THEN true ELSE false END AND CASE n WHEN 1 THEN true END
+  AND CAST(n AS INT) = 1 AND TRY_CAST(t AS BIGINT) = 1 AND n::SMALLINT = 1 AND -n < 0
+GROUP BY tumble(at, INTERVAL '1 minute')
+----
+statement 1:1 o group_window
+  inputs s
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads s: i, n, t, on, at
+  filter NOT s.on AND s.on IS TRUE AND s.on IS NOT TRUE AND s.on IS FALSE AND s.on IS NOT FALSE AND s.on IS UNKNOWN AND s.on IS NOT UNKNOWN AND s.n IS NULL AND s.i IS NOT NULL AND s.n >= Int64(1) AND s.n <= Int64(2) AND (s.n < Int64(1) OR s.n > Int64(2)) AND (s.n = Int64(1) OR s.n = Int64(2)) AND s.n != Int64(1) AND s.n != Int64(2) AND s.t LIKE Utf8("a%") AND s.t NOT LIKE Utf8("a%") AND s.t ILIKE Utf8("a%") AND s.t NOT ILIKE Utf8("a%") AND s.t LIKE Utf8("a\%") ESCAPE '\' AND s.t SIMILAR TO Utf8("a") AND s.t NOT SIMILAR TO Utf8("a") AND (s.n > Int64(1)) IS NOT DISTINCT FROM Boolean(true) AND CASE s.n WHEN Int64(1) THEN Boolean(true) END AND s.n = Int64(1) AND TRY_CAST(s.t AS Int64) = Int64(1) AND (- s.n) < Int64(0)
+  project at
+  window Tumble { size: 60000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-f7b9b346ee138dc6
+  | openetl canon 1
+  | group_window
+  | output o
+  | input s
+  | window tumble size 60000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64
+  | before where (cast(n as int16) = 1::int64)
+  | before where (cast(n as int32) = 1::int64)
+  | before where (negative(n) < 0::int64)
+  | before where (try_cast(t as int64) = 1::int64)
+  | before where between(n, 1::int64, 2::int64)
+  | before where case(; when (n > 1::int64) then true::bool; else false::bool)
+  | before where case(n; when 1::int64 then true::bool)
+  | before where ilike(t, 'a%'::utf8)
+  | before where in(n, [1::int64, 2::int64])
+  | before where is_false(on)
+  | before where is_not_false(on)
+  | before where is_not_null(i)
+  | before where is_not_true(on)
+  | before where is_not_unknown(on)
+  | before where is_null(n)
+  | before where is_true(on)
+  | before where is_unknown(on)
+  | before where like(t, 'a%'::utf8)
+  | before where like(t, 'a\\%'::utf8 escape '\\')
+  | before where not between(n, 1::int64, 2::int64)
+  | before where not ilike(t, 'a%'::utf8)
+  | before where not in(n, [1::int64, 2::int64])
+  | before where not like(t, 'a%'::utf8)
+  | before where not similar_to(t, 'a'::utf8)
+  | before where not(on)
+  | before where similar_to(t, 'a'::utf8)
+
+# Keys and aggregates of each type a group window keeps, and its kinds of
+# windows.
+stream k time(at)
+  bo bool
+  s16 int16
+  s32 int32
+  s64 int64
+  f32 float32
+  f64 float64
+  dec decimal(38, 10)
+  txt utf8
+  bin binary
+  day date
+  at timestamp
+  ns timestamp_ns
+
+plan
+INSERT INTO o SELECT window_start, bo, s16, s32, s64, f32, f64, dec, txt, bin, day,
+  count(*) AS c, count(s64) AS c2, sum(s64) AS a, sum(f64) AS b, sum(dec) AS e, avg(f64) AS g,
+  avg(dec) AS h, min(txt) AS m, max(day) AS x, min(bin) AS y, max(f32) AS z,
+  approx_distinct(txt) AS ad, median(f64) AS me, percentile_cont(0.25) WITHIN GROUP (ORDER BY f64) AS p,
+  percentile_cont(0.25) WITHIN GROUP (ORDER BY f64 DESC) AS pd
+FROM k GROUP BY hop(at, INTERVAL '1 minute', INTERVAL '5 minutes'), bo, s16, s32, s64, f32, f64, dec, txt, bin, day
+----
+statement 1:1 o group_window
+  inputs k
+  key window_start, bo, s16, s32, s64, f32, f64, dec, txt, bin, day
+  schema window_start Timestamp(µs, "UTC"), bo Boolean, s16 Int16, s32 Int32, s64 Int64, f32 Float32, f64 Float64, dec Decimal128(38, 10), txt Utf8, bin Binary, day Date32, c Int64 not null, c2 Int64 not null, a Int64, b Float64, e Decimal128(38, 10), g Float64, h Decimal128(38, 14), m Utf8, x Date32, y Binary, z Float32, ad Int64 not null, me Float64, p Float64, pd Float64
+  reads k: bo, s16, s32, s64, f32, f64, dec, txt, bin, day, at
+  window Hop { slide: 60000000, size: 300000000 } by at on bin, bo, day, dec, f32, f64, s16, s32, s64, txt
+  aggregate ApproxDistinct(k.txt): UInt64
+  aggregate Avg(k.dec): Decimal128(38, 14)
+  aggregate Avg(k.f64): Float64
+  aggregate Count(*): Int64
+  aggregate Count(k.s64): Int64
+  aggregate Max(k.day): Date32
+  aggregate Max(k.f32): Float32
+  aggregate Min(k.bin): Binary
+  aggregate Min(k.txt): Utf8
+  aggregate Percentile(0.25)(k.f64): Float64
+  aggregate Percentile(0.5)(k.f64): Float64
+  aggregate Percentile(0.75)(k.f64): Float64
+  aggregate Sum(k.dec): Decimal128(38, 10)
+  aggregate Sum(k.f64): Float64
+  aggregate Sum(k.s64): Int64
+  grouped __openetl_window_start, __openetl_window_end, bin, bo, day, dec, f32, f64, s16, s32, s64, txt, approx_distinct(k.txt), avg(k.dec), avg(k.f64), count(*), count(k.s64), max(k.day), max(k.f32), min(k.bin), min(k.txt), percentile_cont(Float64(0.25)) WITHIN GROUP [k.f64 ASC NULLS LAST], median(k.f64), percentile_cont(Float64(0.25)) WITHIN GROUP [k.f64 DESC NULLS FIRST], sum(k.dec), sum(k.f64), sum(k.s64)
+  project window_start := __openetl_window_start, bo, s16, s32, s64, f32, f64, dec, txt, bin, day, c := count(*), c2 := count(k.s64), a := sum(k.s64), b := sum(k.f64), e := sum(k.dec), g := avg(k.f64), h := avg(k.dec), m := min(k.txt), x := max(k.day), y := min(k.bin), z := max(k.f32), ad := CAST(approx_distinct(k.txt) AS Int64), me := median(k.f64), p := percentile_cont(Float64(0.25)) WITHIN GROUP [k.f64 ASC NULLS LAST], pd := percentile_cont(Float64(0.25)) WITHIN GROUP [k.f64 DESC NULLS FIRST]
+  need bin, bo, day, dec, f32, f64, s16, s32, s64, txt
+  passes bo -> bo, s16 -> s16, s32 -> s32, s64 -> s64, f32 -> f32, f64 -> f64, dec -> dec, txt -> txt, bin -> bin, day -> day
+  operator window-8486c07aa24c2c99
+  | openetl canon 1
+  | group_window
+  | output o
+  | input k
+  | window hop slide 60000000 size 300000000
+  | time at timestamp[us, tz='UTC']
+  | key bin binary
+  | key bo bool
+  | key day date32
+  | key dec decimal128(38, 10)
+  | key f32 float32
+  | key f64 float64
+  | key s16 int16
+  | key s32 int32
+  | key s64 int64
+  | key txt utf8
+  | aggregate approx_distinct(txt) of utf8 as uint64
+  | aggregate avg(dec) of decimal128(38, 10) as decimal128(38, 14)
+  | aggregate avg(f64) of float64 as float64
+  | aggregate count(*) as int64
+  | aggregate count(s64) of int64 as int64
+  | aggregate max(day) of date32 as date32
+  | aggregate max(f32) of float32 as float32
+  | aggregate min(bin) of binary as binary
+  | aggregate min(txt) of utf8 as utf8
+  | aggregate percentile_cont(0.25, f64) of float64 as float64
+  | aggregate percentile_cont(0.5, f64) of float64 as float64
+  | aggregate percentile_cont(0.75, f64) of float64 as float64
+  | aggregate sum(dec) of decimal128(38, 10) as decimal128(38, 10)
+  | aggregate sum(f64) of float64 as float64
+  | aggregate sum(s64) of int64 as int64
+
+plan
+INSERT INTO o SELECT window_start, count(*) AS c FROM k GROUP BY session(at, INTERVAL '1 hour')
+----
+statement 1:1 o group_window
+  inputs k
+  key window_start
+  schema window_start Timestamp(µs, "UTC"), c Int64 not null
+  reads k: at
+  window Session { gap: 3600000000 } by at on 
+  aggregate Count(*): Int64
+  grouped __openetl_window_start, __openetl_window_end, count(*)
+  project window_start := __openetl_window_start, c := count(*)
+  need 
+  passes 
+  operator window-11e60f5ffe0ba129
+  | openetl canon 1
+  | group_window
+  | output o
+  | input k
+  | window session gap 3600000000
+  | time at timestamp[us, tz='UTC']
+  | aggregate count(*) as int64

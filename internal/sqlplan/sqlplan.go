@@ -92,6 +92,15 @@ type Statement struct {
 	Passes map[string]string `json:"passes"`
 	// Its stateful operator's ID; empty for none.
 	Operator string `json:"operator"`
+	// The version of the rules the operator's description is written by; 0
+	// for none.
+	OperatorCanon uint32 `json:"operator_canon"`
+	// What the operator computes and keeps, which its ID hashes; empty for
+	// none.
+	OperatorDescription string `json:"operator_description"`
+	// The operator's IDs under earlier versions of the rules, newest first:
+	// state kept under one of them is its own.
+	OperatorAliases []string `json:"operator_aliases"`
 	// What that operator keeps; nil for none.
 	State *State `json:"state"`
 }

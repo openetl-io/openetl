@@ -38,8 +38,11 @@
 //! its input (`need`: the columns whose equal values must be on one lane,
 //! null for nothing), the input's columns that reach the output unchanged,
 //! each with its name there (`passes`), its stateful operator's ID
-//! (`operator`, null for none), and what that operator keeps (`state`, null
-//! for none). A group window's has its `window` (`tumble`, `hop` or
+//! (`operator`, null for none), the version of the rules its description is
+//! written by (`operator_canon`, 0 for none), the description, which the ID
+//! hashes (`operator_description`, empty for none), its earlier IDs, whose
+//! state is its own (`operator_aliases`), and what that operator keeps
+//! (`state`, null for none). A group window's has its `window` (`tumble`, `hop` or
 //! `session`), its `size_us` (a tumble's or hop's size, a session's gap) and
 //! `slide_us` (a hop's) in microseconds, and by the stream's names its
 //! `event_time`, `keys` and `aggregates`, such as `sum(amount)`. `OVER`'s has
@@ -142,6 +145,9 @@ pub struct AnswerStatement {
     pub need: Option<Vec<String>>,
     pub passes: BTreeMap<String, String>,
     pub operator: Option<String>,
+    pub operator_canon: u32,
+    pub operator_description: String,
+    pub operator_aliases: Vec<String>,
     pub state: Option<AnswerState>,
 }
 
@@ -341,6 +347,15 @@ fn statement(s: &Statement, streams: &[RequestStream]) -> Result<AnswerStatement
         need: s.need().map(<[String]>::to_vec),
         passes: s.passes().into_iter().collect(),
         operator: s.operator_id().map(str::to_owned),
+        operator_canon: s.operator_identity().map_or(0, |i| i.canon),
+        operator_description: s
+            .operator_identity()
+            .map(|i| i.description.clone())
+            .unwrap_or_default(),
+        operator_aliases: s
+            .operator_identity()
+            .map(|i| i.aliases.clone())
+            .unwrap_or_default(),
         state: state(s, streams),
     })
 }
@@ -766,7 +781,7 @@ mod tests {
         assert_eq!(
             st["state"],
             json!({"window": null, "size_us": null, "slide_us": null, "event_time": "created_at",
-                   "keys": ["email"], "aggregates": [], "functions": ["count(*) range unbounded", "lag(\"id\", 1)"],
+                   "keys": ["email"], "aggregates": [], "functions": ["count(*) range unbounded", "lag(id, 1)"],
                    "keep": null, "retention_us": null, "guarantee": null})
         );
         let dedupe = |order: &str, retention: Option<i64>| {

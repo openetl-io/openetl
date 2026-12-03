@@ -104,7 +104,7 @@ openetl reset --stream orders PIPELINE
 `OVER` keeps its state under an ID that the plan shows, in the `state` section of `transform.sql`:
 
 ```text
-    1:1  running_revenue  over-81fa38d0e7ba7bb2  new  over by created_at on region: lag(amount, 1), sum(amount) range unbounded; keeps each key's frame, and its rows until the watermark passes them; starts empty
+    1:1  running_revenue  over-84e41c2357d31b17  new  over by created_at on region: lag(amount, 1), sum(amount) range unbounded; keeps each key's frame, and its rows until the watermark passes them; starts empty
 ```
 
 Other names for columns, columns that pass through, `QUALIFY` and the order of the functions keep the ID. Another `PARTITION BY`, function, argument or frame gives a new ID, and the new operator's state starts empty: running totals start again from the rows that the pipeline reads after the change. [Changing a query](../reference/sql-over.md#changing-an-over-statement) lists the edits that keep the ID. To build the new state from the stream's start, apply the change, then reset the stream as [Build the state again](#build-the-state-again) describes.

@@ -572,7 +572,6 @@ impl Op {
     pub(crate) fn new(
         st: &crate::transform::Statement,
         keyed: &Planned,
-        id: &str,
         input: &crate::transform::Input,
         key_groups: u32,
         repeats: bool,
@@ -580,7 +579,6 @@ impl Op {
         let lateness = input.lateness;
         Ok(match keyed {
             Planned::Dedupe(d) => Op::Dedupe(dedupe::Operator::new(
-                id,
                 st.at,
                 d.clone(),
                 &st.output,
@@ -589,7 +587,6 @@ impl Op {
             )?),
             Planned::Window(w) => {
                 let mut w = window::Operator::new(
-                    id,
                     st.at,
                     w.clone(),
                     &st.output,
@@ -601,7 +598,7 @@ impl Op {
                 Op::Window(w)
             }
             Planned::Over(o) => {
-                let mut o = over::Operator::new(id, st.at, o.clone(), &st.output, key_groups)?;
+                let mut o = over::Operator::new(st.at, o.clone(), &st.output, key_groups)?;
                 o.drops_repeats = repeats;
                 Op::Over(o)
             }
@@ -757,7 +754,7 @@ pub(super) async fn run(
         };
         let input = &t.sql.inputs[st.input];
         let repeats = drops_repeats(keyed, t.inputs[st.input].event_time.as_ref());
-        let op = Op::new(st, keyed, id, input, plan.key_groups, repeats)?;
+        let op = Op::new(st, keyed, input, plan.key_groups, repeats)?;
         // A redo keeps the rows of its key groups alone, and so the state.
         let range = match plan.keep[output] {
             None => Some(owned.clone()),
@@ -765,14 +762,29 @@ pub(super) async fn run(
                 .filter(|r| r.start() <= r.end()),
         };
         // A record names an operator's state on every lane, or on none
-        // where none has written any: then the lane starts empty.
-        let named: Vec<&openetl_state::Snapshot> = plan
-            .state
-            .restored
-            .iter()
-            .filter(|(o, _)| o == id)
-            .map(|(_, s)| s)
-            .collect();
+        // where none has written any: then the lane starts empty. Where it
+        // names none under the operator's ID, the operator adopts what it
+        // names under the first of its aliases that it names any under.
+        let named_as = |operator: &str| -> Vec<&openetl_state::Snapshot> {
+            plan.state
+                .restored
+                .iter()
+                .filter(|(o, _)| o == operator)
+                .map(|(_, s)| s)
+                .collect()
+        };
+        let mut from = id.as_str();
+        let mut named = named_as(id);
+        if named.is_empty()
+            && let Some((alias, adopted)) = t
+                .sql
+                .aliases(id)
+                .iter()
+                .map(|a| (a.as_str(), named_as(a)))
+                .find(|(_, n)| !n.is_empty())
+        {
+            (from, named) = (alias, adopted);
+        }
         let cant_open = |why: String| {
             let stream = &t.sql.inputs[st.input].name;
             format!(
@@ -807,18 +819,26 @@ pub(super) async fn run(
                 "a stateful statement without the job's state",
             ));
         };
-        let mut layer = Layer::open(
-            &state.stores(id),
-            plan.generation,
-            plan.first_epoch,
-            range,
-            &restored,
-        )
-        .await
-        .map_err(|e| {
-            let err = crate::state::state_error("its state", &e);
-            JobError::new(err.code, cant_open(err.message))
-        })?;
+        // Adopted state's runs are copied to the operator's own directory,
+        // where its snapshots, under its ID, name them from then on. A job
+        // that writes nothing reads them where they are.
+        let stores = match (from == id.as_str(), state.read_only()) {
+            (true, _) => state.stores(id),
+            (false, true) => state.stores(from),
+            (false, false) => {
+                state.adopt(from, id, &restored).await.map_err(|e| {
+                    let code = e.code;
+                    JobError::new(code, cant_open(e.message))
+                })?;
+                state.stores(id)
+            }
+        };
+        let mut layer = Layer::open(&stores, plan.generation, plan.first_epoch, range, &restored)
+            .await
+            .map_err(|e| {
+                let err = crate::state::state_error("its state", &e);
+                JobError::new(err.code, cant_open(err.message))
+            })?;
         op.open(&mut layer);
         layer.set_flush_at(state.flush_at(plan.layout.lanes().len()));
         let event_time = t.inputs[st.input].event_time.as_ref();
