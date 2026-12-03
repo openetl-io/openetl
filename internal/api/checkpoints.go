@@ -40,7 +40,8 @@ type mirroredStream struct {
 	Rows            uint64 `json:"rows"`
 	QuarantinedRows uint64 `json:"quarantined_rows"`
 	CollapsedRows   uint64 `json:"collapsed_rows"`
-	// The rows of the sync so far; nil in checkpoints from before them.
+	// The rows of the sync so far; nil where the checkpoint has none of the
+	// stream's.
 	SyncRows     *uint64 `json:"sync_rows,omitempty"`
 	Forced       bool    `json:"forced"`
 	Complete     bool    `json:"complete"`
@@ -52,7 +53,7 @@ type mirroredStream struct {
 	// Where the epoch got less than planned.
 	Level        apiv1.DeliveryLevel `json:"level,omitempty"`
 	PlannedLevel apiv1.DeliveryLevel `json:"planned_level,omitempty"`
-	// How the source reads it; unspecified in checkpoints from before.
+	// How the source reads it.
 	Read   apiv1.SyncMode `json:"read,omitempty"`
 	Paused bool           `json:"paused,omitempty"`
 }

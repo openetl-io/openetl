@@ -206,11 +206,11 @@ func TestPruneAfterRewind(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The sink lost epoch 4, so b falls back to 3.
-	if err := b.Rewind(ctx, head.Previous); err != nil {
-		t.Fatal(err)
-	}
 	restored, err := l.Record(ctx, *head.Previous)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RewindTo(ctx, restored); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Prune(ctx, restored, 2); err != nil {
@@ -257,7 +257,7 @@ func TestHeldFilesAreFoundByEpochsAndPrunedOutsideThem(t *testing.T) {
 	orphan := held(t, store, 1, 5, "users")
 	// A SQL transform's output's held files are its own.
 	output := held(t, store, 1, 3, "emails")
-	rec := &checkpoint.Record{Epoch: 3, Streams: map[string]checkpoint.StreamState{
+	rec := &checkpoint.Record{Epoch: 3, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{
 		"users": {Holds: &checkpoint.Holds{Epochs: []checkpoint.HeldEpochs{{Generation: 1, From: 2, To: 3}}}},
 		"a/b":   {},
 	}, Outputs: map[string]checkpoint.OutputState{

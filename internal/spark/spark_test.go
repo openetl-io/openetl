@@ -154,7 +154,7 @@ func TestBuildContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	prev := checkpoint.RecordRef{Epoch: 3, Generation: 1}
-	rec := &checkpoint.Record{Epoch: 5, Sync: "r1", SyncStart: &prev, SyncRows: map[string]uint64{"orders": 7, "customers": 2},
+	rec := &checkpoint.Record{Epoch: 5, KeyGroups: checkpoint.KeyGroups, Sync: "r1", SyncStart: &prev, SyncRows: map[string]uint64{"orders": 7, "customers": 2},
 		Streams: map[string]checkpoint.StreamState{"orders": {Schema: orderSchema(t)}, "customers": {}}}
 	if err := sess.Commit(ctx, rec); err != nil {
 		t.Fatal(err)

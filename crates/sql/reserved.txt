@@ -1,0 +1,121 @@
+# Words a transform's SQL writes in double quotes to use as a name. Written
+# by `OPENETL_SQL_REWRITE=1 cargo test -p openetl-sql`; a test fails when the
+# parser takes a word otherwise, or when one isn't in quoted.txt.
+#
+# The parser's keywords, and where each needs quotes.
+all	column
+analyze	alias without AS, FROM's alias without AS
+and	alias without AS
+anti	FROM's alias without AS
+any	column
+array	FROM's alias without AS
+as	alias without AS, FROM's alias without AS
+asof	FROM's alias without AS
+between	alias without AS
+cluster	alias without AS, FROM's alias without AS
+collate	alias without AS
+connect	FROM's alias without AS
+cross	FROM's alias without AS
+current_catalog	column
+current_date	column
+current_time	column
+current_timestamp	column
+current_user	column
+directory	stream, view or output
+distinct	column
+distribute	alias without AS, FROM's alias without AS
+div	alias without AS
+end	alias without AS, FROM's alias without AS
+except	alias without AS, FROM's alias without AS
+exclude	alias without AS
+exists	column
+explain	alias without AS, FROM's alias without AS
+false	column
+fetch	alias without AS, FROM's alias without AS
+for	FROM's alias without AS
+format	FROM's alias without AS
+from	column, alias without AS, FROM's alias without AS
+full	FROM's alias without AS
+global	FROM's alias without AS
+group	alias without AS, FROM's alias without AS
+having	alias without AS, FROM's alias without AS
+ilike	alias without AS
+in	alias without AS
+inner	FROM's alias without AS
+intersect	alias without AS, FROM's alias without AS
+interval	column
+into	alias without AS
+is	alias without AS
+join	FROM's alias without AS
+lateral	alias without AS, stream, view or output, FROM's alias without AS
+left	FROM's alias without AS
+like	alias without AS
+limit	alias without AS, FROM's alias without AS
+local	stream, view or output
+localtime	column
+localtimestamp	column
+match	alias without AS
+match_condition	FROM's alias without AS
+match_recognize	FROM's alias without AS
+member	alias without AS
+minus	alias without AS, FROM's alias without AS
+natural	FROM's alias without AS
+not	column
+notnull	alias without AS
+null	column
+offset	alias without AS, FROM's alias without AS
+on	FROM's alias without AS
+open	FROM's alias without AS
+operator	alias without AS
+or	alias without AS
+order	alias without AS, FROM's alias without AS
+outer	FROM's alias without AS
+output	FROM's alias without AS
+overlaps	alias without AS
+partition	FROM's alias without AS
+pivot	FROM's alias without AS
+prewhere	FROM's alias without AS
+qualify	FROM's alias without AS
+regexp	alias without AS
+returning	column, alias without AS, FROM's alias without AS
+right	FROM's alias without AS
+rlike	alias without AS
+sample	FROM's alias without AS
+select	alias without AS, FROM's alias without AS
+semi	FROM's alias without AS
+session_user	column
+set	FROM's alias without AS
+settings	FROM's alias without AS
+similar	alias without AS
+some	column
+sort	alias without AS, FROM's alias without AS
+start	FROM's alias without AS
+table	stream, view or output
+tablesample	FROM's alias without AS
+top	column, alias without AS, FROM's alias without AS
+trim	column
+true	column
+union	alias without AS, FROM's alias without AS
+unnest	stream, view or output
+unpivot	FROM's alias without AS
+user	column
+using	FROM's alias without AS
+values	alias without AS
+view	alias without AS, FROM's alias without AS
+where	alias without AS, FROM's alias without AS
+window	FROM's alias without AS
+with	alias without AS, FROM's alias without AS
+xor	alias without AS
+#
+# Names of our own that mean something unquoted, and what.
+source	before a stream's name in FROM, names the source: FROM source.orders reads orders
+destination	before an output's name in INSERT INTO, names the destination
+window_start	in a group window's SELECT list and HAVING, the start of the row's window
+window_end	in a group window's SELECT list and HAVING, the end of the row's window
+tumble	in GROUP BY, a tumbling window
+hop	in GROUP BY, a hopping window
+session	in GROUP BY, a session window
+unnest	a row for each element of a list
+unnest_outer	a row for each element of a list, and one for an empty or null list
+__openetl_window_start	the engine's own, a group window's start as it groups rows: reading a column, or naming one with AS, that starts with __openetl_ is refused
+__openetl_window_end	the engine's own, a group window's end as it groups rows: reading a column, or naming one with AS, that starts with __openetl_ is refused

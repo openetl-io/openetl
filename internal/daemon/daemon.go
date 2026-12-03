@@ -136,7 +136,7 @@ func Run(ctx context.Context, o Options) error {
 			// The runner in this process calls the API it serves.
 			cfg.APIURL = "http://" + ln.Addr().String()
 		}
-		// A new org has no owner, and nor does one from before API keys.
+		// A new org has no owner.
 		var listOfficial bool
 		tenant, err := st.Bootstrap(ctx, cfg.DataPlane, func(q *db.Queries, org uuid.UUID) error {
 			connected, err := pkgcatalog.ConnectOfficial(ctx, q, org, cfg.OfficialConnectors)

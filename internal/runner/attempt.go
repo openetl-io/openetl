@@ -674,8 +674,8 @@ func (j *Job) load(ctx context.Context, sess *checkpoint.Session, log *slog.Logg
 	if err != nil {
 		return at, err
 	}
-	if head != nil && head.KeyGroupCount() != j.keyGroups() {
-		return at, errs.New(errs.ConfigInvalid, "runner: the pipeline has %d key groups, and its checkpoint %d-g%d has %d", j.keyGroups(), head.Epoch, head.Generation, head.KeyGroupCount())
+	if head != nil && head.KeyGroups != j.keyGroups() {
+		return at, errs.New(errs.ConfigInvalid, "runner: the pipeline has %d key groups, and its checkpoint %d-g%d has %d", j.keyGroups(), head.Epoch, head.Generation, head.KeyGroups)
 	}
 	at.head = head
 	if head != nil && head.Previous != nil {
@@ -718,10 +718,7 @@ func (j *Job) rewind(ctx context.Context, sess *checkpoint.Session, cause error)
 	fail := func(format string, args ...any) error {
 		return errs.Wrap(errs.CheckpointCorrupt, cause, fmt.Sprintf("runner: the checkpoint the pipeline resumes from, %d-g%d, can't be read; ", at.Epoch, at.Generation)+fmt.Sprintf(format, args...))
 	}
-	before, known := h.Before()
-	if !known {
-		return nil, nil, fail("HEAD doesn't name the checkpoint before it, as one written by an older runner doesn't, so it can't restart from that")
-	}
+	before := h.Before()
 	switch j.Rewind.Policy {
 	case RewindNever:
 		return nil, nil, fail("restarting from the checkpoint before it delivers its epoch again, which the pipeline's heal mode leaves to a person")
@@ -848,7 +845,7 @@ func (j *Job) restart(rec *checkpoint.Record, streams []string) *checkpoint.Reco
 		if !ok {
 			continue
 		}
-		st.State, st.Splits, st.Complete, st.ReadStart, st.Watermark = nil, nil, false, 0, nil
+		st.Splits, st.Complete, st.ReadStart = nil, false, 0
 		st.Floor, st.Closed = nil, nil
 		cp.Streams[name] = st
 		cp.Forced = slices.DeleteFunc(cp.Forced, func(s string) bool { return s == name })
@@ -865,7 +862,7 @@ func (j *Job) restart(rec *checkpoint.Record, streams []string) *checkpoint.Reco
 			}
 		}
 	}
-	cp.Snapshots = slices.DeleteFunc(slices.Clone(rec.Snapshots), func(s checkpoint.Snapshot) bool { return !kept[s.Operator] })
+	cp.Snapshots = slices.DeleteFunc(slices.Clone(rec.Snapshots), func(s checkpoint.Snapshot) bool { return !kept[s.Operator] && !IsVersions(s.Operator) })
 	return &cp
 }
 
@@ -1507,7 +1504,10 @@ type coordinator struct {
 	readStarts    map[string]int64
 	// The paused streams' states and splits in the restored record, which
 	// every record carries.
-	carried    map[string]carried
+	carried map[string]carried
+	// The record the attempt restored, whose keys that this version doesn't
+	// know its records carry (checkpoint.Record.Carry); nil for none.
+	carry      *checkpoint.Record
 	sincePrune int // owned by the committer: commits since it last pruned
 	// Owned by the committer: when it last deleted quarantine files past
 	// their retention; zero until then.
@@ -1636,7 +1636,7 @@ func (j *Job) plan(gen, first uint64, restored *checkpoint.Record, readStarts ma
 	plan.Exchanges = j.exchanges(plan.WriterLanes)
 	plan.RecordSteps = j.recordsSteps()
 	if restored != nil {
-		plan.Snapshots = versionsState(restored.Snapshots, plan.Versions, restored.Versions)
+		plan.Snapshots = versionsState(restored.Snapshots, plan.Versions, restored.Snapshots)
 	}
 	if es, ok := j.Destination.(EngineSink); ok {
 		plan.Sink = es.EngineSink()
@@ -1771,6 +1771,7 @@ func (j *Job) sinkStarts(readStarts map[string]int64, done map[string]bool, ends
 func (c *coordinator) begin(restored *checkpoint.Record) map[string][]byte {
 	schemas := map[string][]byte{}
 	c.readStarts = c.job.readStarts(restored, time.Now().UnixMicro())
+	c.carry = restored
 	if restored != nil {
 		c.committed = restored.Epoch
 		c.ackStates = map[string][]checkpoint.SplitState{}
@@ -1792,7 +1793,7 @@ func (c *coordinator) begin(restored *checkpoint.Record) map[string][]byte {
 					splits[i].Reread = false
 				}
 				st.Rows = 0
-				versions := slices.DeleteFunc(slices.Clone(restored.Versions), func(sn checkpoint.Snapshot) bool { return sn.Operator != VersionsOperator(s.Name) })
+				versions := slices.DeleteFunc(slices.Clone(restored.Snapshots), func(sn checkpoint.Snapshot) bool { return sn.Operator != VersionsOperator(s.Name) })
 				c.carried[s.Name] = carried{st, splits, versions}
 				// The source isn't reading it, so it isn't told about it.
 				delete(c.ackStates, s.Name)
@@ -2073,15 +2074,10 @@ func (c *coordinator) record(ctx context.Context, n uint64, st *epochState) (*ch
 		Flink:        st.flink,
 		Reset:        c.reset,
 		ResetStreams: c.resetStreams,
+		Snapshots:    slices.Clone(st.flow.Snapshots),
 		CreatedAt:    time.Now().UTC(),
 	}
-	for _, s := range st.flow.Snapshots {
-		if isVersions(s.Operator) {
-			rec.Versions = append(rec.Versions, s)
-		} else {
-			rec.Snapshots = append(rec.Snapshots, s)
-		}
-	}
+	rec.Carry(c.carry)
 	c.resetStreams = nil
 	if c.syncRows != nil {
 		for name, rows := range st.rows {
@@ -2134,7 +2130,7 @@ func (c *coordinator) record(ctx context.Context, n uint64, st *epochState) (*ch
 	for name, cs := range c.carried {
 		rec.Streams[name] = cs.state
 		rec.SetSplits(name, cs.splits)
-		rec.Versions = append(rec.Versions, cs.versions...)
+		rec.Snapshots = append(rec.Snapshots, cs.versions...)
 	}
 	if c.job.transformed() {
 		rec.Outputs = make(map[string]checkpoint.OutputState, len(c.job.Outputs))
@@ -2508,8 +2504,7 @@ func sameSchema(a, b *arrow.Schema) bool {
 }
 
 // syncSoFar is where the sync started and the rows it has committed, from the
-// record an attempt restored. A record of the same sync from before records
-// carried them leaves the start unknown.
+// record an attempt restored.
 func syncSoFar(restored *checkpoint.Record, sync string) (*checkpoint.RecordRef, map[string]uint64) {
 	switch {
 	case restored == nil:

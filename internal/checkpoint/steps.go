@@ -38,13 +38,17 @@ type Step struct {
 // errSteps: steps that can't be encoded or decoded.
 var errSteps = errors.New("checkpoint: window steps")
 
+// stepsFormat is the encoding's, its first byte. A later one is read only
+// by a version that knows it: a record that holds it requires it.
+const stepsFormat = 1
+
 // EncodeSteps is lanes as a record keeps them, nil for none: the splits by
 // their index in splits, the stream's splits in the record, and the
 // watermarks as steps up from floor, the window's watermark at the epoch's
 // start. A split that splits doesn't name is left out, as a redo doesn't
 // read it.
 //
-// It's varints: the number of distinct watermarks, then each less the one
+// It's stepsFormat, then varints: the number of distinct watermarks, then each less the one
 // before it, from floor; the number of lanes, then of each, in order, its
 // first key group less the one after the lane before's last, its last less
 // its first, and its number of splits; of each split, in order, its index
@@ -105,7 +109,7 @@ func EncodeSteps(lanes []LaneSteps, splits []string, floor int64) ([]byte, error
 	slices.Sort(marks)
 	marks = slices.Compact(marks)
 	rank := make(map[int64]uint64, len(marks))
-	b := binary.AppendUvarint(nil, uint64(len(marks)))
+	b := binary.AppendUvarint([]byte{stepsFormat}, uint64(len(marks)))
 	prev := floor
 	for i, m := range marks {
 		b = binary.AppendVarint(b, m-prev)
@@ -145,7 +149,10 @@ func DecodeSteps(b []byte, splits []string, floor int64) ([]LaneSteps, error) {
 	if len(b) == 0 {
 		return nil, nil
 	}
-	r := stepsReader{b: b}
+	if b[0] != stepsFormat {
+		return nil, fmt.Errorf("%w: format %d, and this version reads format %d", errSteps, b[0], stepsFormat)
+	}
+	r := stepsReader{b: b[1:]}
 	n := r.count()
 	marks := make([]int64, 0, n)
 	prev := floor

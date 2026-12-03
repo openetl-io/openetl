@@ -2,13 +2,9 @@ package external
 
 import (
 	"slices"
-	"strings"
-
-	"golang.org/x/mod/module"
 
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/telemetry"
-	connspec "github.com/openetl-io/openetl/internal/spec"
 	protocolv1 "github.com/openetl-io/openetl/sdk/go/protocol/v1"
 )
 
@@ -23,19 +19,8 @@ func Host() *protocolv1.Host {
 	return &protocolv1.Host{Version: Release(), Protocol: Protocol, Features: Features}
 }
 
-// Release is this build's release, such as 0.1.0, or "dev": a build from
-// an untagged commit has a pseudo-version, which Go stamps from the VCS.
-func Release() string {
-	v := telemetry.Version()
-	if module.IsPseudoVersion(v) {
-		return "dev"
-	}
-	v = strings.TrimPrefix(v, "v")
-	if !connspec.ValidVersion(v) {
-		return "dev"
-	}
-	return v
-}
+// Release is this build's release, such as 0.1.0, or "dev".
+func Release() string { return telemetry.Release() }
 
 // checkSpec refuses a connector that speaks another protocol, or needs a
 // feature this platform hasn't.

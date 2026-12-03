@@ -280,7 +280,7 @@ func (s *flinkSegment) begin(ctx context.Context) error {
 
 	restored := s.restored
 	schemas := map[string][]byte{}
-	c.readStarts = job.readStarts(restored, time.Now().UnixMicro())
+	c.readStarts, c.carry = job.readStarts(restored, time.Now().UnixMicro()), restored
 	if restored != nil {
 		c.committed = restored.Epoch
 		c.ackStates = map[string][]checkpoint.SplitState{}
