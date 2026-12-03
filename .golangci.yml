@@ -22,6 +22,9 @@ linters:
         - pattern: ^http\.(DefaultClient|DefaultTransport|Transport|Get|Head|Post|PostForm)$
           pkg: ^net/http$
           msg: outbound HTTP goes through internal/netguard, the SSRF guard
+        - pattern: ^protojson\.(Unmarshal|UnmarshalOptions)$
+          pkg: ^google\.golang\.org/protobuf/encoding/protojson$
+          msg: stored JSON is read with internal/store/stored, which reads what a later version wrote
     # Package boundary rules, each with its reason.
     depguard:
       rules:
@@ -97,6 +100,9 @@ linters:
         linters: [gosec, noctx, forbidigo]
       - path: internal/netguard/
         linters: [forbidigo]
+      - path: internal/store/stored/
+        linters: [forbidigo]
+        text: protojson
       # The CLI talks to openetld's API, whose address the user gives.
       - path: cmd/openetl/
         linters: [forbidigo]

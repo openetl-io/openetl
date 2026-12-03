@@ -26,6 +26,7 @@ import (
 	"github.com/openetl-io/openetl/internal/spec"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 var errValidateOnly = errors.New("validate only")
@@ -679,7 +680,7 @@ func (s *Server) repin(ctx context.Context, q *db.Queries, ch *changes) ([]*apiv
 		}
 		name := resourceName(r.Workspace, "pipelines", r.Name)
 		var p apiv1.PipelineSpec
-		if err := protojson.Unmarshal(r.Spec, &p); err != nil {
+		if err := stored.Unmarshal(r.Spec, &p); err != nil {
 			return nil, err
 		}
 		v, err := s.pin(ctx, q, &p, r.WorkspaceID, r.Workspace)

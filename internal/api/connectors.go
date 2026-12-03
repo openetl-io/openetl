@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -139,6 +140,10 @@ func (s *Server) applyConnectorVersion(ctx context.Context, q *db.Queries, doc *
 	}
 	var missing []string
 	for role := range v.Roles {
+		if role != spec.RoleSource && role != spec.RoleDestination {
+			// A role a later version may run; the artifact keeps it.
+			continue
+		}
 		switch d, ok := digests[role]; {
 		case !ok:
 			missing = append(missing, role)
@@ -148,6 +153,8 @@ func (s *Server) applyConnectorVersion(ctx context.Context, q *db.Queries, doc *
 	}
 	slices.Sort(missing)
 	switch {
+	case len(missing) == 0 && len(have) == 0:
+		return nil, invalid("%s %s has no role this version of openetl knows: it has %s", v.Name, v.Version, strings.Join(slices.Sorted(maps.Keys(v.Roles)), " and "))
 	case len(missing) == 0:
 		res.Action = apiv1.ApplyAction_APPLY_ACTION_UNCHANGED
 		return res, nil

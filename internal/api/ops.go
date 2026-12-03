@@ -23,6 +23,7 @@ import (
 	"github.com/openetl-io/openetl/internal/orchestration/contract"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // OpRunner is implemented by ops.Ops.
@@ -68,7 +69,7 @@ func (s *Server) DiscoverSource(ctx context.Context, req *connect.Request[apiv1.
 		return nil, err
 	}
 	cat := &apiv1.Catalog{}
-	if err := protojson.Unmarshal(row.Catalog, cat); err != nil {
+	if err := stored.Unmarshal(row.Catalog, cat); err != nil {
 		return nil, err
 	}
 	cat.Version, cat.DiscoverTime = row.SourceVersion, timestamppb.New(row.DiscoverTime)

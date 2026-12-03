@@ -22,7 +22,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/sync/errgroup"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/events"
@@ -31,6 +30,7 @@ import (
 	"github.com/openetl-io/openetl/internal/secrets"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // DefaultRetries is the wait before each retry of a delivery that failed
@@ -126,7 +126,7 @@ type hook struct {
 
 func parseSpec(raw []byte) (*apiv1.WebhookSpec, error) {
 	spec := &apiv1.WebhookSpec{}
-	return spec, protojson.Unmarshal(raw, spec)
+	return spec, stored.Unmarshal(raw, spec)
 }
 
 // Dispatch makes a delivery of each event not yet fanned out for each

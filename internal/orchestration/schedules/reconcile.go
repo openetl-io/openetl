@@ -7,13 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/heal"
 	"github.com/openetl-io/openetl/internal/orchestration"
 	"github.com/openetl-io/openetl/internal/orchestration/contract"
 	"github.com/openetl-io/openetl/internal/store"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 const (
@@ -105,7 +104,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 		}
 		for _, p := range rows {
 			var spec apiv1.PipelineSpec
-			if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(p.Spec, &spec); err != nil {
+			if err := stored.Unmarshal(p.Spec, &spec); err != nil {
 				r.Logger.Warn("a pipeline's spec doesn't parse; leaving what runs it", "pipeline", p.ID, "err", err)
 				continue
 			}

@@ -60,6 +60,14 @@ func TestPublish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// publish refuses a key this version doesn't know.
+	laterDesc := filepath.Join(out, "later.connector.yaml")
+	if err := os.WriteFile(laterDesc, append(bytes.Clone(b), "later: true\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Publish(t.Context(), c, ns, laterDesc); err == nil || !strings.Contains(err.Error(), "field later not found") {
+		t.Errorf("publishing a key this version doesn't know: %v", err)
+	}
 	p, err := Publish(t.Context(), c, ns, res.Descriptor)
 	if err != nil {
 		t.Fatal(err)

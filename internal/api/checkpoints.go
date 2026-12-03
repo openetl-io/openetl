@@ -27,6 +27,7 @@ import (
 	"github.com/openetl-io/openetl/internal/platform/ints"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 	protocolv1 "github.com/openetl-io/openetl/sdk/go/protocol/v1"
 )
 
@@ -541,7 +542,7 @@ func (s *Server) ListCheckpoints(ctx context.Context, req *connect.Request[apiv1
 		}
 		if len(r.Usage) > 0 {
 			c.Usage = &apiv1.Usage{}
-			if err := protojson.Unmarshal(r.Usage, c.Usage); err != nil {
+			if err := stored.Unmarshal(r.Usage, c.Usage); err != nil {
 				return nil, err
 			}
 		}
@@ -594,7 +595,7 @@ func unmarshalOperatorStats(b []byte) ([]*apiv1.OperatorStats, error) {
 	out := make([]*apiv1.OperatorStats, len(raw))
 	for i, r := range raw {
 		out[i] = &apiv1.OperatorStats{}
-		if err := protojson.Unmarshal(r, out[i]); err != nil {
+		if err := stored.Unmarshal(r, out[i]); err != nil {
 			return nil, err
 		}
 	}

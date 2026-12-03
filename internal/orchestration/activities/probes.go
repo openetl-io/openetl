@@ -5,11 +5,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/orchestration/contract"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // ListRetentionProbes claims the pipelines a retention probe asks about, and
@@ -29,7 +29,7 @@ func (a *Activities) ListRetentionProbes(ctx context.Context, in contract.ListRe
 		expire := time.Now().Add(contract.RetentionProbeEvery + contract.OpTimeout)
 		for _, r := range rows {
 			var c apiv1.ConnectorConfig
-			if err := protojson.Unmarshal(r.SourceSpec, &c); err != nil {
+			if err := stored.Unmarshal(r.SourceSpec, &c); err != nil {
 				return err
 			}
 			id := uuid.New()
