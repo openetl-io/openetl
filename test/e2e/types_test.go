@@ -186,7 +186,7 @@ func typesRoundTrip(t *testing.T, edit func(*runnerpkg.Job)) roundTrip {
 		t.Fatal(err)
 	}
 
-	files, _ := filepath.Glob(filepath.Join(quarantine, "*", "*", "items.jsonl"))
+	files, _ := filepath.Glob(filepath.Join(quarantine, "*", "*", "items", "part-00000.jsonl"))
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
+	"github.com/openetl-io/openetl/internal/streamschema"
 )
 
 type sparkClusterYAML struct {
@@ -210,6 +211,9 @@ func parseOutputs(field string, outputs []outputYAML) ([]*apiv1.TransformOutput,
 		f := fmt.Sprintf("%s.outputs[%d]", field, i)
 		if o.Name == "" || seen[o.Name] {
 			return nil, fmt.Errorf("%s: missing or repeated name %q", f, o.Name)
+		}
+		if streamschema.Reserved(o.Name) {
+			return nil, reservedError(f, o.Name)
 		}
 		seen[o.Name] = true
 		keys := map[string]bool{}

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use arrow_schema::{Field, Schema, SchemaRef};
 use openetl_normalize::VERSIONS_KEY;
-use openetl_normalize::naming::{METADATA_COLUMNS, TABLE_KEY, source_names};
+use openetl_normalize::naming::{TABLE_KEY, reserved, source_names};
 use openetl_proto::engine::v1::{StreamPlan, Transform as TransformPlan};
 use openetl_sql::{
     Catalog, Dedupe, GroupWindow, Keep, Operator, Over, Position, RowWise, Sql, Stream,
@@ -140,7 +140,7 @@ pub fn as_read(schema: &Schema) -> SchemaRef {
     let fields: Vec<Field> = schema
         .fields()
         .iter()
-        .filter(|f| !METADATA_COLUMNS.contains(&f.name().as_str()))
+        .filter(|f| !reserved(f.name()))
         .filter_map(|f| {
             let name = names.get(f.name()).unwrap_or(f.name());
             if superseded.contains(name) {
@@ -952,13 +952,14 @@ mod tests {
             Field::new("user_id", DataType::Int64, false),
             Field::new("x", DataType::Int64, true),
             Field::new("x__v2", DataType::Utf8, true),
+            Field::new("openetl_x", DataType::Utf8, true),
             Field::new("_openetl_id", DataType::FixedSizeBinary(16), false),
             Field::new("_openetl_op", DataType::Utf8, false),
         ])
         .with_metadata(HashMap::from([
             (
                 openetl_normalize::naming::SOURCE_NAMES_KEY.to_owned(),
-                r#"{"user_id":"UserId"}"#.to_owned(),
+                r#"{"user_id":"UserId","openetl_x":"_openetl_x"}"#.to_owned(),
             ),
             (VERSIONS_KEY.to_owned(), r#"{"x":2}"#.to_owned()),
             (
@@ -974,7 +975,11 @@ mod tests {
             .collect();
         assert_eq!(
             fields,
-            [("UserId", &DataType::Int64), ("x", &DataType::Utf8)]
+            [
+                ("UserId", &DataType::Int64),
+                ("x", &DataType::Utf8),
+                ("_openetl_x", &DataType::Utf8)
+            ]
         );
         assert!(read.metadata().is_empty());
     }

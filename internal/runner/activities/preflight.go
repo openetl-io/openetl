@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/robfig/cron/v3"
@@ -19,6 +17,7 @@ import (
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/runner"
 	"github.com/openetl-io/openetl/internal/sqlplan"
+	"github.com/openetl-io/openetl/internal/streamschema"
 	"github.com/openetl-io/openetl/sdk/go/check"
 	"github.com/openetl-io/openetl/sdk/go/destination"
 	"github.com/openetl-io/openetl/sdk/go/source"
@@ -306,7 +305,7 @@ func destinationPreflight(pipeline string, job runner.Job) destination.Preflight
 		req.Streams = append(req.Streams, destination.Stream{Name: s.Name, Mode: s.Mode, PrimaryKey: s.PrimaryKey, Deletes: s.Deletes, AllowTypeChanges: s.AllowTypeChanges})
 		table := s.Table
 		if table == "" {
-			table = tableName(s.Name, job.KeepSourceNames)
+			table = streamschema.TableName(s.Name, job.KeepSourceNames)
 		}
 		var fields []arrow.Field
 		if d := s.Declared(); d != nil {
@@ -316,36 +315,6 @@ func destinationPreflight(pipeline string, job runner.Job) destination.Preflight
 		req.Schemas[s.Name] = arrow.NewSchema(fields, &md)
 	}
 	return req
-}
-
-// tableName is a stream's table as the engine names it, before collisions
-// and identifier limits: as it is, or lowercase with _ for anything outside
-// [a-z0-9_] and before a leading digit; _ for none.
-func tableName(stream string, keep bool) string {
-	name := stream
-	if !keep {
-		var b strings.Builder
-		for _, r := range stream {
-			// İ lowercases to i and a combining dot, which isn't in [a-z0-9_].
-			if r == 'İ' {
-				b.WriteString("i_")
-				continue
-			}
-			if r = unicode.ToLower(r); r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' {
-				b.WriteRune(r)
-			} else {
-				b.WriteByte('_')
-			}
-		}
-		name = b.String()
-		if name != "" && name[0] >= '0' && name[0] <= '9' {
-			name = "_" + name
-		}
-	}
-	if name == "" {
-		return "_"
-	}
-	return name
 }
 
 // The firings of a cron schedule that interval looks at: from the first,

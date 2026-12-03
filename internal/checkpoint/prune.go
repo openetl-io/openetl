@@ -14,18 +14,20 @@ import (
 )
 
 // QuarantineDir holds a pipeline's quarantined records, next to its
-// checkpoints: {org}/{pipeline}/_quarantine/{g}/{N}/{stream}.jsonl.
+// checkpoints: {org}/{pipeline}/_quarantine/{g}/{N}/{stream}/part-{k}.jsonl,
+// from the attempt's lane k, in five digits or more, counted from 0, with
+// the stream's name a StreamSegment.
 const QuarantineDir = "_quarantine"
 
 // QuarantineOutputs holds, below QuarantineDir, what a transform's outputs
-// quarantined, at {g}/{N}/{output}.jsonl, apart from its inputs'.
+// quarantined, at {g}/{N}/{output}/part-{k}.jsonl, apart from its inputs'.
 const QuarantineOutputs = "_outputs"
 
 // QuarantinePath is where a quarantine file's URL is below the pipeline's
-// QuarantineDir, as its key there has it, such as 3/17/orders.jsonl or
-// _outputs/3/17/daily.jsonl; empty if the URL isn't below one. A stream's
-// name is escaped in the file's name, so the path's slashes are the
-// layout's.
+// QuarantineDir, as its key there has it, such as
+// 3/17/orders/part-00000.jsonl or _outputs/3/17/daily/part-00000.jsonl;
+// empty if the URL isn't below one. A stream's name is a StreamSegment, so
+// the path's slashes are the layout's.
 func QuarantinePath(fileURL string) string {
 	p, _, _ := strings.Cut(fileURL, "?")
 	i := strings.LastIndex(p, "/"+QuarantineDir+"/")
@@ -33,6 +35,33 @@ func QuarantinePath(fileURL string) string {
 		return ""
 	}
 	return p[i+len(QuarantineDir)+2:]
+}
+
+// StreamSegment is a stream's name as one segment of an object's key, as
+// the engine writes it in the keys of staged, held and quarantined files:
+// each ASCII control character, each of " # % * / < > ? [ \ ] ^ ` { | } ~,
+// and each byte of a character outside ASCII as %XX, in uppercase hex; and
+// a whole name of . or .. as %2E or %2E%2E. url.PathUnescape reverses it.
+func StreamSegment(stream string) string {
+	switch stream {
+	case ".":
+		return "%2E"
+	case "..":
+		return "%2E%2E"
+	}
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := range len(stream) {
+		c := stream[i]
+		if c < 0x20 || c >= 0x7f || strings.IndexByte("\"#%*/<>?[\\]^`{|}~", c) >= 0 {
+			b.WriteByte('%')
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&15])
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
 }
 
 // How many earlier generations Prune looks through for quarantined files of

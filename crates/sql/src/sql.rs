@@ -8,6 +8,7 @@ use datafusion_expr::LogicalPlan;
 use datafusion_sql::sqlparser::ast::{self, Spanned};
 use datafusion_sql::sqlparser::parser::Parser;
 use datafusion_sql::sqlparser::tokenizer::Span;
+use openetl_normalize::naming::{RESERVED_PREFIX, reserved};
 
 use crate::catalog::written;
 use crate::dialect::Postgres;
@@ -74,6 +75,15 @@ impl Sql {
         let mut views: Vec<&ast::Ident> = Vec::new();
         for i in &items {
             if let Item::View { name, ident, .. } = i {
+                if reserved(name) {
+                    errors.push(Error::at(
+                        ErrorKind::Name,
+                        pos(ident.span),
+                        format!(
+                            "view {name}: names that start with {RESERVED_PREFIX} are OpenETL's own"
+                        ),
+                    ));
+                }
                 if views.iter().any(|v| same(&fold(v), name)) {
                     errors.push(Error::at(
                         ErrorKind::Name,
@@ -635,6 +645,10 @@ fn output(
     match catalog.fitting(rest).as_slice() {
         [stream] => Ok(((*stream).to_owned(), true)),
         [] => match rest {
+            [one] if reserved(&fold(one)) => Err(name_error(format!(
+                "output {}: names that start with {RESERVED_PREFIX} are OpenETL's own",
+                fold(one)
+            ))),
             [one] => Ok((fold(one), false)),
             _ => Err(name_error(format!(
                 "{} isn't a source's stream, and a new output's name is one identifier: quote it, as \"{}\", if it has dots",

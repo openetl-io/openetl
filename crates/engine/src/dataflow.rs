@@ -301,7 +301,7 @@ fn owned_shaper(
         sch.fields()
             .iter()
             .filter(|f| {
-                !f.name().starts_with("_openetl_")
+                !openetl_normalize::naming::reserved(f.name())
                     && restored.is_none_or(|r| r.field_with_name(f.name()).is_err())
                     && !holding.is_some_and(|h| {
                         h.iter()
@@ -4909,8 +4909,12 @@ pub(crate) mod tests {
             ("a", 2, false)
         );
         assert_eq!(causes(&q[0]), [("json", "", "", 1), ("object", "", "", 1)]);
-        assert!(q[0].url.ends_with("/1/1/a.jsonl"), "{}", q[0].url);
-        let lines = lines_of(&dir.path().join("1/1/a.jsonl"));
+        assert!(
+            q[0].url.ends_with("/1/1/a/part-00000.jsonl"),
+            "{}",
+            q[0].url
+        );
+        let lines = lines_of(&dir.path().join("1/1/a/part-00000.jsonl"));
         let line = &lines[0];
         assert_eq!(line["stream"], "a");
         assert_eq!(line["code"], "object");
@@ -4968,7 +4972,7 @@ pub(crate) mod tests {
 
         let ready = ready(&mut h.events).await;
         assert_eq!(ready[0].quarantine[0].rows, 2);
-        let text = std::fs::read_to_string(dir.path().join("1/1/a.jsonl")).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("1/1/a/part-00000.jsonl")).unwrap();
         let lines: Vec<serde_json::Value> = text
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
@@ -5328,7 +5332,7 @@ pub(crate) mod tests {
             causes(&q[0]),
             [("object", "", "record", 1), ("type", "id", "key", 1)]
         );
-        let lines = lines_of(&dir.path().join("q/1/1/a.jsonl"));
+        let lines = lines_of(&dir.path().join("q/1/1/a/part-00000.jsonl"));
         let got: Vec<(&str, Option<&str>, &str)> = lines
             .iter()
             .map(|l| {
@@ -5877,8 +5881,13 @@ pub(crate) mod tests {
             (q[0].stream.as_str(), q[0].rows, q[0].output),
             ("c", 1, true)
         );
-        assert!(q[0].url.ends_with("/_outputs/1/1/c.jsonl"), "{}", q[0].url);
-        let text = std::fs::read_to_string(dir.path().join("_outputs/1/1/c.jsonl")).unwrap();
+        assert!(
+            q[0].url.ends_with("/_outputs/1/1/c/part-00000.jsonl"),
+            "{}",
+            q[0].url
+        );
+        let text =
+            std::fs::read_to_string(dir.path().join("_outputs/1/1/c/part-00000.jsonl")).unwrap();
         let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
         assert_eq!(line["stream"], "c");
         assert_eq!(line["code"], "statement");
@@ -5972,6 +5981,56 @@ pub(crate) mod tests {
         let ready = ready(&mut h.events).await;
         assert!(field_names(&ready[0].output_schemas["everything"]).contains(&"extra".into()));
         assert!(field_names(&ready[0].schemas["a"]).contains(&"extra".into()));
+    }
+
+    /// A source's column whose name starts with `_openetl` is read by that
+    /// name, as every column is by its source's; the output writes it, and
+    /// a column a statement names so, without the first `_`, beside the
+    /// engine's own.
+    #[tokio::test]
+    async fn a_column_named_as_the_engines_reads_and_lands_renamed() {
+        let mut req = sql_request(
+            "INSERT INTO c SELECT id, _openetl_x, email AS _openetl_op FROM a",
+            &[("c", &["id"])],
+        );
+        let declared = arrow_schema::Schema::new(vec![
+            arrow_schema::Field::new("id", DataType::Int64, false),
+            arrow_schema::Field::new("email", DataType::Utf8, true),
+            arrow_schema::Field::new("_openetl_x", DataType::Utf8, true),
+        ]);
+        req.streams[0].arrow_schema = ipc::encode_schema(&Arc::new(declared)).unwrap();
+        let mut h = start_with(req);
+        let w = &mut h.to_engine;
+        put(
+            w,
+            FrameKind::Rows,
+            0,
+            rows(&[r#"{"id": 1, "email": "a", "_openetl_x": "v"}"#]),
+        )
+        .await;
+        put(w, FrameKind::Barrier, 0, barrier(1)).await;
+        put(w, FrameKind::Barrier, 1, barrier(1)).await;
+        put(w, FrameKind::EndOfStream, 0, vec![]).await;
+        put(w, FrameKind::EndOfStream, 1, vec![]).await;
+        w.shutdown().await.unwrap();
+        let frames = drain(&mut h.from_engine).await;
+        h.job.await.unwrap().unwrap();
+        let c = &batches(&frames, 0)[0];
+        assert_eq!(column_strings(c, "openetl_x"), [Some("v".into())]);
+        assert_eq!(column_strings(c, "openetl_op"), [Some("a".into())]);
+        assert_eq!(column_strings(c, "_openetl_op"), [Some("insert".into())]);
+        assert!(c.column_by_name("_openetl_x").is_none());
+        let ready = ready(&mut h.events).await;
+        let schema = ipc::decode_schema(&ready[0].output_schemas["c"]).unwrap();
+        let names = naming::source_names(&schema).unwrap();
+        assert_eq!(
+            names.get("openetl_x").map(String::as_str),
+            Some("_openetl_x")
+        );
+        assert_eq!(
+            names.get("openetl_op").map(String::as_str),
+            Some("_openetl_op")
+        );
     }
 
     /// Statements run in every lane, and each writer lane aligns the lanes
@@ -6252,7 +6311,8 @@ pub(crate) mod tests {
             (q[0].stream.as_str(), q[0].rows, q[0].output),
             ("c", 1, true)
         );
-        let text = std::fs::read_to_string(dir.path().join("q/_outputs/1/1/c.jsonl")).unwrap();
+        let text =
+            std::fs::read_to_string(dir.path().join("q/_outputs/1/1/c/part-00000.jsonl")).unwrap();
         let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
         assert!(
             line["reason"].as_str().unwrap().contains(
