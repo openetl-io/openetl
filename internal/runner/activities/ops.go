@@ -23,6 +23,7 @@ import (
 	"github.com/openetl-io/openetl/internal/orchestration/contract"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/ints"
+	"github.com/openetl-io/openetl/internal/platform/known"
 	"github.com/openetl-io/openetl/internal/runner"
 	"github.com/openetl-io/openetl/internal/secretstore"
 	"github.com/openetl-io/openetl/internal/streamschema"
@@ -397,6 +398,9 @@ func (a *Ops) teardownFlink(ctx context.Context, in contract.ConnectorOpInput) e
 	if resp.Msg.GetOrgId() != in.OrgID || resp.Msg.GetPipelineId() != in.PipelineID {
 		return errs.New(errs.ConfigInvalid, "the Flink teardown is another pipeline's")
 	}
+	if err := known.Enums("the Flink teardown", resp.Msg); err != nil {
+		return err
+	}
 	pc := resp.Msg.GetCluster()
 	read := func(ctx context.Context, cfg *apiv1.ConnectorConfig, ext []*dataplanev1.ExternalSecret) error {
 		return readSecrets(ctx, a.Secrets, cfg, ext)
@@ -430,6 +434,9 @@ func (a *Ops) config(ctx context.Context, in contract.ConnectorOpInput) (*datapl
 	}
 	if resp.Msg.GetOrgId() != in.OrgID {
 		return nil, errs.New(errs.ConfigInvalid, "the connector belongs to another org")
+	}
+	if err := known.Enums("the connector config", resp.Msg); err != nil {
+		return nil, err
 	}
 	return resp.Msg, nil
 }

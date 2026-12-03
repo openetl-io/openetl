@@ -19,7 +19,7 @@ use crate::hold::{
     HoldConfig, Show, Why,
 };
 use crate::ids::Identity;
-use crate::naming::{METADATA_COLUMNS, Namer, Naming, SOURCE_NAMES_KEY, TABLE_KEY, source_names};
+use crate::naming::{Namer, Naming, SOURCE_NAMES_KEY, TABLE_KEY, reserved, source_names};
 use crate::typed::{Typed, Typer, input_rows, remap};
 use crate::versions;
 use crate::{
@@ -119,7 +119,7 @@ impl Shaper {
         declared: Option<SchemaRef>,
         types: TypeOptions,
     ) -> Result<Self, Error> {
-        let mut namer = Namer::new(naming, &METADATA_COLUMNS);
+        let mut namer = Namer::new(naming);
         let mut evolver = Evolver::new(policy, None, BTreeMap::new());
         if let Some(r) = &restored {
             let names = source_names(r)
@@ -131,7 +131,7 @@ impl Shaper {
             };
             let mut fields = Vec::with_capacity(r.fields().len());
             for f in r.fields() {
-                if METADATA_COLUMNS.contains(&f.name().as_str()) {
+                if reserved(f.name()) {
                     continue;
                 }
                 let name = names.get(f.name()).unwrap_or(f.name());

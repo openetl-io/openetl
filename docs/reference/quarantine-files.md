@@ -14,9 +14,8 @@ The path, the fields of a line, the codes and the values of `notHeld` are a cont
 Each lane of a run writes one file for each stream that quarantined rows in an epoch:
 
 ```text
-STORE/ORG/PIPELINE/_quarantine/GENERATION/EPOCH/STREAM.jsonl
-STORE/ORG/PIPELINE/_quarantine/GENERATION/EPOCH/STREAM.LANE.jsonl
-STORE/ORG/PIPELINE/_quarantine/_outputs/GENERATION/EPOCH/OUTPUT.jsonl
+STORE/ORG/PIPELINE/_quarantine/GENERATION/EPOCH/STREAM/part-LANE.jsonl
+STORE/ORG/PIPELINE/_quarantine/_outputs/GENERATION/EPOCH/OUTPUT/part-LANE.jsonl
 ```
 
 | Part | Meaning |
@@ -25,11 +24,21 @@ STORE/ORG/PIPELINE/_quarantine/_outputs/GENERATION/EPOCH/OUTPUT.jsonl
 | `ORG`, `PIPELINE` | The IDs of the organization and the pipeline. |
 | `GENERATION` | The generation of the attempt that wrote the file. Each attempt of a sync or a continuous run has a new generation. |
 | `EPOCH` | The epoch in which the run read the rows. |
-| `STREAM` | The stream's name. Characters that are not safe in a path are percent-encoded: `public/orders` is `public%2Forders`. |
-| `LANE` | The lane of the attempt that wrote the file, from 1. The file of the first lane has no number. |
-| `_outputs/`, `OUTPUT` | A transform's output. An output's file has the rows that a SQL statement cannot evaluate, and the rows that do not fit the output's types. |
+| `STREAM` | The stream's name, as one part of the path. [Names in a path](#names-in-a-path) describes how it is written. |
+| `LANE` | The lane of the attempt that wrote the file, from 0, in at least five digits: `part-00000.jsonl` is the first lane's file, and `part-00001.jsonl` the second lane's. |
+| `_outputs/`, `OUTPUT` | A transform's output, and its name, written as a stream's name is. An output's file has the rows that a SQL statement cannot evaluate, and the rows that do not fit the output's types. |
 
-The API, the `openetl quarantine` command and the `stream.quarantined` event name a file by its **path**. The path is the part after `_quarantine/`, such as `3/17/orders.jsonl`. They give the file's full URL too.
+The API, the `openetl quarantine` command and the `stream.quarantined` event name a file by its **path**. The path is the part after `_quarantine/`, such as `3/17/orders/part-00000.jsonl`. They give the file's full URL too.
+
+### Names in a path
+
+OpenETL writes a stream's or an output's name as one part of the path. It writes some characters as `%` and two uppercase hexadecimal digits, the character's byte:
+
+- ASCII control characters, such as a tab or a newline.
+- The characters `"`, `#`, `%`, `*`, `/`, `<`, `>`, `?`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|`, `}` and `~`.
+- Each byte of a character outside ASCII.
+
+All other characters, the space included, are written as they are. A name that is `.` or `..` is written `%2E` or `%2E%2E`. For example, `public/orders` is `public%2Forders`, `100%` is `100%25`, and `café` is `caf%C3%A9`. Held values and staged files write a name in the same way.
 
 ## The lines
 
@@ -161,7 +170,7 @@ The control plane does not know what a lifecycle rule deletes. It lists the file
 
 | Field | Where | Type | Required | Default | Meaning |
 |---|---|---|---|---|---|
-| `path` | Query | string | Yes | — | The file's path, as `ListQuarantine` gives it, such as `3/17/orders.jsonl`. The file must be one that the control plane lists. |
+| `path` | Query | string | Yes | — | The file's path, as `ListQuarantine` gives it, such as `3/17/orders/part-00000.jsonl`. The file must be one that the control plane lists. |
 | `limit` | Query | int32 | No | `20` | At most this many lines, from the first. `0` means `20`. A value above `100` reads `100` lines. A negative value fails with `invalid_argument`. |
 | `lines` | Response | list of strings | — | — | The file's first lines, without their newlines. Each line is a JSON object, as [The lines](#the-lines) describes. The lines stop before `limit` if the next line would take them past 256 KiB. |
 | `more` | Response | boolean | — | — | `true` if the file has lines after these. |
@@ -173,7 +182,7 @@ After each committed epoch that quarantined rows, OpenETL sends a [`stream.quara
 To read a file from S3, print the records of one code:
 
 ```sh
-aws s3 cp s3://BUCKET/PREFIX/ORG/PIPELINE/_quarantine/3/17/orders.jsonl - | jq -c 'select(.code == "type") | .record | fromjson'
+aws s3 cp s3://BUCKET/PREFIX/ORG/PIPELINE/_quarantine/3/17/orders/part-00000.jsonl - | jq -c 'select(.code == "type") | .record | fromjson'
 ```
 
 For the first file above, the command prints:

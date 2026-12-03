@@ -77,7 +77,8 @@ func TestCursorsOutliveTheAttemptOnceFlushed(t *testing.T) {
 	if _, ok, err := a.Cursor(t.Context(), e); err != nil || ok {
 		t.Fatalf("kept a cursor for an epoch that wasn't handed over: %v, %v", ok, err)
 	}
-	if err := a.Hand(e, "s", []destination.StagedFile{put(t, dir, "1/3/s/part-00000.parquet")}); err != nil {
+	// A stream named cursor is a directory beside the cursor's file.
+	if err := a.Hand(e, "cursor", []destination.StagedFile{put(t, dir, "1/3/cursor/part-00000.parquet")}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := a.Cursor(t.Context(), e); err != nil || ok {
@@ -93,6 +94,13 @@ func TestCursorsOutliveTheAttemptOnceFlushed(t *testing.T) {
 	}
 	if err := a.Flush(t.Context(), e); err != nil {
 		t.Fatal(err)
+	}
+	epoch := filepath.Join(dir, "org", "p", staging.Dir, "1", "3")
+	if b, err := os.ReadFile(filepath.Join(epoch, "_openetl_cursor")); err != nil || string(b) != "c" {
+		t.Fatalf("the cursor's file: %q, %v", b, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(epoch, "cursor", "part-00000.parquet")); err != nil || string(b) != "parquet" {
+		t.Fatalf("the stream's file: %q, %v", b, err)
 	}
 
 	// The next attempt reads what was written.

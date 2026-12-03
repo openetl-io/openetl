@@ -36,6 +36,12 @@ option go_package = "github.com/openetl-io/openetl/gen/openetl/attempt/v1;attemp
 // End to the workers it can still reach, and ends a lost worker's call with
 // ABORTED. A worker that loses its coordinator stops. The next attempt
 // claims a new generation and restores every worker from the record.
+//
+// The coordinator and a worker each ignore a field they don't know, and fail
+// the attempt with CONFIG_INVALID, naming what they don't know, on an enum
+// number they don't know, but an error's code, and on an entry of
+// Assignment.requires a worker doesn't know. A oneof that holds no case the
+// receiver knows is out of the protocol.
 service AttemptService {
   rpc Attend(stream AttendRequest) returns (stream AttendResponse);
 }
@@ -105,6 +111,8 @@ message Join {
   // Where other workers' engines reach this worker's, as host:port; empty:
   // nowhere, which an attempt whose engines exchange rows refuses.
   string address = 4;
+  // The worker's release, such as 0.2.0, or "dev"; the coordinator logs it.
+  string release = 5;
 }
 
 // Assignment is the attempt's layout, the same for every worker, which
@@ -155,6 +163,11 @@ message Assignment {
   // generation alone. Then every lane and writer lane has key_groups, and
   // every worker joined with an address.
   Exchange exchange = 13;
+  // Names of behaviors a worker must implement to take its part, for what
+  // a field can't say by being set: a worker that doesn't know one fails
+  // the attempt with CONFIG_INVALID, naming those it doesn't know. Empty
+  // today.
+  repeated string requires = 14;
 }
 
 message Lane {

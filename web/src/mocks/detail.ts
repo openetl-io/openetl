@@ -318,16 +318,16 @@ export function quarantineFiles(parent: string, stream?: string): QuarantineFile
             commitTime: c.commitTime,
           });
         const at = `${c.generation}/${c.epoch}/${st.name}`;
-        if (n < 20n) return [file(`${at}.jsonl`, n, [{ code: "type", column: "amount", rows: n }])];
+        if (n < 20n) return [file(`${at}/part-00000.jsonl`, n, [{ code: "type", column: "amount", rows: n }])];
         // Two lanes' files: values that don't fit, and records that aren't objects. The stream holds cells, so each line says
         // why its row wasn't held.
         return [
-          file(`${at}.jsonl`, n - 3n, [
+          file(`${at}/part-00000.jsonl`, n - 3n, [
             { code: "type", column: "amount", rows: n - 9n },
             { code: "precision", column: "amount", rows: 4n },
             { code: "type", column: "id", notHeld: "key", rows: 2n },
           ]),
-          file(`${at}.1.jsonl`, 3n, [{ code: "object", notHeld: "record", rows: 3n }]),
+          file(`${at}/part-00001.jsonl`, 3n, [{ code: "object", notHeld: "record", rows: 3n }]),
         ];
       }),
   );

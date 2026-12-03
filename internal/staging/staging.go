@@ -2,7 +2,8 @@
 // destination.DeliveryStaged, in the data plane's store under
 // {org}/{pipeline}/_staging/: each stream's Parquet files, which the
 // dataflow writes at {g}/{N}/{stream}/part-{k}.parquet, and the
-// destination's delivery cursor at {g}/{N}/cursor.
+// destination's delivery cursor at {g}/{N}/_openetl_cursor, a name no
+// stream has.
 package staging
 
 import (
@@ -38,6 +39,8 @@ const (
 	defaultURLTTL  = 15 * time.Minute
 	cursorInterval = time.Second
 	maxCursor      = 16 << 10
+	// Beside the epoch's streams.
+	cursorFile = "_openetl_cursor"
 )
 
 // Area is one attempt's view of a pipeline's staging. It's safe for
@@ -243,7 +246,7 @@ func (a *Area) Cursor(ctx context.Context, e destination.Epoch) ([]byte, bool, e
 	if cur != nil {
 		return v, true, nil
 	}
-	v, err := a.bucket.ReadAll(ctx, epochDir(e)+"cursor")
+	v, err := a.bucket.ReadAll(ctx, epochDir(e)+cursorFile)
 	if gcerrors.Code(err) == gcerrors.NotFound {
 		return nil, false, nil
 	}
@@ -303,7 +306,7 @@ func (a *Area) writeCursor(ctx context.Context, e destination.Epoch) error {
 	}
 	v, version := cur.value, cur.version
 	a.mu.Unlock()
-	if err := a.bucket.WriteAll(ctx, epochDir(e)+"cursor", v, nil); err != nil {
+	if err := a.bucket.WriteAll(ctx, epochDir(e)+cursorFile, v, nil); err != nil {
 		return errs.Wrap(errs.Transient, err, "staging: write the delivery cursor")
 	}
 	a.mu.Lock()

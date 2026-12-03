@@ -32,6 +32,7 @@ import (
 	"github.com/openetl-io/openetl/internal/plan"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/ints"
+	"github.com/openetl-io/openetl/internal/platform/known"
 	"github.com/openetl-io/openetl/internal/platform/resources"
 	"github.com/openetl-io/openetl/internal/runner"
 	"github.com/openetl-io/openetl/internal/runner/worker"
@@ -351,6 +352,9 @@ func syncSpec(ctx context.Context, api dataplanev1connect.DataPlaneServiceClient
 	}
 	if resp.Msg.GetOrgId() != org {
 		return nil, errs.New(errs.ConfigInvalid, "pipeline %s belongs to another org", pipeline)
+	}
+	if err := known.Enums("the sync spec", resp.Msg); err != nil {
+		return nil, err
 	}
 	return resp.Msg, nil
 }

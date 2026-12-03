@@ -134,9 +134,9 @@ func TestMirroredQuarantineFiles(t *testing.T) {
 		Streams: map[string]checkpoint.StreamState{"users": {Rows: 10}, "orders": {Rows: 4}},
 		Outputs: map[string]checkpoint.OutputState{"daily": {}},
 		Quarantine: []checkpoint.QuarantineFile{
-			{Stream: "users", URL: q + "/3/7/users.jsonl?region=x", Rows: 2, Causes: []checkpoint.QuarantineCause{{Code: "type", Column: "age", Rows: 2}}},
-			{Stream: "users", URL: q + "/3/7/users.1.jsonl", Rows: 1, Causes: []checkpoint.QuarantineCause{{Code: "object", NotHeld: "record", Rows: 1}}},
-			{Stream: "daily", Output: true, URL: q + "/_outputs/3/7/daily.jsonl", Rows: 4, Causes: []checkpoint.QuarantineCause{{Code: "statement", Rows: 4}}},
+			{Stream: "users", URL: q + "/3/7/users/part-00000.jsonl?region=x", Rows: 2, Causes: []checkpoint.QuarantineCause{{Code: "type", Column: "age", Rows: 2}}},
+			{Stream: "users", URL: q + "/3/7/users/part-00001.jsonl", Rows: 1, Causes: []checkpoint.QuarantineCause{{Code: "object", NotHeld: "record", Rows: 1}}},
+			{Stream: "daily", Output: true, URL: q + "/_outputs/3/7/daily/part-00000.jsonl", Rows: 4, Causes: []checkpoint.QuarantineCause{{Code: "statement", Rows: 4}}},
 		},
 	}, nil, nil, nil)
 	var users *dataplanev1.CheckpointStream
@@ -151,18 +151,18 @@ func TestMirroredQuarantineFiles(t *testing.T) {
 	if len(files) != 2 || users.GetQuarantinedRows() != 3 {
 		t.Fatalf("users: %v", users)
 	}
-	if f := files[0]; f.GetPath() != "3/7/users.jsonl" || f.GetUrl() != q+"/3/7/users.jsonl" || f.GetRows() != 2 ||
+	if f := files[0]; f.GetPath() != "3/7/users/part-00000.jsonl" || f.GetUrl() != q+"/3/7/users/part-00000.jsonl" || f.GetRows() != 2 ||
 		len(f.GetCauses()) != 1 || f.GetCauses()[0].GetCode() != "type" || f.GetCauses()[0].GetColumn() != "age" || f.GetCauses()[0].GetRows() != 2 {
 		t.Errorf("first file %v", f)
 	}
-	if c := files[1].GetCauses(); files[1].GetPath() != "3/7/users.1.jsonl" || len(c) != 1 || c[0].GetNotHeld() != "record" {
+	if c := files[1].GetCauses(); files[1].GetPath() != "3/7/users/part-00001.jsonl" || len(c) != 1 || c[0].GetNotHeld() != "record" {
 		t.Errorf("second file %v", files[1])
 	}
 	outputs := req.GetOutputs()
 	if len(outputs) != 1 || outputs[0].GetName() != "daily" || outputs[0].GetHolds() != nil {
 		t.Fatalf("outputs %v", outputs)
 	}
-	if f := outputs[0].GetQuarantineFiles(); len(f) != 1 || f[0].GetPath() != "_outputs/3/7/daily.jsonl" || f[0].GetCauses()[0].GetCode() != "statement" {
+	if f := outputs[0].GetQuarantineFiles(); len(f) != 1 || f[0].GetPath() != "_outputs/3/7/daily/part-00000.jsonl" || f[0].GetCauses()[0].GetCode() != "statement" {
 		t.Errorf("daily's files %v", f)
 	}
 }

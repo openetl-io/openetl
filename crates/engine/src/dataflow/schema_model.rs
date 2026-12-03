@@ -146,7 +146,7 @@ type Columns = Vec<(String, DataType)>;
 fn columns(s: &Schema) -> Columns {
     s.fields()
         .iter()
-        .filter(|f| !f.name().starts_with("_openetl_"))
+        .filter(|f| !openetl_normalize::naming::reserved(f.name()))
         .map(|f| (f.name().clone(), f.data_type().clone()))
         .collect()
 }

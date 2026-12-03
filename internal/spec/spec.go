@@ -24,6 +24,7 @@ import (
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/platform/resources"
+	"github.com/openetl-io/openetl/internal/streamschema"
 )
 
 const APIVersion = "openetl.io/v1alpha1"
@@ -182,6 +183,11 @@ var namePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 // ValidName reports whether name can be a resource ID: lowercase letters,
 // digits and hyphens, at most 63 characters.
 func ValidName(name string) bool { return namePattern.MatchString(name) }
+
+// reservedError says why a name in field is refused.
+func reservedError(field, name string) error {
+	return fmt.Errorf("%s: %q starts with %s, and names that do are OpenETL's own", field, name, streamschema.ReservedPrefix)
+}
 
 // Parse parses one YAML or JSON document. It reads a Connector descriptor as
 // the platform runs and lists packages: a key this version doesn't know is
@@ -651,6 +657,9 @@ func parsePipeline(b []byte) (*apiv1.PipelineSpec, error) {
 		if s.Name == "" || seen[s.Name] {
 			return nil, fmt.Errorf("source.streams[%d]: missing or repeated name %q", i, s.Name)
 		}
+		if streamschema.Reserved(s.Name) {
+			return nil, reservedError(fmt.Sprintf("source.streams[%d]", i), s.Name)
+		}
 		seen[s.Name] = true
 		st := &apiv1.PipelineStream{Name: s.Name, Cursor: s.Cursor, Collapse: s.Collapse, VolatileColumns: s.Volatile}
 		if slices.Contains(s.Volatile, "") {
@@ -716,6 +725,9 @@ func parsePipeline(b []byte) (*apiv1.PipelineSpec, error) {
 			return nil, fmt.Errorf("%s: a transform's inputs can't be held: no unfitValues: hold, held, heldValue or groups, here or in its columns", at)
 		}
 		p.Source.Streams = append(p.Source.Streams, st)
+	}
+	if streamschema.Reserved(y.Destination.Namespace) {
+		return nil, reservedError("destination.namespace", y.Destination.Namespace)
 	}
 	p.Destination = &apiv1.PipelineDestination{Ref: y.Destination.Ref, Namespace: y.Destination.Namespace}
 	// A SQL transform's tables are its outputs', which aren't known until
@@ -1002,12 +1014,6 @@ func parseDelivery(y *deliveryYAML) (*apiv1.Delivery, error) {
 	return d, nil
 }
 
-// enum maps a lowercase value such as "full_refresh" to its proto enum. An
-// empty value gives def.
-// reservedTables are the destination's tables that hold OpenETL's own
-// records. The engine refuses them too.
-var reservedTables = []string{"_openetl", "_openetl_fence", "_openetl_loads"}
-
 // parseTables checks destination.tables as far as it can without the
 // source's catalog, which the plan checks it against. streams is
 // source.streams; empty means every stream the source offers.
@@ -1029,8 +1035,8 @@ func parseTables(tables map[string]string, streams []*apiv1.PipelineStream, tran
 		switch {
 		case stream == "" || table == "":
 			return nil, fmt.Errorf("destination.tables: %q to %q: a stream and its table both need a name", stream, table)
-		case slices.Contains(reservedTables, table):
-			return nil, fmt.Errorf("destination.tables.%s: %q is where OpenETL keeps its own records", stream, table)
+		case streamschema.Reserved(table):
+			return nil, reservedError("destination.tables."+stream, table)
 		case len(streams) > 0 && !slices.ContainsFunc(streams, func(s *apiv1.PipelineStream) bool { return s.GetName() == stream }):
 			return nil, fmt.Errorf("destination.tables.%s: source.streams doesn't list that stream", stream)
 		}
@@ -1042,6 +1048,8 @@ func parseTables(tables map[string]string, streams []*apiv1.PipelineStream, tran
 	return tables, nil
 }
 
+// enum maps a lowercase value such as "full_refresh" to its proto enum. An
+// empty value gives def.
 func enum[E ~int32](values map[string]int32, prefix, field, v string, def E) (E, error) {
 	if v == "" {
 		return def, nil

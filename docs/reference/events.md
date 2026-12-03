@@ -316,7 +316,7 @@ One quarantine file: JSON lines, one per row, in the format the quarantine files
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `path` | string | Yes | The file's path below the pipeline's `_quarantine/` directory, such as `3/17/orders.jsonl`. |
+| `path` | string | Yes | The file's path below the pipeline's `_quarantine/` directory, such as `3/17/orders/part-00000.jsonl`. |
 | `url` | string | Yes | Where the file is in the data plane's object storage. |
 | `rows` | integer | Yes | How many rows it holds. |
 | `causes` | array of [object](#quarantinefilescauses) | Yes | Its rows by cause, the most first. |

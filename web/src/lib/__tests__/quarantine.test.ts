@@ -32,9 +32,9 @@ describe("anyNotHeld", () => {
 
 describe("showCommand", () => {
   it("puts flags before the names", () => {
-    expect(showCommand("default", "shop", "3/17/orders.jsonl")).toBe("openetl quarantine show --limit 100 shop 3/17/orders.jsonl");
-    expect(showCommand("sales", "shop", "3/17/orders.jsonl", 50)).toBe(
-      "openetl quarantine show --workspace sales --limit 50 shop 3/17/orders.jsonl",
+    expect(showCommand("default", "shop", "3/17/orders/part-00000.jsonl")).toBe("openetl quarantine show --limit 100 shop 3/17/orders/part-00000.jsonl");
+    expect(showCommand("sales", "shop", "3/17/orders/part-00000.jsonl", 50)).toBe(
+      "openetl quarantine show --workspace sales --limit 50 shop 3/17/orders/part-00000.jsonl",
     );
   });
 });

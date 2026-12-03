@@ -2,8 +2,10 @@
 //! for a Spark transform's inputs. Each stream's batches in epoch N go to
 //! `{g}/{N}/{stream}/part-{k}.parquet` below the sink's URL, or
 //! `{g}/{N}/{dir}/{stream}/part-{k}.parquet` with a dir, with the stream's
-//! name percent-encoded, and the epoch's EpochReady lists them. Writer lane
-//! `l` of `n` writes parts `k` with `k mod n == l`.
+//! name one segment, percent-encoded as testdata/object_keys.json pins, and
+//! the epoch's EpochReady lists them. Writer lane `l` of `n` writes parts
+//! `k` with `k mod n == l`. A stream's name never starts with `_openetl`,
+//! which leaves such names beside the streams' directories to the platform.
 
 use std::collections::BTreeMap;
 
@@ -345,6 +347,26 @@ mod tests {
             paths,
             ["2/7/a/part-00001.parquet", "2/7/a/part-00004.parquet"]
         );
+    }
+
+    /// The vectors in testdata/object_keys.json, which internal/checkpoint
+    /// asserts too: held files are staged as these are.
+    #[tokio::test]
+    async fn names_streams_as_the_shared_vectors_do() {
+        let doc: serde_json::Value =
+            serde_json::from_str(include_str!("../testdata/object_keys.json")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("file://{}/s", dir.path().display());
+        for v in doc["streams"].as_array().unwrap() {
+            let stream = v["stream"].as_str().unwrap();
+            let want = v["staging"].as_str().unwrap();
+            let mut st = Staging::open(&url, "", 3, 17, &[stream.into()], 2, 3).unwrap();
+            st.write(0, &batch(&[1])).await.unwrap();
+            st.seal(0).await.unwrap();
+            let staged = st.take(17);
+            assert_eq!(staged[0].files[0].path, want, "{stream:?}");
+            assert_eq!(rows(&dir.path().join("s"), &staged[0].files[0]), [1]);
+        }
     }
 
     #[tokio::test]

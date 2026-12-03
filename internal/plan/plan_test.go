@@ -597,6 +597,35 @@ func TestTableProblems(t *testing.T) {
 	if got := tableProblems(taken, destination.Capabilities{}, []string{"orders", "users"}); len(got) != 1 {
 		t.Errorf("another stream's own name: %v", got)
 	}
+	// A stream whose name becomes a reserved one once it's normalized
+	// needs a table of its own.
+	got := tableProblems(&apiv1.PipelineSpec{}, destination.Capabilities{}, []string{"-OpenETL_x", "orders"})
+	if len(got) != 1 || !strings.Contains(got[0].Error(), `stream "-OpenETL_x" would land in table "_openetl_x"`) {
+		t.Errorf("a reserved table: %v", got)
+	}
+	named := &apiv1.PipelineSpec{Destination: &apiv1.PipelineDestination{Tables: map[string]string{"-OpenETL_x": "x"}}}
+	if got := tableProblems(named, destination.Capabilities{}, []string{"-OpenETL_x"}); len(got) != 0 {
+		t.Errorf("a reserved table named another: %v", got)
+	}
+	kept := &apiv1.PipelineSpec{Destination: &apiv1.PipelineDestination{Naming: apiv1.Naming_NAMING_SOURCE}}
+	if got := tableProblems(kept, destination.Capabilities{}, []string{"-OpenETL_x"}); len(got) != 0 {
+		t.Errorf("a name kept as it is: %v", got)
+	}
+}
+
+func TestReservedStreamsAreProblems(t *testing.T) {
+	cat := &apiv1.Catalog{Streams: []*apiv1.CatalogStream{
+		{Name: "orders", SyncModes: []apiv1.SyncMode{apiv1.SyncMode_SYNC_MODE_FULL_REFRESH}},
+		{Name: "_openetl_markers", SyncModes: []apiv1.SyncMode{apiv1.SyncMode_SYNC_MODE_FULL_REFRESH}},
+	}}
+	_, problems, _ := Pipeline(&apiv1.PipelineSpec{}, cat, parquet)
+	var found bool
+	for _, p := range problems {
+		found = found || strings.Contains(p.Error(), `the source's stream "_openetl_markers" starts with _openetl`)
+	}
+	if !found {
+		t.Errorf("problems %v", problems)
+	}
 }
 
 func TestTableChanges(t *testing.T) {

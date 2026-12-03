@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use arrow_schema::SchemaRef;
 use openetl_normalize::hold::{ColumnHold, HoldConfig, Limits, Show, Why};
-use openetl_normalize::naming::{Namer, Naming, RESERVED_TABLES, TABLE_KEY};
+use openetl_normalize::naming::{Namer, Naming, RESERVED_PREFIX, TABLE_KEY, reserved};
 use openetl_normalize::{Identity, Infinity, Policy, TypeOptions};
 use openetl_proto::engine::v1::{
     EdgeDirection, Held, HeldMode, SchemaPolicy, StartJobRequest, StreamPlan, sink_plan,
@@ -10,6 +10,7 @@ use openetl_proto::engine::v1::{
 
 use crate::error::JobError;
 use crate::ipc;
+use crate::known;
 use crate::layout::Layout;
 use crate::mesh::MeshPlan;
 use crate::quarantine::Quarantine;
@@ -196,14 +197,17 @@ fn firsts(by: &HashMap<String, u32>) -> HashMap<String, usize> {
 /// Patch rows per chunk, by default.
 const CHUNK_ROWS: u64 = 50_000;
 
-fn show(h: Option<&Held>) -> Show {
-    let Some(h) = h else { return Show::Null };
+/// What a held cell shows, as `field` gives it.
+fn show(field: &str, h: Option<&Held>) -> Result<Show, JobError> {
+    let Some(h) = h else { return Ok(Show::Null) };
     let value = Some(h.value.clone()).filter(|v| !v.is_empty());
-    match h.mode() {
-        HeldMode::Unspecified | HeldMode::Null => Show::Null,
-        HeldMode::Value => value.map_or(Show::Null, Show::Value),
-        HeldMode::Last => Show::Last(value),
-    }
+    Ok(
+        match known::enumeration(&format!("{field}.mode"), h.mode)? {
+            HeldMode::Unspecified | HeldMode::Null => Show::Null,
+            HeldMode::Value => value.map_or(Show::Null, Show::Value),
+            HeldMode::Last => Show::Last(value),
+        },
+    )
 }
 
 fn holds(s: &StreamPlan) -> Result<(Option<HoldConfig>, Option<ReplayPlan>), JobError> {
@@ -223,14 +227,20 @@ fn holds(s: &StreamPlan) -> Result<(Option<HoldConfig>, Option<ReplayPlan>), Job
         columns: l.columns as usize,
         max_columns: l.max_columns as usize,
     });
+    let field = format!("stream {}: holds", s.name);
     let config = HoldConfig {
         cells: h.cells,
-        show: show(h.held.as_ref()),
+        show: show(&format!("{field}.held"), h.held.as_ref())?,
         columns: h
             .columns
             .iter()
-            .map(|(c, held)| (c.clone(), show(Some(held))))
-            .collect(),
+            .map(|(c, held)| {
+                Ok((
+                    c.clone(),
+                    show(&format!("{field}.columns[{c}]"), Some(held))?,
+                ))
+            })
+            .collect::<Result<_, JobError>>()?,
         groups: h.groups.iter().map(|g| g.columns.clone()).collect(),
         holding,
         discarded: h.discarded.iter().cloned().collect(),
@@ -339,11 +349,23 @@ pub struct EdgePlan {
 
 impl Plan {
     pub fn from_request(req: StartJobRequest) -> Result<Plan, JobError> {
+        known::requires("the job", &req.requires).map_err(JobError::config)?;
         if req.generation == 0 || req.first_epoch == 0 {
             return Err(JobError::config("generation and first_epoch start at 1"));
         }
         if req.streams.is_empty() {
             return Err(JobError::config("the job has no streams"));
+        }
+        if let Some(s) = req
+            .streams
+            .iter()
+            .chain(&req.outputs)
+            .find(|s| reserved(&s.name))
+        {
+            return Err(JobError::config(format!(
+                "stream {:?}: names that start with {RESERVED_PREFIX} are OpenETL's own",
+                s.name
+            )));
         }
         let (lanes, writer_lanes) = (req.lanes.max(1) as usize, req.writer_lanes.max(1) as usize);
         if writer_lanes > lanes {
@@ -567,7 +589,7 @@ impl Plan {
             keep_source: n.keep_source_names,
             max_len: n.max_length as usize,
         });
-        let policy = match req.schema_policy() {
+        let policy = match known::enumeration("schema_policy", req.schema_policy)? {
             SchemaPolicy::Unspecified | SchemaPolicy::AllowAll => Policy::AllowAll,
             SchemaPolicy::AllowColumns => Policy::AllowColumns,
             SchemaPolicy::Block => Policy::Block,
@@ -584,12 +606,20 @@ impl Plan {
                 nanoseconds: s.nanosecond_timestamps,
             })
             .collect();
-        let mut namer = Namer::new(naming, &RESERVED_TABLES);
+        let mut namer = Namer::new(naming);
+        let refuse = |stream: &str, table: &str| {
+            JobError::config(format!(
+                "stream {stream}: table {table:?} starts with {RESERVED_PREFIX}, and names that do are OpenETL's own: give the stream another table in destination.tables"
+            ))
+        };
         // A table the pipeline names comes first, and replaces a restored one.
         for s in sinks {
+            if !s.table.is_empty() && reserved(&s.table) {
+                return Err(refuse(&s.name, &s.table));
+            }
             if !s.table.is_empty() && !namer.keep(&s.name, &s.table) {
                 return Err(JobError::config(format!(
-                    "stream {}: table {:?} is reserved, or another stream's",
+                    "stream {}: table {:?} is another stream's",
                     s.name, s.table
                 )));
             }
@@ -598,12 +628,21 @@ impl Plan {
             if !s.table.is_empty() {
                 continue;
             }
-            if let Some(table) = schema.as_ref().and_then(|s| s.metadata().get(TABLE_KEY))
-                && !namer.keep(name, table)
-            {
-                return Err(JobError::config(format!(
-                    "stream {name}: its restored table {table:?} belongs to another stream"
-                )));
+            if let Some(table) = schema.as_ref().and_then(|s| s.metadata().get(TABLE_KEY)) {
+                if reserved(table) {
+                    return Err(refuse(name, table));
+                }
+                if !namer.keep(name, table) {
+                    return Err(JobError::config(format!(
+                        "stream {name}: its restored table {table:?} belongs to another stream"
+                    )));
+                }
+            }
+        }
+        for name in &names {
+            let table = naming.base(name);
+            if namer.get(name).is_none() && reserved(&table) {
+                return Err(refuse(name, &table));
             }
         }
         let tables: Vec<String> = names.iter().map(|n| namer.name(n)).collect();
@@ -639,8 +678,10 @@ impl Plan {
                     e.id
                 )));
             }
+            let direction: EdgeDirection =
+                known::enumeration(&format!("edge {}: direction", e.id), e.direction)?;
             let mut streams = Vec::with_capacity(e.streams.len());
-            let index = match e.direction() {
+            let index = match direction {
                 EdgeDirection::ToEngine => &inbound_index,
                 _ => &index,
             };
@@ -660,7 +701,7 @@ impl Plan {
                 id: e.id.clone(),
                 streams,
             };
-            let slots = match e.direction() {
+            let slots = match direction {
                 EdgeDirection::ToEngine => &mut inbound,
                 EdgeDirection::FromEngine if !matches!(sink, sink_plan::Sink::Runner(_)) => {
                     return Err(JobError::config(format!(
@@ -1121,24 +1162,27 @@ pub fn column_holds(
             column: c.column.clone(),
             delivered,
             reason: c.reason.clone(),
-            why: why(c.cause.as_ref()),
+            why: why(
+                &format!("stream {stream}: holds: column {}: cause.kind", c.column),
+                c.cause.as_ref(),
+            )?,
             source: String::new(),
         });
     }
     Ok(out)
 }
 
-fn why(c: Option<&openetl_proto::engine::v1::HoldCause>) -> Why {
+fn why(field: &str, c: Option<&openetl_proto::engine::v1::HoldCause>) -> Result<Why, JobError> {
     use openetl_proto::engine::v1::hold_cause::Kind;
-    let Some(c) = c else { return Why::Unknown };
-    match c.kind() {
+    let Some(c) = c else { return Ok(Why::Unknown) };
+    Ok(match known::enumeration(field, c.kind)? {
         Kind::Policy => Why::Policy(c.policy.clone()),
         Kind::Refused => Why::Refused,
         Kind::Fixed => Why::Fixed,
         Kind::ColumnLimit => Why::Full,
         Kind::Group => Why::Group(c.with.clone()),
         Kind::Unspecified => Why::Unknown,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -1214,6 +1258,8 @@ pub(crate) mod tests {
             record_window_steps: false,
             window_steps: Vec::new(),
             state_pending_bytes: None,
+            requires: Vec::new(),
+            release: String::new(),
         }
     }
 
@@ -1418,6 +1464,30 @@ pub(crate) mod tests {
         let mut req = request(&["a"]);
         req.streams[0].table = "_openetl_loads".to_owned();
         assert!(Plan::from_request(req).is_err());
+    }
+
+    #[test]
+    fn refuses_names_that_start_with_the_reserved_prefix() {
+        let refused = |req: StartJobRequest| match Plan::from_request(req) {
+            Err(e) => e.to_string(),
+            Ok(_) => panic!("planned"),
+        };
+        for stream in ["_openetl_x", "_OpenETL", "_openetlfoo"] {
+            let e = refused(request(&["a", stream]));
+            assert!(e.contains("OpenETL's own"), "{stream}: {e}");
+        }
+        for table in ["_openetl_markers", "_OPENETL_x", "_openetl"] {
+            let mut req = request(&["a"]);
+            req.streams[0].table = table.to_owned();
+            let e = refused(req);
+            assert!(e.contains("destination.tables"), "{table}: {e}");
+        }
+        // A name that becomes one once it's normalized.
+        let e = refused(request(&["-openetl"]));
+        assert!(e.contains(r#"table "_openetl""#), "{e}");
+        let mut req = request(&["-openetl"]);
+        req.streams[0].table = "kept".to_owned();
+        assert_eq!(Plan::from_request(req).unwrap().tables, ["kept"]);
     }
 
     #[test]
@@ -1711,6 +1781,87 @@ pub(crate) mod tests {
     }
 
     type Mutation = Box<dyn Fn(&mut StartJobRequest)>;
+
+    #[test]
+    fn refuses_what_a_newer_release_wrote() {
+        use openetl_proto::engine::v1::{ColumnHold, HoldCause, HoldPlan};
+        let holds = |r: &mut StartJobRequest, h: HoldPlan| {
+            r.streams[0].primary_key = vec!["id".into()];
+            r.streams[0].holds = Some(h);
+            r.held_url = "file:///tmp/held".into();
+        };
+        let cases: Vec<(&str, Mutation)> = vec![
+            (
+                r#"the job requires "x""#,
+                Box::new(|r| r.requires = vec!["x".into()]),
+            ),
+            ("schema_policy is 999", Box::new(|r| r.schema_policy = 999)),
+            (
+                "edge in: direction is 999",
+                Box::new(|r| r.edges[0].direction = 999),
+            ),
+            (
+                "stream a: holds.held.mode is 999",
+                Box::new(move |r| {
+                    holds(
+                        r,
+                        HoldPlan {
+                            held: Some(Held {
+                                mode: 999,
+                                value: String::new(),
+                            }),
+                            ..Default::default()
+                        },
+                    )
+                }),
+            ),
+            (
+                "stream a: holds.columns[c].mode is 999",
+                Box::new(move |r| {
+                    let mut h = HoldPlan::default();
+                    h.columns.insert(
+                        "c".into(),
+                        Held {
+                            mode: 999,
+                            value: String::new(),
+                        },
+                    );
+                    holds(r, h)
+                }),
+            ),
+            (
+                "stream a: holds: column c: cause.kind is 999",
+                Box::new(move |r| {
+                    holds(
+                        r,
+                        HoldPlan {
+                            holding: vec![ColumnHold {
+                                column: "c".into(),
+                                cause: Some(HoldCause {
+                                    kind: 999,
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    )
+                }),
+            ),
+        ];
+        for (want, mutate) in cases {
+            let mut req = request(&["a", "b"]);
+            mutate(&mut req);
+            let err = Plan::from_request(req).unwrap_err();
+            assert_eq!(
+                err.code,
+                openetl_proto::connector::v1::ErrorCode::ConfigInvalid,
+                "{want}"
+            );
+            assert!(err.message.contains(want), "{want}: {}", err.message);
+            assert!(err.message.contains("newer version"), "{}", err.message);
+        }
+    }
 
     #[test]
     fn rejects_bad_plans() {
