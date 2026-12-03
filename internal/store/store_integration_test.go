@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/openetl-io/openetl/internal/auth"
+	"github.com/openetl-io/openetl/internal/platform/telemetry"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
 	"github.com/openetl-io/openetl/internal/store/storetest"
@@ -421,7 +423,7 @@ func TestASecretHoldsAValueOrAReference(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO orgs (id, name) VALUES (@org, 'o'), (@keyless, 'k')`,
 		`INSERT INTO workspaces (org_id, id, name) VALUES (@org, @ws, 'default'), (@keyless, @ws2, 'default')`,
-		`INSERT INTO org_keys (org_id, wrapped_key) VALUES (@org, 'k')`,
+		`INSERT INTO org_keys (org_id, key_id, wrapped_key, active, kek, algorithm) VALUES (@org, 1, 'k', true, 'local:k', 'AES-256-GCM')`,
 		`INSERT INTO secrets (org_id, workspace_id, id, name, ciphertext, revision) VALUES (@org, @ws, gen_random_uuid(), 'sealed', 'c', 1)`,
 	} {
 		if err := exec(q); err != nil {
@@ -599,5 +601,190 @@ func TestReleasesAndRequestsAreSeenWhateverTheirIDs(t *testing.T) {
 	}
 	if got, err := s.NewestCheckpointRequestAt(ctx, db.NewestCheckpointRequestAtParams{OrgID: org, PipelineID: pipeline, At: before}); err != nil || got != "" {
 		t.Errorf("before any: %q, %v", got, err)
+	}
+}
+
+// Migrate records this binary's format and release, starts after a newer
+// binary's migrations while the format is its own, and refuses a newer
+// format without changing anything.
+func TestMigrateRefusesANewerFormat(t *testing.T) {
+	ctx := t.Context()
+	url := storetest.NewDatabase(t)
+	s, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	type row struct {
+		format                 int
+		formatRelease, release string
+	}
+	read := func() row {
+		t.Helper()
+		var r row
+		if err := conn.QueryRow(ctx, "SELECT format, format_release, release FROM install").Scan(&r.format, &r.formatRelease, &r.release); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	mine := telemetry.Version()
+	if got, want := read(), (row{store.Format, mine, mine}); got != want {
+		t.Fatalf("after migrating: %+v, want %+v", got, want)
+	}
+
+	for _, q := range []string{
+		"INSERT INTO goose_db_version (version_id, is_applied) VALUES (99999, true)",
+		"UPDATE install SET format_release = 'v9.0.0', release = 'v9.0.0'",
+	} {
+		if _, err := conn.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("after a newer binary's additive migrations: %v", err)
+	}
+	if got, want := read(), (row{store.Format, "v9.0.0", mine}); got != want {
+		t.Fatalf("after migrating again: %+v, want %+v", got, want)
+	}
+
+	if _, err := conn.Exec(ctx, "UPDATE install SET format = format + 1, format_release = 'v9.1.0', release = 'v9.1.0'"); err != nil {
+		t.Fatal(err)
+	}
+	err = s.Migrate(ctx)
+	tooNew, ok := errors.AsType[*store.TooNewError](err)
+	if !ok || tooNew.Format != store.Format+1 || tooNew.Release != "v9.1.0" || tooNew.Binary != store.Format || !strings.Contains(err.Error(), "Upgrade openetld to v9.1.0 or later") {
+		t.Fatalf("against a newer format: %v", err)
+	}
+	if got, want := read(), (row{store.Format + 1, "v9.1.0", "v9.1.0"}); got != want {
+		t.Errorf("after refusing: %+v, want %+v", got, want)
+	}
+}
+
+// A database that a newer binary made refuses an older one before any
+// migration runs.
+func TestMigrateChecksTheFormatFirst(t *testing.T) {
+	ctx := t.Context()
+	url := storetest.NewDatabase(t)
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	if _, err := conn.Exec(ctx, `CREATE TABLE install (id boolean PRIMARY KEY DEFAULT true, format integer NOT NULL, format_release text NOT NULL, release text NOT NULL, update_time timestamptz NOT NULL DEFAULT now());
+		INSERT INTO install (format, format_release, release) VALUES (1000, 'v99.0.0', 'v99.0.0')`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx); !errors.As(err, new(*store.TooNewError)) {
+		t.Fatalf("Migrate = %v", err)
+	}
+	var migrated bool
+	if err := conn.QueryRow(ctx, "SELECT to_regclass('goose_db_version') IS NOT NULL").Scan(&migrated); err != nil || migrated {
+		t.Errorf("migrations ran: %v, %v", migrated, err)
+	}
+}
+
+// Servers and orchestrators that start together on a new database migrate
+// it in turn.
+func TestMigratingTogether(t *testing.T) {
+	ctx := t.Context()
+	url := storetest.NewDatabase(t)
+	errs := make([]error, 6)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() {
+			s, err := store.Open(ctx, url)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			defer s.Close()
+			errs[i] = s.Migrate(ctx)
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("process %d: %v", i, err)
+		}
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	var n, format int
+	if err := conn.QueryRow(ctx, "SELECT count(*), max(format) FROM install").Scan(&n, &format); err != nil || n != 1 || format != store.Format {
+		t.Errorf("%d rows, format %d, %v", n, format, err)
+	}
+}
+
+// An org has any number of data keys, of which one at most is active, and
+// adding a key while one is active does nothing.
+func TestAnOrgHasOneActiveKey(t *testing.T) {
+	ctx := t.Context()
+	url := storetest.NewDatabase(t)
+	s, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	org := uuid.New()
+	if _, err := conn.Exec(ctx, "INSERT INTO orgs (id, name) VALUES ($1, 'o')", org); err != nil {
+		t.Fatal(err)
+	}
+	add := func(w string) {
+		t.Helper()
+		if err := s.InsertOrgKey(ctx, db.InsertOrgKeyParams{OrgID: org, WrappedKey: []byte(w), Kek: "local:" + w, Algorithm: "AES-256-GCM"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("one")
+	add("two")
+	if keys, err := s.ListOrgKeys(ctx, org); err != nil || len(keys) != 1 || keys[0].KeyID != 1 || !keys[0].Active || string(keys[0].WrappedKey) != "one" || keys[0].Kek != "local:one" {
+		t.Fatalf("keys %+v, %v", keys, err)
+	}
+	for _, q := range []string{
+		"INSERT INTO org_keys (org_id, key_id, wrapped_key, active, kek, algorithm) VALUES ($1, 2, 'k', true, '', 'AES-256-GCM')",
+		"INSERT INTO org_keys (org_id, key_id, wrapped_key, active, kek, algorithm) VALUES ($1, 0, 'k', false, '', 'AES-256-GCM')",
+		"INSERT INTO org_keys (org_id, key_id, wrapped_key, active, kek, algorithm) VALUES ($1, 1, 'k', false, '', 'AES-256-GCM')",
+	} {
+		if _, err := conn.Exec(ctx, q, org); err == nil {
+			t.Errorf("%s: no error", q)
+		}
+	}
+	if _, err := conn.Exec(ctx, "UPDATE org_keys SET active = false WHERE org_id = $1", org); err != nil {
+		t.Fatal(err)
+	}
+	add("three")
+	active, err := s.GetActiveOrgKey(ctx, org)
+	if err != nil || active.KeyID != 2 || string(active.WrappedKey) != "three" || active.Algorithm != "AES-256-GCM" {
+		t.Errorf("the active key: %+v, %v", active, err)
+	}
+	if k, err := s.GetOrgKey(ctx, db.GetOrgKeyParams{OrgID: org, KeyID: 1}); err != nil || k.Active || string(k.WrappedKey) != "one" {
+		t.Errorf("key 1: %+v, %v", k, err)
+	}
+	if _, err := s.GetOrgKey(ctx, db.GetOrgKeyParams{OrgID: org, KeyID: 3}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("key 3: %v", err)
 	}
 }

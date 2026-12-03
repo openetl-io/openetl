@@ -18,6 +18,17 @@ Use stored values for webhook signing keys and private connector catalog credent
 
 The server needs its [secrets key](../reference/openetld.md#secrets-and-keys) to store and decrypt values. Keep that key with your [backup](./backup-and-restore.md). Replacing a connection credential does not require changing the server's secrets key.
 
+## How the database holds stored values
+
+The metadata database holds each stored value encrypted, never as plain text. Each organization has data keys. The organization's active data key encrypts each new value with AES-256-GCM. Each encrypted value names the data key that encrypted it. The server decrypts a value with that data key, active or not.
+
+The server's secrets key encrypts each data key before the database stores it. For each data key, the database also records its algorithm and which secrets key encrypted it:
+
+- A key file or a `base64key://` URL is recorded as `local:` and a fingerprint. The fingerprint does not reveal the key.
+- A KMS key is recorded as its URL, without its options other than `region`.
+
+An organization gets its first data key when the server stores the organization's first value. At startup, the server checks that its secrets key decrypts every data key. If it cannot, the server stops with an error. If the database records another secrets key for that data key, the error names both keys. OpenETL has no command that adds or replaces data keys.
+
 ## Store a value
 
 To enter a value without displaying it in a terminal:

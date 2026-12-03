@@ -85,7 +85,7 @@ docker compose exec -T postgres pg_restore --exit-on-error \
   -U openetl -d openetl_dbos < backup/openetl_dbos.dump
 ```
 
-Restore both application volumes before starting their services. Use the same image as the backup for recovery; upgrade separately after verification.
+Restore both application volumes before starting their services. Use the same image as the backup for recovery; upgrade separately after verification. An `openetld` older than the release that last raised a database's format stops at startup without changing the database, as [Downgrade](./compose.md#downgrade) describes.
 
 Existing schedules and continuous pipelines can start as soon as the restored control plane runs. Complete storage and destination checks before the final `docker compose up` command:
 

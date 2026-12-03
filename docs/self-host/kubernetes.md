@@ -359,7 +359,7 @@ To run workflows on Temporal instead of DBOS, set `OPENETL_ORCHESTRATOR: tempora
 Each release has a version, such as `{{version}}`. Its notes on the [releases page](https://github.com/openetl-io/openetl/releases) list what changed. In the alpha, the pipeline format and the API can change between releases.
 
 1. Read the notes of each release between your version and the new one.
-2. Back up the metadata database and keep a copy of `OPENETL_SECRETS_KEY`. [Back up and restore](./backup-and-restore.md) lists what an installation's state is.
+2. Back up the metadata database and, on DBOS, the DBOS database. Keep a copy of `OPENETL_SECRETS_KEY`. [Back up and restore](./backup-and-restore.md) lists what an installation's state is.
 3. In your `kustomization.yaml`, change the version in `ref=vVERSION` in every URL, and `newTag`, to the new version.
 4. Check the change with `kubectl kustomize .`, then apply it with `kubectl apply -k .`.
 5. Upgrade the CLI to the same version, as [Install the CLI](../get-started/install.md#upgrade) shows.
@@ -367,6 +367,15 @@ Each release has a version, such as `{{version}}`. Its notes on the [releases pa
 New orchestrators resume existing workflows, and syncs resume from their checkpoints. Old runners checkpoint their jobs before stopping, then those jobs are placed again. Existing job pods finish with the image they started with.
 
 A newer version can write a checkpoint format that older runners cannot read. An older runner refuses that pipeline with `CONFIG_INVALID`. If this occurs after a downgrade, run the affected pipelines with the newer version.
+
+### Downgrading
+
+API servers and orchestrators check the databases before they migrate them. At startup, each reads the format of the metadata database. On DBOS, each also reads the format of the `openetl` schema in the DBOS database. A release raises a format only when older releases cannot work with the changed database.
+
+- If no release after yours raised a format, your version starts and works with the newer database.
+- If a newer release raised a format, an older `openetld` stops at startup and does not change the database. Its error names the release that raised the format, and the pod restarts until you change its version.
+
+To return to an older version after an upgrade that raised a format, restore the databases from the backups that you made before the upgrade. [Back up and restore](./backup-and-restore.md) lists what to restore. The check runs only at startup. It does not stop a pod of an older version that is already running.
 
 ## Uninstall
 
