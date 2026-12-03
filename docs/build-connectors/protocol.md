@@ -109,6 +109,8 @@ A reply to **PreCommit** or **Commit** names the epoch of the request it answers
 
 The commit is the destination's own: its staging, markers, fence and catalog live in its writer, not in OpenETL.
 
+Name everything that a destination creates beside the user's tables with the prefix `_openetl`: tables, topics, collections, columns, files and object keys. OpenETL never gives a stream, a table or a column a name that starts with `_openetl`, in any case.
+
 A destination can also implement `Check` and `PreflightDestination`, as [Checks and preflights](./checks.md) describes.
 
 ### Setup and teardown

@@ -56,7 +56,7 @@ func TestReadQuarantineFile(t *testing.T) {
 	_, err := e.runner.ReportCheckpoint(ctx, connect.NewRequest(&dataplanev1.ReportCheckpointRequest{
 		PipelineId: e.pipeline.String(), RunId: "run1", Generation: 2, Epoch: 5, CreateTime: timestamppb.Now(),
 		Streams: []*dataplanev1.CheckpointStream{{Name: "orders", Rows: 10, QuarantinedRows: 3, QuarantineFiles: []*dataplanev1.CheckpointQuarantineFile{
-			{Path: "2/5/orders.jsonl", Url: "s3://lake/o/p/_quarantine/2/5/orders.jsonl", Rows: 3},
+			{Path: "2/5/orders/part-00000.jsonl", Url: "s3://lake/o/p/_quarantine/2/5/orders/part-00000.jsonl", Rows: 3},
 		}}},
 	}))
 	if err != nil {
@@ -66,13 +66,13 @@ func TestReadQuarantineFile(t *testing.T) {
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	reads := e.runQuarantineReads(runCtx, t, func(in contract.ReadQuarantineInput) contract.ReadQuarantineResult {
-		if in.Path != "2/5/orders.jsonl" {
+		if in.Path != "2/5/orders/part-00000.jsonl" {
 			return contract.ReadQuarantineResult{Missing: true}
 		}
 		return contract.ReadQuarantineResult{Lines: lines[:min(in.Lines, len(lines))], More: in.Lines < 3}
 	})
 
-	res, err := e.editor.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "2/5/orders.jsonl", Limit: 2}))
+	res, err := e.editor.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "2/5/orders/part-00000.jsonl", Limit: 2}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestReadQuarantineFile(t *testing.T) {
 	}
 	select {
 	case in := <-reads:
-		if in.PipelineID != e.pipeline.String() || in.Lines != 2 || in.Path != "2/5/orders.jsonl" {
+		if in.PipelineID != e.pipeline.String() || in.Lines != 2 || in.Path != "2/5/orders/part-00000.jsonl" {
 			t.Errorf("the runner was asked for %+v", in)
 		}
 	case <-time.After(10 * time.Second):
@@ -93,7 +93,7 @@ func TestReadQuarantineFile(t *testing.T) {
 	}
 	var details []byte
 	err = e.conn.QueryRow(ctx, `SELECT details FROM audit_log WHERE method LIKE '%/ReadQuarantineFile' AND code = 'ok'`).Scan(&details)
-	if err != nil || !strings.Contains(string(details), `"path": "2/5/orders.jsonl"`) {
+	if err != nil || !strings.Contains(string(details), `"path": "2/5/orders/part-00000.jsonl"`) {
 		t.Errorf("audit entry %s, %v", details, err)
 	}
 
@@ -101,20 +101,20 @@ func TestReadQuarantineFile(t *testing.T) {
 	if _, err := e.viewer.ListQuarantine(ctx, connect.NewRequest(&apiv1.ListQuarantineRequest{Parent: e.parent})); err != nil {
 		t.Errorf("a viewer listing files: %v", err)
 	}
-	_, err = e.viewer.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "2/5/orders.jsonl"}))
+	_, err = e.viewer.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "2/5/orders/part-00000.jsonl"}))
 	if code(err) != connect.CodePermissionDenied {
 		t.Errorf("a viewer read a file: %v", err)
 	}
 	// Only a path the index has is read.
-	_, err = e.owner.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "../other/_quarantine/1/1/x.jsonl"}))
+	_, err = e.owner.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "../other/_quarantine/1/1/x/part-00000.jsonl"}))
 	if code(err) != connect.CodeNotFound {
 		t.Errorf("a path the index doesn't have: %v", err)
 	}
 	// A file the store no longer has.
-	if _, err := e.conn.Exec(ctx, `UPDATE quarantine_files SET path = '2/6/orders.jsonl'`); err != nil {
+	if _, err := e.conn.Exec(ctx, `UPDATE quarantine_files SET path = '2/6/orders/part-00000.jsonl'`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.owner.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "2/6/orders.jsonl"}))
+	_, err = e.owner.ReadQuarantineFile(ctx, connect.NewRequest(&apiv1.ReadQuarantineFileRequest{Parent: e.parent, Path: "2/6/orders/part-00000.jsonl"}))
 	var ce *connect.Error
 	if code(err) != connect.CodeNotFound || !errors.As(err, &ce) || !strings.Contains(ce.Message(), "deleted it") {
 		t.Errorf("a file that's gone: %v", err)

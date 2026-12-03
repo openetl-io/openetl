@@ -443,6 +443,23 @@ func TestParseConnectorSource(t *testing.T) {
 	}
 }
 
+func TestReservedNames(t *testing.T) {
+	doc := func(source, destination string) []byte {
+		return []byte("apiVersion: openetl.io/v1alpha1\nkind: Pipeline\nmetadata: {name: p}\nspec:\n  schedule: {every: 1h}\n  source: " + source + "\n  destination: " + destination + "\n")
+	}
+	for name, c := range map[string]struct{ source, destination, want string }{
+		"stream":    {"{ref: s, streams: [{name: a}, {name: _openetl_markers}]}", "{ref: d}", `source.streams[1]: "_openetl_markers" starts with _openetl`},
+		"namespace": {"{ref: s}", "{ref: d, namespace: _OpenETL}", `destination.namespace: "_OpenETL" starts with _openetl`},
+	} {
+		if _, err := Parse(doc(c.source, c.destination)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+	if _, err := Parse(doc("{ref: s, streams: [{name: __openetl_x}]}", "{ref: d, namespace: openetl}")); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestDestinationTables(t *testing.T) {
 	doc := func(streams, tables string) []byte {
 		return []byte("apiVersion: openetl.io/v1alpha1\nkind: Pipeline\nmetadata: {name: p}\nspec:\n  schedule: {every: 1h}\n  source:\n    ref: s\n" +
@@ -462,7 +479,8 @@ func TestDestinationTables(t *testing.T) {
 	for name, c := range map[string]struct{ streams, tables, want string }{
 		"two streams, one table":    {two, "{a: t, b: t}", "same table"},
 		"another stream's own name": {two, "{a: b}", "same table"},
-		"reserved":                  {two, "{a: _openetl_loads}", "its own records"},
+		"reserved":                  {two, "{a: _openetl_loads}", "OpenETL's own"},
+		"reserved in any case":      {two, "{a: _OpenETL_x}", `destination.tables.a: "_OpenETL_x" starts with _openetl`},
 		"not in source.streams":     {two, "{c: t}", "doesn't list"},
 		"no table":                  {two, `{a: ""}`, "both need a name"},
 	} {

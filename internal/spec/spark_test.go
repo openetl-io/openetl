@@ -114,6 +114,7 @@ func TestParseSparkTransform(t *testing.T) {
 		"repeated key":    transform("{cluster: lab, " + jar + ", outputs: [{name: a, primaryKey: [id, id]}]}"),
 		"write":           transform("{cluster: lab, " + jar + ", outputs: [{name: a, write: upsert}]}"),
 		"output collapse": transform("{cluster: lab, " + jar + ", outputs: [{name: a, collapse: true}]}"),
+		"reserved output": transform("{cluster: lab, " + jar + ", outputs: [{name: _OpenETL_x}]}"),
 	} {
 		if _, err := Parse([]byte(doc)); err == nil {
 			t.Errorf("%s: parsed", name)

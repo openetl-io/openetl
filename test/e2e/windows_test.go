@@ -48,7 +48,7 @@ func quarantined(t *testing.T, pipeline, output string) []map[string]any {
 	for _, dir := range dirs {
 		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			name := filepath.Base(path)
-			if err != nil || d.IsDir() || !strings.HasPrefix(name, output+".") || !strings.HasSuffix(name, ".jsonl") {
+			if err != nil || d.IsDir() || filepath.Base(filepath.Dir(path)) != output || !strings.HasPrefix(name, "part-") || !strings.HasSuffix(name, ".jsonl") {
 				return nil
 			}
 			f, err := os.Open(path)

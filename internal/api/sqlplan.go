@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -183,11 +182,6 @@ func (s *Server) lastCheckpoint(ctx context.Context, q *db.Queries, p *planned) 
 	return read, held, nil
 }
 
-// metadataColumns are the columns the engine adds to a stream. A source's
-// column of one of these names is renamed, and keeps its own as its source
-// name.
-var metadataColumns = []string{"_openetl_id", "_openetl_op", "_openetl_seq", "_openetl_synced_at", "_openetl_deleted", "_openetl_unchanged", "_openetl_held"}
-
 // inputSchemas are the schemas of the pipeline's source streams in its
 // schema history, by stream: each one's in the newest mirrored checkpoint,
 // or its newest version where that checkpoint doesn't name it.
@@ -214,7 +208,9 @@ func inputColumns(raw []byte) ([]sqlplan.Column, error) {
 	}
 	var out []sqlplan.Column
 	for _, c := range cols {
-		if c.Source == "" && slices.Contains(metadataColumns, c.Name) {
+		// The engine's own. A source's column of such a name is renamed, and
+		// keeps its own as its source name.
+		if c.Source == "" && streamschema.Reserved(c.Name) {
 			continue
 		}
 		out = append(out, sqlplan.Column{Name: cmp.Or(c.Source, c.Name), Type: c.Type})

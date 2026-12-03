@@ -5,9 +5,10 @@
 //! The hash is the xxh3-64 of `openetl.version.v1`, then each column's name
 //! and value, by name, of the columns that aren't null. A name, and a
 //! scalar value, is a little-endian u32 length, then its bytes. A held
-//! cell's value is its text. The metadata columns, `_openetl_*`, and hidden
-//! columns don't count. Scalars are encoded as [`crate::keygroup`] encodes a
-//! key's, by logical family, so that a widening keeps a row's hash; but
+//! cell's value is its text. The metadata columns, whose names are
+//! [`crate::naming::reserved`], and hidden columns don't count. Scalars are
+//! encoded as [`crate::keygroup`] encodes a key's, by logical family, so
+//! that a widening keeps a row's hash; but
 //! times, timestamps and durations are nanoseconds whatever their unit, an
 //! interval is its months, days and nanoseconds, and a view is its bytes.
 //!
@@ -47,6 +48,7 @@ use twox_hash::XxHash3_64;
 
 use crate::hold::HeldCell;
 use crate::keygroup;
+use crate::naming::reserved;
 
 const VERSION: &[u8] = b"openetl.version.v1";
 
@@ -69,7 +71,7 @@ pub const SCHEMA_KEY: &str = "openetl.version.schema";
 /// of the stream's `volatile` columns, whose values can change on every read
 /// while the row doesn't.
 fn counted(name: &str, volatile: &[String]) -> bool {
-    !name.starts_with("_openetl_") && !name.starts_with('\0') && !volatile.iter().any(|v| v == name)
+    !reserved(name) && !name.starts_with('\0') && !volatile.iter().any(|v| v == name)
 }
 
 /// Each row's hash, of `batch`'s columns but `volatile`, where `cells` are

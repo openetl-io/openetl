@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use arrow_schema::SchemaRef;
 use openetl_normalize::hold::{ColumnHold, HoldConfig, Limits, Show, Why};
-use openetl_normalize::naming::{Namer, Naming, RESERVED_TABLES, TABLE_KEY};
+use openetl_normalize::naming::{Namer, Naming, RESERVED_PREFIX, TABLE_KEY, reserved};
 use openetl_normalize::{Identity, Infinity, Policy, TypeOptions};
 use openetl_proto::engine::v1::{
     EdgeDirection, Held, HeldMode, SchemaPolicy, StartJobRequest, StreamPlan, sink_plan,
@@ -356,6 +356,17 @@ impl Plan {
         if req.streams.is_empty() {
             return Err(JobError::config("the job has no streams"));
         }
+        if let Some(s) = req
+            .streams
+            .iter()
+            .chain(&req.outputs)
+            .find(|s| reserved(&s.name))
+        {
+            return Err(JobError::config(format!(
+                "stream {:?}: names that start with {RESERVED_PREFIX} are OpenETL's own",
+                s.name
+            )));
+        }
         let (lanes, writer_lanes) = (req.lanes.max(1) as usize, req.writer_lanes.max(1) as usize);
         if writer_lanes > lanes {
             return Err(JobError::config(format!(
@@ -595,12 +606,20 @@ impl Plan {
                 nanoseconds: s.nanosecond_timestamps,
             })
             .collect();
-        let mut namer = Namer::new(naming, &RESERVED_TABLES);
+        let mut namer = Namer::new(naming);
+        let refuse = |stream: &str, table: &str| {
+            JobError::config(format!(
+                "stream {stream}: table {table:?} starts with {RESERVED_PREFIX}, and names that do are OpenETL's own: give the stream another table in destination.tables"
+            ))
+        };
         // A table the pipeline names comes first, and replaces a restored one.
         for s in sinks {
+            if !s.table.is_empty() && reserved(&s.table) {
+                return Err(refuse(&s.name, &s.table));
+            }
             if !s.table.is_empty() && !namer.keep(&s.name, &s.table) {
                 return Err(JobError::config(format!(
-                    "stream {}: table {:?} is reserved, or another stream's",
+                    "stream {}: table {:?} is another stream's",
                     s.name, s.table
                 )));
             }
@@ -609,12 +628,21 @@ impl Plan {
             if !s.table.is_empty() {
                 continue;
             }
-            if let Some(table) = schema.as_ref().and_then(|s| s.metadata().get(TABLE_KEY))
-                && !namer.keep(name, table)
-            {
-                return Err(JobError::config(format!(
-                    "stream {name}: its restored table {table:?} belongs to another stream"
-                )));
+            if let Some(table) = schema.as_ref().and_then(|s| s.metadata().get(TABLE_KEY)) {
+                if reserved(table) {
+                    return Err(refuse(name, table));
+                }
+                if !namer.keep(name, table) {
+                    return Err(JobError::config(format!(
+                        "stream {name}: its restored table {table:?} belongs to another stream"
+                    )));
+                }
+            }
+        }
+        for name in &names {
+            let table = naming.base(name);
+            if namer.get(name).is_none() && reserved(&table) {
+                return Err(refuse(name, &table));
             }
         }
         let tables: Vec<String> = names.iter().map(|n| namer.name(n)).collect();
@@ -1436,6 +1464,30 @@ pub(crate) mod tests {
         let mut req = request(&["a"]);
         req.streams[0].table = "_openetl_loads".to_owned();
         assert!(Plan::from_request(req).is_err());
+    }
+
+    #[test]
+    fn refuses_names_that_start_with_the_reserved_prefix() {
+        let refused = |req: StartJobRequest| match Plan::from_request(req) {
+            Err(e) => e.to_string(),
+            Ok(_) => panic!("planned"),
+        };
+        for stream in ["_openetl_x", "_OpenETL", "_openetlfoo"] {
+            let e = refused(request(&["a", stream]));
+            assert!(e.contains("OpenETL's own"), "{stream}: {e}");
+        }
+        for table in ["_openetl_markers", "_OPENETL_x", "_openetl"] {
+            let mut req = request(&["a"]);
+            req.streams[0].table = table.to_owned();
+            let e = refused(req);
+            assert!(e.contains("destination.tables"), "{table}: {e}");
+        }
+        // A name that becomes one once it's normalized.
+        let e = refused(request(&["-openetl"]));
+        assert!(e.contains(r#"table "_openetl""#), "{e}");
+        let mut req = request(&["-openetl"]);
+        req.streams[0].table = "kept".to_owned();
+        assert_eq!(Plan::from_request(req).unwrap().tables, ["kept"]);
     }
 
     #[test]

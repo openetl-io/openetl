@@ -150,7 +150,7 @@ A destination that writes each stream as Parquet files on the machine running th
 | `_openetl/staging/PIPELINE/` | Files of the pipeline's commits that haven't finished |
 | `_openetl/loads/PIPELINE/TABLE/EPOCH-gGENERATION` | An empty file marking each stream's committed epochs |
 
-Read only the `TABLE` directories, and leave `_openetl` alone. No stream may be named `_openetl`. The pipeline's `destination.namespace` doesn't change where files go. Pipelines can share a destination, and a table: each writes files of its own into `TABLE`. Files that OpenETL wrote before it put the pipeline's ID in their names keep their names.
+Read only the `TABLE` directories, and leave `_openetl` alone. No stream's name starts with `_openetl`. The pipeline's `destination.namespace` doesn't change where files go. Pipelines can share a destination, and a table: each writes files of its own into `TABLE`. Files that OpenETL wrote before it put the pipeline's ID in their names keep their names.
 
 A file gets its name under `TABLE` only when its commit applies, and applying a commit a second time changes nothing.
 

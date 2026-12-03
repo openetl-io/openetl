@@ -1,0 +1,132 @@
+{
+  "about": "A stream's name as one segment of an object's key, and the keys the engine writes with it below a quarantine URL and a staging URL, in generation 3 and epoch 17, from lane 2 of 3. The Rust and Go tests both read this file.",
+  "encoded": "Each of these bytes as %XX, with uppercase hex: ASCII control characters, the characters \" # % * / < > ? [ \\ ] ^ ` { | } ~, and each byte of a character outside ASCII. A whole name of . is %2E, and of .. is %2E%2E.",
+  "streams": [
+    {
+      "stream": "orders",
+      "segment": "orders",
+      "quarantine": "3/17/orders/part-00002.jsonl",
+      "staging": "3/17/orders/part-00002.parquet"
+    },
+    {
+      "stream": "public.orders",
+      "segment": "public.orders",
+      "quarantine": "3/17/public.orders/part-00002.jsonl",
+      "staging": "3/17/public.orders/part-00002.parquet"
+    },
+    {
+      "stream": "public/orders",
+      "segment": "public%2Forders",
+      "quarantine": "3/17/public%2Forders/part-00002.jsonl",
+      "staging": "3/17/public%2Forders/part-00002.parquet"
+    },
+    {
+      "stream": "first last",
+      "segment": "first last",
+      "quarantine": "3/17/first last/part-00002.jsonl",
+      "staging": "3/17/first last/part-00002.parquet"
+    },
+    {
+      "stream": "a.1",
+      "segment": "a.1",
+      "quarantine": "3/17/a.1/part-00002.jsonl",
+      "staging": "3/17/a.1/part-00002.parquet"
+    },
+    {
+      "stream": ".",
+      "segment": "%2E",
+      "quarantine": "3/17/%2E/part-00002.jsonl",
+      "staging": "3/17/%2E/part-00002.parquet"
+    },
+    {
+      "stream": "..",
+      "segment": "%2E%2E",
+      "quarantine": "3/17/%2E%2E/part-00002.jsonl",
+      "staging": "3/17/%2E%2E/part-00002.parquet"
+    },
+    {
+      "stream": "100%",
+      "segment": "100%25",
+      "quarantine": "3/17/100%25/part-00002.jsonl",
+      "staging": "3/17/100%25/part-00002.parquet"
+    },
+    {
+      "stream": "%2F",
+      "segment": "%252F",
+      "quarantine": "3/17/%252F/part-00002.jsonl",
+      "staging": "3/17/%252F/part-00002.parquet"
+    },
+    {
+      "stream": "café",
+      "segment": "caf%C3%A9",
+      "quarantine": "3/17/caf%C3%A9/part-00002.jsonl",
+      "staging": "3/17/caf%C3%A9/part-00002.parquet"
+    },
+    {
+      "stream": "日本",
+      "segment": "%E6%97%A5%E6%9C%AC",
+      "quarantine": "3/17/%E6%97%A5%E6%9C%AC/part-00002.jsonl",
+      "staging": "3/17/%E6%97%A5%E6%9C%AC/part-00002.parquet"
+    },
+    {
+      "stream": "a\\b",
+      "segment": "a%5Cb",
+      "quarantine": "3/17/a%5Cb/part-00002.jsonl",
+      "staging": "3/17/a%5Cb/part-00002.parquet"
+    },
+    {
+      "stream": "x~y",
+      "segment": "x%7Ey",
+      "quarantine": "3/17/x%7Ey/part-00002.jsonl",
+      "staging": "3/17/x%7Ey/part-00002.parquet"
+    },
+    {
+      "stream": "what?*",
+      "segment": "what%3F%2A",
+      "quarantine": "3/17/what%3F%2A/part-00002.jsonl",
+      "staging": "3/17/what%3F%2A/part-00002.parquet"
+    },
+    {
+      "stream": "[a]{b}",
+      "segment": "%5Ba%5D%7Bb%7D",
+      "quarantine": "3/17/%5Ba%5D%7Bb%7D/part-00002.jsonl",
+      "staging": "3/17/%5Ba%5D%7Bb%7D/part-00002.parquet"
+    },
+    {
+      "stream": "<a>|b#c",
+      "segment": "%3Ca%3E%7Cb%23c",
+      "quarantine": "3/17/%3Ca%3E%7Cb%23c/part-00002.jsonl",
+      "staging": "3/17/%3Ca%3E%7Cb%23c/part-00002.parquet"
+    },
+    {
+      "stream": "a^b`c\"d",
+      "segment": "a%5Eb%60c%22d",
+      "quarantine": "3/17/a%5Eb%60c%22d/part-00002.jsonl",
+      "staging": "3/17/a%5Eb%60c%22d/part-00002.parquet"
+    },
+    {
+      "stream": "tab\there",
+      "segment": "tab%09here",
+      "quarantine": "3/17/tab%09here/part-00002.jsonl",
+      "staging": "3/17/tab%09here/part-00002.parquet"
+    },
+    {
+      "stream": "line\nbreak",
+      "segment": "line%0Abreak",
+      "quarantine": "3/17/line%0Abreak/part-00002.jsonl",
+      "staging": "3/17/line%0Abreak/part-00002.parquet"
+    },
+    {
+      "stream": "a,b;c+d=e&f@g:h$i!j'k(l)",
+      "segment": "a,b;c+d=e&f@g:h$i!j'k(l)",
+      "quarantine": "3/17/a,b;c+d=e&f@g:h$i!j'k(l)/part-00002.jsonl",
+      "staging": "3/17/a,b;c+d=e&f@g:h$i!j'k(l)/part-00002.parquet"
+    },
+    {
+      "stream": "-_.",
+      "segment": "-_.",
+      "quarantine": "3/17/-_./part-00002.jsonl",
+      "staging": "3/17/-_./part-00002.parquet"
+    }
+  ]
+}
