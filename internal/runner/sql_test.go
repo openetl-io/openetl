@@ -209,9 +209,10 @@ func TestSQLKeepsOutputsApart(t *testing.T) {
 	})
 }
 
-// oldRecord is a record as written before outputs, with one stream, a,
-// read up to page 1 under schema: what the next attempt restores.
-func oldRecord(t *testing.T, schema []byte) *checkpoint.MemStore {
+// recordWithoutOutputs is a record of a job without a transform, with one
+// stream, a, read up to page 1 under schema: what the next attempt
+// restores.
+func recordWithoutOutputs(t *testing.T, schema []byte) *checkpoint.MemStore {
 	t.Helper()
 	store := checkpoint.NewMemStore()
 	put := func(key, data string) {
@@ -219,18 +220,18 @@ func oldRecord(t *testing.T, schema []byte) *checkpoint.MemStore {
 			t.Fatal(err)
 		}
 	}
-	put("HEAD", `{"format":1,"generation":1,"owner":"old","record":{"epoch":2,"generation":1},"first":true}`)
+	put("HEAD", `{"format":2,"generation":1,"owner":"old","record":{"epoch":2,"generation":1},"first":true}`)
 	put("00000000000000000002-g00000000000000000001.json", fmt.Sprintf(
-		`{"epoch":2,"generation":1,"streams":{"a":{"state":"MQ==","schema":%q,"read_start":1762300000000000,"rows":1}},`+
+		`{"format":2,"epoch":2,"generation":1,"streams":{"a":{"splits":[{"id":"","state":"MQ=="}],"schema":%q,"read_start":1762300000000000,"rows":1}},`+
 			`"key_groups":256,"committables":[null],"created_at":"2026-11-01T00:00:00Z"}`,
 		base64.StdEncoding.EncodeToString(schema)))
 	return store
 }
 
-// A record from before outputs restores: a job without SQL starts its
-// streams from it, as before, and one with SQL its inputs, with nothing
-// for its outputs.
-func TestARecordFromBeforeOutputsRestores(t *testing.T) {
+// A record without outputs, as a job without a transform writes, restores:
+// a job without SQL starts its streams from it, and one with SQL its
+// inputs, with nothing for its outputs.
+func TestARecordWithoutOutputsRestores(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
@@ -239,7 +240,7 @@ func TestARecordFromBeforeOutputsRestores(t *testing.T) {
 
 		flow := &sqlFlow{t: t, rename: map[string]string{"a": "a", "b": "c"}}
 		dst := &transformDest{}
-		res, err := runner.RunAttempt(ctx, sqlJob(checkpoint.NewLog(oldRecord(t, schema), "org", "p"), "a2", flow, dst, pages))
+		res, err := runner.RunAttempt(ctx, sqlJob(checkpoint.NewLog(recordWithoutOutputs(t, schema), "org", "p"), "a2", flow, dst, pages))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -256,7 +257,7 @@ func TestARecordFromBeforeOutputsRestores(t *testing.T) {
 		j := runner.Job{
 			Owner:       "a2",
 			Pipeline:    "p",
-			Log:         checkpoint.NewLog(oldRecord(t, schema), "org", "p"),
+			Log:         checkpoint.NewLog(recordWithoutOutputs(t, schema), "org", "p"),
 			Source:      batchSource{pages: pages},
 			Streams:     []runner.Stream{{Name: "a", Replay: source.Exact, Mode: destination.Append}},
 			Destination: &transformDest{rows: map[string]int64{}, schemas: map[string]*arrow.Schema{}},

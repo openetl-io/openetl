@@ -29,7 +29,7 @@ func claim(t *testing.T, l *checkpoint.Log, owner string) *checkpoint.Session {
 
 func commit(t *testing.T, s *checkpoint.Session, epoch uint64) *checkpoint.Record {
 	t.Helper()
-	rec := &checkpoint.Record{Epoch: epoch, Streams: map[string]checkpoint.StreamState{"s": {State: []byte{byte(epoch)}}}}
+	rec := &checkpoint.Record{Epoch: epoch, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{"s": {Splits: []checkpoint.SplitState{{State: []byte{byte(epoch)}}}}}}
 	if err := s.Commit(t.Context(), rec); err != nil {
 		t.Fatalf("Commit(%d): %v", epoch, err)
 	}
@@ -56,8 +56,8 @@ func TestCommitLoadAndPreviousChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Epoch != 2 || rec.Generation != 1 || string(rec.Streams["s"].State) != "\x02" {
-		t.Fatalf("Load = epoch %d gen %d state %q, want epoch 2 gen 1", rec.Epoch, rec.Generation, rec.Streams["s"].State)
+	if rec.Epoch != 2 || rec.Generation != 1 || string(rec.Splits("s")[0].State) != "\x02" {
+		t.Fatalf("Load = epoch %d gen %d splits %+v, want epoch 2 gen 1", rec.Epoch, rec.Generation, rec.Splits("s"))
 	}
 	if rec.Previous == nil || *rec.Previous != (checkpoint.RecordRef{Epoch: 1, Generation: 1}) {
 		t.Fatalf("Previous = %+v, want epoch 1 gen 1", rec.Previous)
@@ -75,11 +75,11 @@ func TestReplacedSessionIsFenced(t *testing.T) {
 	commit(t, old, 1)
 	replacement := claim(t, l, "new")
 
-	err := old.Commit(t.Context(), &checkpoint.Record{Epoch: 2})
+	err := old.Commit(t.Context(), &checkpoint.Record{Epoch: 2, KeyGroups: checkpoint.KeyGroups})
 	if !errors.Is(err, checkpoint.ErrFenced) {
 		t.Fatalf("stale Commit: err = %v, want ErrFenced", err)
 	}
-	if err := old.Rewind(t.Context(), nil); !errors.Is(err, checkpoint.ErrFenced) {
+	if err := old.RewindTo(t.Context(), nil); !errors.Is(err, checkpoint.ErrFenced) {
 		t.Fatalf("stale Rewind: err = %v, want ErrFenced", err)
 	}
 	if err := old.Check(t.Context()); !errors.Is(err, checkpoint.ErrFenced) {
@@ -102,9 +102,9 @@ func TestReplacedSessionIsFenced(t *testing.T) {
 func TestRewind(t *testing.T) {
 	l := newLog(checkpoint.NewMemStore())
 	s := claim(t, l, "a")
-	commit(t, s, 1)
-	r2 := commit(t, s, 2)
-	if err := s.Rewind(t.Context(), r2.Previous); err != nil {
+	r1 := commit(t, s, 1)
+	commit(t, s, 2)
+	if err := s.RewindTo(t.Context(), r1); err != nil {
 		t.Fatal(err)
 	}
 	rec, err := claim(t, l, "b").Load(t.Context())
@@ -159,10 +159,10 @@ func TestNewerFormatIsRefused(t *testing.T) {
 	if err := json.Unmarshal(head, &h); err != nil {
 		t.Fatal(err)
 	}
-	if h["format"] != float64(1) {
-		t.Fatalf("HEAD's format is %v, want 1", h["format"])
+	if h["format"] != float64(2) || h["writer"] == "" {
+		t.Fatalf("HEAD's format is %v, by %v; want 2", h["format"], h["writer"])
 	}
-	h["format"] = 2
+	h["format"], h["writer"] = 3, "9.0.0"
 	newer, err := json.Marshal(h)
 	if err != nil {
 		t.Fatal(err)
@@ -170,11 +170,12 @@ func TestNewerFormatIsRefused(t *testing.T) {
 	if _, err := store.Swap(t.Context(), headKey, newer, v); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Claim(t.Context(), "old"); !errors.Is(err, checkpoint.ErrNewerFormat) {
-		t.Fatalf("Claim: %v, want ErrNewerFormat", err)
+	_, err = l.Claim(t.Context(), "old")
+	if !errors.Is(err, checkpoint.ErrNewerFormat) || !strings.Contains(err.Error(), "9.0.0") {
+		t.Fatalf("Claim: %v, want ErrNewerFormat naming the writer", err)
 	}
-	if errs.CodeOf(func() error { _, err := l.Claim(t.Context(), "old"); return err }()) != errs.ConfigInvalid {
-		t.Error("Claim's error isn't CONFIG_INVALID, so it'd be retried")
+	if errs.CodeOf(err) != errs.NewerVersion {
+		t.Errorf("Claim's error is %s, not NEWER_VERSION", errs.CodeOf(err))
 	}
 	if _, err := l.Latest(t.Context()); !errors.Is(err, checkpoint.ErrNewerFormat) {
 		t.Fatalf("Latest: %v, want ErrNewerFormat", err)
@@ -186,19 +187,94 @@ func TestNewerFormatIsRefused(t *testing.T) {
 	}
 }
 
-func TestHeadFromBeforeFormatsReads(t *testing.T) {
+// A HEAD without a format, or that names a record and not the one before
+// it, isn't one any version wrote.
+func TestMalformedHeadIsRefused(t *testing.T) {
+	for _, head := range []string{
+		`{"generation":3,"owner":"x"}`,
+		`{"format":2,"generation":3,"owner":"x","record":{"epoch":4,"generation":3}}`,
+	} {
+		store := checkpoint.NewMemStore()
+		if _, err := store.Create(t.Context(), headKey, []byte(head)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := newLog(store).Claim(t.Context(), "a"); err == nil || errors.Is(err, checkpoint.ErrNewerFormat) {
+			t.Errorf("Claim over %s: %v", head, err)
+		}
+	}
+}
+
+// A record of a later format, or that requires what this version doesn't
+// know, is refused as newer, and isn't stepped back from as unreadable,
+// even where a field of it no longer decodes as this version has it.
+func TestNewerRecordIsRefused(t *testing.T) {
+	for name, edit := range map[string]func(map[string]any){
+		"format":            func(r map[string]any) { r["format"] = 3 },
+		"requires":          func(r map[string]any) { r["requires"] = []string{"later"} },
+		"format, new shape": func(r map[string]any) { r["format"], r["epoch"] = 3, "two" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := checkpoint.NewMemStore()
+			l := newLog(store)
+			s := claim(t, l, "a")
+			commit(t, s, 1)
+			r2 := commit(t, s, 2)
+			key := "org/pipe/_checkpoints/" + pad(2) + "-g" + pad(1) + ".json"
+			data, _, err := store.Get(t.Context(), key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var raw map[string]any
+			if err := json.Unmarshal(data, &raw); err != nil {
+				t.Fatal(err)
+			}
+			edit(raw)
+			if err := store.Delete(t.Context(), key); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Create(t.Context(), key, must(json.Marshal(raw))); err != nil {
+				t.Fatal(err)
+			}
+			for _, read := range []func() error{
+				func() error { _, err := l.Record(t.Context(), r2.Ref()); return err },
+				func() error { _, err := l.Restorable(t.Context()); return err },
+			} {
+				err := read()
+				if !errors.Is(err, checkpoint.ErrNewerFormat) || errors.Is(err, checkpoint.ErrUnreadable) || errs.CodeOf(err) != errs.NewerVersion {
+					t.Errorf("%v, want NEWER_VERSION and not unreadable", err)
+				}
+			}
+		})
+	}
+}
+
+// A record without a format or key groups isn't one any version wrote.
+func TestRecordWithoutFormatOrKeyGroupsIsUnreadable(t *testing.T) {
 	store := checkpoint.NewMemStore()
-	if _, err := store.Create(t.Context(), headKey, []byte(`{"generation":3,"owner":"x"}`)); err != nil {
-		t.Fatal(err)
+	l := newLog(store)
+	for i, rec := range []string{
+		`{"epoch":1,"generation":1,"key_groups":256,"committables":[null],"created_at":"2026-11-01T00:00:00Z"}`,
+		`{"format":2,"epoch":2,"generation":1,"committables":[null],"created_at":"2026-11-01T00:00:00Z"}`,
+	} {
+		ref := checkpoint.RecordRef{Epoch: uint64(i + 1), Generation: 1}
+		if _, err := store.Create(t.Context(), "org/pipe/_checkpoints/"+pad(ref.Epoch)+"-g"+pad(1)+".json", []byte(rec)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.Record(t.Context(), ref); !errors.Is(err, checkpoint.ErrUnreadable) {
+			t.Errorf("%s: %v, want ErrUnreadable", rec, err)
+		}
 	}
-	s := claim(t, newLog(store), "a")
-	if s.Generation() != 4 {
-		t.Fatalf("generation = %d", s.Generation())
+	s := claim(t, l, "a")
+	if err := s.Commit(t.Context(), &checkpoint.Record{Epoch: 3}); err == nil {
+		t.Error("committed a record without key groups")
 	}
-	data, _, err := store.Get(t.Context(), headKey)
-	if err != nil || !strings.Contains(string(data), `"format":1`) {
-		t.Fatalf("claiming didn't stamp HEAD: %s (%v)", data, err)
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
 	}
+	return v
 }
 
 func TestUnknownOutcomes(t *testing.T) {
@@ -220,7 +296,7 @@ func TestUnknownOutcomes(t *testing.T) {
 			commit(t, s, 1)
 
 			fs.failNext, fs.afterApply = tc.op, tc.afterApply
-			rec := &checkpoint.Record{Epoch: 2}
+			rec := &checkpoint.Record{Epoch: 2, KeyGroups: checkpoint.KeyGroups}
 			err := s.Commit(t.Context(), rec)
 			if tc.wantErr != (err != nil) {
 				t.Fatalf("Commit: err = %v, wantErr %v", err, tc.wantErr)
@@ -276,53 +352,29 @@ func (s ignoresConditions) Create(ctx context.Context, key string, data []byte) 
 	return s.MemStore.Create(ctx, key, data)
 }
 
-func TestRecordsFromBeforeSplitsReadAsOneSplitAndOneCommittable(t *testing.T) {
-	old := `{"epoch":3,"generation":1,"streams":{"a":{"state":"YQ==","complete":true},"b":{"state":"Yg=="}},"staged":"c3Q=","forced":["b"],"created_at":"2026-11-01T00:00:00Z"}`
-	var rec checkpoint.Record
-	if err := json.Unmarshal([]byte(old), &rec); err != nil {
-		t.Fatal(err)
-	}
-	if len(rec.Committables) != 1 || string(rec.Committables[0]) != "st" || rec.KeyGroupCount() != checkpoint.KeyGroups {
-		t.Fatalf("committables %q, key groups %d", rec.Committables, rec.KeyGroupCount())
-	}
-	want := map[string][]checkpoint.SplitState{
-		"a": {{ID: checkpoint.WholeStream, State: []byte("a"), Complete: true}},
-		"b": {{ID: checkpoint.WholeStream, State: []byte("b"), Forced: true}},
-	}
-	for name, w := range want {
-		if got := rec.Splits(name); !reflect.DeepEqual(got, w) {
-			t.Fatalf("%s's splits = %+v, want %+v", name, got, w)
-		}
-	}
-	// Without staged, as a sink that stages nothing wrote them.
-	if err := json.Unmarshal([]byte(`{"epoch":1,"generation":1,"streams":{}}`), &rec); err != nil {
-		t.Fatal(err)
-	}
-	if len(rec.Committables) != 1 || rec.Committables[0] != nil {
-		t.Fatalf("committables %q, want one, empty", rec.Committables)
-	}
-}
-
-func TestSetSplitsKeepsTheWholeStreamInState(t *testing.T) {
+func TestSetSplitsMarksTheStream(t *testing.T) {
 	rec := &checkpoint.Record{Streams: map[string]checkpoint.StreamState{"s": {Rows: 4}}}
-	rec.SetSplits("s", []checkpoint.SplitState{{ID: checkpoint.WholeStream, State: []byte("x"), Complete: true, Reread: true}})
-	if st := rec.Streams["s"]; string(st.State) != "x" || st.Splits != nil || !st.Complete || st.Rows != 4 || !slices.Equal(rec.Reread, []string{"s"}) || len(rec.Forced) != 0 {
+	whole := []checkpoint.SplitState{{ID: checkpoint.WholeStream, State: []byte("x"), Complete: true, Reread: true}}
+	rec.SetSplits("s", whole)
+	if st := rec.Streams["s"]; !reflect.DeepEqual(st.Splits, whole) || !st.Complete || st.Rows != 4 || !slices.Equal(rec.Reread, []string{"s"}) || len(rec.Forced) != 0 {
 		t.Fatalf("stream %+v, forced %v, reread %v", st, rec.Forced, rec.Reread)
 	}
 	splits := []checkpoint.SplitState{{ID: "0", State: []byte("x"), Complete: true}, {ID: "1", Forced: true}}
 	rec.SetSplits("s", splits)
 	st := rec.Streams["s"]
-	if st.State != nil || st.Complete || !reflect.DeepEqual(rec.Splits("s"), splits) || !slices.Equal(rec.Forced, []string{"s"}) || len(rec.Reread) != 0 {
+	if st.Complete || !reflect.DeepEqual(rec.Splits("s"), splits) || !slices.Equal(rec.Forced, []string{"s"}) || len(rec.Reread) != 0 {
 		t.Fatalf("stream %+v, forced %v, reread %v", st, rec.Forced, rec.Reread)
 	}
 	rec.SetSplits("s", []checkpoint.SplitState{{ID: "0", Complete: true}, {ID: "1", Complete: true}})
 	if !rec.Streams["s"].Complete || len(rec.Forced) != 0 {
 		t.Fatalf("stream %+v, forced %v", rec.Streams["s"], rec.Forced)
 	}
+	if rec.Splits("other") != nil {
+		t.Fatal("a stream the record doesn't have has splits")
+	}
 }
 
-// A split's watermark is kept with it, the whole stream's in its stream,
-// and survives the record's JSON.
+// A split's watermark is kept with it, and survives the record's JSON.
 func TestRecordsKeepEachSplitsWatermark(t *testing.T) {
 	wm := func(v int64) *int64 { return &v }
 	rec := &checkpoint.Record{Streams: map[string]checkpoint.StreamState{}}
@@ -336,19 +388,12 @@ func TestRecordsKeepEachSplitsWatermark(t *testing.T) {
 	if err := json.Unmarshal(b, &back); err != nil {
 		t.Fatal(err)
 	}
-	if w := back.Streams["whole"].Watermark; w == nil || *w != 5 {
-		t.Fatalf("the whole stream's watermark is %v in %s", w, b)
-	}
-	if got := back.Splits("whole"); got[0].Watermark == nil || *got[0].Watermark != 5 {
-		t.Fatalf("splits %+v", got)
+	if got := back.Splits("whole"); len(got) != 1 || got[0].Watermark == nil || *got[0].Watermark != 5 {
+		t.Fatalf("splits %+v in %s", got, b)
 	}
 	got := back.Splits("split")
 	if got[0].Watermark == nil || *got[0].Watermark != 7 || got[1].Watermark != nil {
 		t.Fatalf("splits %+v", got)
-	}
-	back.SetSplits("whole", []checkpoint.SplitState{{ID: "0"}, {ID: "1"}})
-	if back.Streams["whole"].Watermark != nil {
-		t.Fatal("splits replacing the whole stream keep its watermark")
 	}
 }
 
@@ -357,23 +402,23 @@ func TestRecordsKeepEachSplitsWatermark(t *testing.T) {
 func TestHeadKnowsTheRecordBefore(t *testing.T) {
 	l := newLog(checkpoint.NewMemStore())
 	s := claim(t, l, "a")
-	if _, known := s.Head().Before(); known {
-		t.Fatal("an empty log's HEAD knows a record before it")
+	if s.Head().Before() != nil || s.Head().Record != nil {
+		t.Fatal("an empty log's HEAD knows a record")
 	}
 	r1 := commit(t, s, 1)
-	if before, known := s.Head().Before(); before != nil || !known {
-		t.Fatalf("after the first record, Before() = %v, %v; want none, known", before, known)
+	if h := s.Head(); h.Before() != nil || !h.First {
+		t.Fatalf("after the first record, HEAD is %+v; want its first", h)
 	}
 	commit(t, s, 2)
 	s = claim(t, l, "b")
-	if before, known := s.Head().Before(); !known || before == nil || *before != r1.Ref() {
-		t.Fatalf("a claim's HEAD says %v, %v before it; want %v", before, known, r1.Ref())
+	if before := s.Head().Before(); before == nil || *before != r1.Ref() {
+		t.Fatalf("a claim's HEAD says %v before it; want %v", before, r1.Ref())
 	}
 	if err := s.RewindTo(t.Context(), r1); err != nil {
 		t.Fatal(err)
 	}
-	if before, known := s.Head().Before(); before != nil || !known {
-		t.Fatalf("rewound to the first record, Before() = %v, %v; want none, known", before, known)
+	if h := s.Head(); h.Before() != nil || !h.First {
+		t.Fatalf("rewound to the first record, HEAD is %+v; want its first", h)
 	}
 }
 

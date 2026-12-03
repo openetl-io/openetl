@@ -12,6 +12,8 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"golang.org/x/mod/module"
+
 	"go.opentelemetry.io/contrib/exporters/autoexport"
 	"go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
@@ -21,6 +23,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+
+	"github.com/openetl-io/openetl/internal/spec"
 )
 
 type Options struct {
@@ -110,6 +114,20 @@ func Version() string {
 		return bi.Main.Version
 	}
 	return "(devel)"
+}
+
+// Release is this build's release, such as 0.1.0, or "dev": a build from
+// an untagged commit has a pseudo-version, which Go stamps from the VCS.
+func Release() string {
+	v := Version()
+	if module.IsPseudoVersion(v) {
+		return "dev"
+	}
+	v = strings.TrimPrefix(v, "v")
+	if !spec.ValidVersion(v) {
+		return "dev"
+	}
+	return v
 }
 
 // Durations of epochs and commits run from milliseconds to many minutes.

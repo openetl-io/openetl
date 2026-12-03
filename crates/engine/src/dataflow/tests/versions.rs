@@ -629,10 +629,10 @@ async fn versions_of_another_layout_start_again() {
     assert_eq!(record(&second, 1), record(&first, 1));
 }
 
-/// Versions whose runs are gone, as after a rollback whose runner, from
-/// before them, restored their record and deleted what it didn't know,
-/// forget them at the lookup that finds one, rather than fail the sync: a
-/// second version keeps its ID, and a third, a read later, gets its own.
+/// Versions whose runs are gone, as after a person deletes one that can't
+/// be read, forget them at the lookup that finds one, rather than fail the
+/// sync: a second version keeps its ID, and a third, a read later, gets its
+/// own.
 #[tokio::test]
 async fn versions_whose_runs_are_gone_forget_them() {
     let dir = tempfile::tempdir().unwrap();

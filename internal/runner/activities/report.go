@@ -112,7 +112,7 @@ func (r *reporter) mirrored(rec *checkpoint.Record, collapsed, held map[string]u
 		req.Progress = append(req.Progress, progressProto(p))
 	}
 	for _, s := range rec.Snapshots {
-		if !slices.Contains(req.Operators, s.Operator) {
+		if !runner.IsVersions(s.Operator) && !slices.Contains(req.Operators, s.Operator) {
 			req.Operators = append(req.Operators, s.Operator)
 		}
 	}

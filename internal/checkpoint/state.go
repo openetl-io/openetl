@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -14,6 +13,8 @@ import (
 // those of earlier generations, and the session's own of epochs up to
 // restored's. It lists all of the pipeline's state, as a record goes on
 // naming a run for any number of generations after the one that wrote it.
+// It deletes none where a record it reads has snapshots with keys this
+// version doesn't know, which may name runs too.
 func (s *Session) pruneState(ctx context.Context, restored *Record, keep int) (deleted int, err error) {
 	prefix := s.log.root + StateDir + "/"
 	keys, err := s.log.store.List(ctx, prefix)
@@ -23,9 +24,12 @@ func (s *Session) pruneState(ctx context.Context, restored *Record, keep int) (d
 	if len(keys) == 0 {
 		return 0, nil
 	}
-	named, err := s.log.namedState(ctx, restored, keep)
+	named, all, err := s.log.namedState(ctx, restored, keep)
 	if err != nil {
 		return 0, fmt.Errorf("checkpoint: prune state: %w", err)
+	}
+	if !all {
+		return 0, nil
 	}
 	gen := s.head.Generation
 	var upto uint64
@@ -54,11 +58,12 @@ func (s *Session) pruneState(ctx context.Context, restored *Record, keep int) (d
 // one that takes a reset does. r itself must read, or nothing is named and
 // what HEAD's fallback restores could go. A record further on that can't
 // read ends the chain, as nothing restores from it or from those before
-// it.
-func (l *Log) namedState(ctx context.Context, r *Record, keep int) (map[string]bool, error) {
-	named := map[string]bool{}
+// it. all is false where a record read may name others: its snapshots have
+// keys this version doesn't know.
+func (l *Log) namedState(ctx context.Context, r *Record, keep int) (named map[string]bool, all bool, err error) {
+	named = map[string]bool{}
 	if r == nil {
-		return named, nil
+		return named, true, nil
 	}
 	start := r.Ref()
 	ref := &start
@@ -68,16 +73,19 @@ func (l *Log) namedState(ctx context.Context, r *Record, keep int) (map[string]b
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		for _, s := range slices.Concat(rec.Snapshots, rec.Versions) {
+		if !rec.namesState() {
+			return named, false, nil
+		}
+		for _, s := range rec.Snapshots {
 			for _, run := range s.Runs {
 				named[run] = true
 			}
 		}
 		ref = rec.Previous
 	}
-	return named, nil
+	return named, true, nil
 }
 
 // parseStateKey is the generation and epoch of a run's name below StateDir:

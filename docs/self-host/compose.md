@@ -297,7 +297,7 @@ Each release has a version, such as `{{version}}`. Its notes on the [releases pa
 
 The new orchestrator resumes existing workflows. Runners stop jobs at a checkpoint before exiting, with up to 2 minutes for a sync or 10 minutes for a stream. Jobs are then placed again and resume from their checkpoints. The Compose file allows runners 11 minutes to stop.
 
-A newer version can write a checkpoint format that older runners cannot read. An older runner refuses that pipeline with `CONFIG_INVALID`. If this occurs after a downgrade, run the affected pipelines with the newer version.
+A checkpoint that a newer version wrote can hold fields that an older runner doesn't know. The older runner keeps them in the checkpoints that it writes. A newer version can also write a checkpoint that a runner must understand to resume from. An older runner refuses that checkpoint, and the attempt fails with `NEWER_VERSION`. The attempt is retried, so a runner of the newer version can take it. If this occurs after a downgrade, run the affected pipelines with the newer version.
 
 ## Back up
 

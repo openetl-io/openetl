@@ -57,8 +57,8 @@ func (p *planner) plan() planSQL {
 func TestPlanningReadsTheRecordedSchemas(t *testing.T) {
 	users := []runner.Stream{{Name: "users", PrimaryKey: []string{"id"}}, {Name: "purchases"}}
 	for _, head := range []string{
-		`{"format":1,"generation":1,"owner":"old","record":{"epoch":2,"generation":1},"first":true}`,
-		`{"format":1,"generation":1,"owner":"old","record":{"epoch":3,"generation":1},"previous":{"epoch":2,"generation":1}}`,
+		`{"format":2,"generation":1,"owner":"old","record":{"epoch":2,"generation":1},"first":true}`,
+		`{"format":2,"generation":1,"owner":"old","record":{"epoch":3,"generation":1},"previous":{"epoch":2,"generation":1}}`,
 	} {
 		store := checkpoint.NewMemStore()
 		put := func(key, data string) {
@@ -68,7 +68,7 @@ func TestPlanningReadsTheRecordedSchemas(t *testing.T) {
 		}
 		put("HEAD", head)
 		put("00000000000000000002-g00000000000000000001.json",
-			`{"epoch":2,"generation":1,"streams":{"users":{"schema":"c2NoZW1h","rows":1},"purchases":{"rows":1}},"key_groups":256,"committables":[null],"created_at":"2026-11-01T00:00:00Z"}`)
+			`{"format":2,"epoch":2,"generation":1,"streams":{"users":{"schema":"c2NoZW1h","rows":1},"purchases":{"rows":1}},"key_groups":256,"committables":[null],"created_at":"2026-11-01T00:00:00Z"}`)
 		pl := plannedEmails(t)
 		a, err := withRestored(pl.engine, checkpoint.NewLog(store, "org", "p"))(t.Context(), emails, users)
 		if err != nil || len(a.Errors) > 0 {
