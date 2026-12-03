@@ -18,6 +18,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 
+	"github.com/openetl-io/openetl/internal/platform/telemetry"
 	"github.com/openetl-io/openetl/internal/store/db"
 )
 
@@ -65,7 +66,9 @@ func (s *Store) Listen(ctx context.Context, channel string, notify func(payload 
 
 // Migrate applies pending migrations, and creates the audit log's
 // partitions for this month and the next and the checkpoint mirror's for
-// today and tomorrow. Concurrent callers wait on a session lock.
+// today and tomorrow. Before it migrates, it refuses a database whose Format
+// is higher than this binary's with a *TooNewError. Concurrent callers wait on
+// a session lock.
 func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.migrate(ctx); err != nil {
 		return err
@@ -78,6 +81,28 @@ func (s *Store) Migrate(ctx context.Context) error {
 }
 
 func (s *Store) migrate(ctx context.Context) error {
+	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig)
+	if err != nil {
+		return fmt.Errorf("store: connect: %w", err)
+	}
+	// Closing the connection lets the lock go.
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext($1))", migrateLock); err != nil {
+		return fmt.Errorf("store: migrate: %w", err)
+	}
+	release := telemetry.Version()
+	// Before the migrations, so that an older binary refuses once they've
+	// started; and after, for a database that had no install table.
+	if err := claimFormat(ctx, conn, release); err != nil {
+		return err
+	}
+	if err := s.up(ctx); err != nil {
+		return err
+	}
+	return claimFormat(ctx, conn, release)
+}
+
+func (s *Store) up(ctx context.Context) error {
 	sqlDB := stdlib.OpenDBFromPool(s.pool)
 	defer func() { _ = sqlDB.Close() }()
 	locker, err := lock.NewPostgresSessionLocker()

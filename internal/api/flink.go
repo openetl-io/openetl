@@ -19,6 +19,7 @@ import (
 	"github.com/openetl-io/openetl/internal/orchestration/contract"
 	"github.com/openetl-io/openetl/internal/spec"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // flinkTarget is a Flink cluster's secret reference outside conf, under the
@@ -97,7 +98,7 @@ func pinFlinkCluster(ctx context.Context, q *db.Queries, org, wsID uuid.UUID, wo
 		return "", err
 	}
 	var cs apiv1.FlinkClusterSpec
-	if err := protojson.Unmarshal(c.Spec, &cs); err != nil {
+	if err := stored.Unmarshal(c.Spec, &cs); err != nil {
 		return "", err
 	}
 	a := p.GetFlinkAccess()
@@ -131,7 +132,7 @@ func toFlinkCluster(ws string, r db.FlinkCluster, usedBy []string) (*apiv1.Flink
 		Name: resourceName(ws, "flinkClusters", r.Name), Spec: &apiv1.FlinkClusterSpec{}, Version: r.Version, Etag: etag(r.Revision),
 		CreateTime: timestamppb.New(r.CreateTime), UpdateTime: timestamppb.New(r.UpdateTime), UsedBy: usedBy,
 	}
-	return c, protojson.Unmarshal(r.Spec, c.Spec)
+	return c, stored.Unmarshal(r.Spec, c.Spec)
 }
 
 func (s *Server) GetFlinkCluster(ctx context.Context, req *connect.Request[apiv1.GetFlinkClusterRequest]) (*connect.Response[apiv1.GetFlinkClusterResponse], error) {
@@ -248,7 +249,7 @@ func (s *Server) pinnedFlinkClusters(ctx context.Context, wsID, pipeline uuid.UU
 
 func (s *Server) pinFlinkCluster(ctx context.Context, wsID uuid.UUID, name, version string, spec []byte, secrets []string) (*dataplanev1.PinnedFlinkCluster, error) {
 	p := &dataplanev1.PinnedFlinkCluster{Version: version, Spec: &apiv1.FlinkClusterSpec{}}
-	if err := protojson.Unmarshal(spec, p.Spec); err != nil {
+	if err := stored.Unmarshal(spec, p.Spec); err != nil {
 		return nil, err
 	}
 	what := "Flink cluster " + name

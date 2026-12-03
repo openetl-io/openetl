@@ -1,6 +1,7 @@
 package connectorpkg
 
 import (
+	"bytes"
 	"io"
 	"log"
 	"maps"
@@ -13,9 +14,11 @@ import (
 	ggcr "github.com/google/go-containerregistry/pkg/registry"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2"
+	"oras.land/oras-go/v2/content"
 
 	"github.com/openetl-io/openetl/internal/connectorhost"
 	"github.com/openetl-io/openetl/internal/oci"
+	"github.com/openetl-io/openetl/internal/spec"
 )
 
 func TestCheckArtifact(t *testing.T) {
@@ -127,6 +130,24 @@ func TestCheckArtifact(t *testing.T) {
 		return oci.ArtifactType
 	}), CheckAnnotations, `annotation org.opencontainers.image.title is "Not files"; the metadata says "Files"`)
 	want(repo.At("other-title"), CheckName, "the tag is other-title")
+
+	// validate refuses a key this version doesn't know, which a platform
+	// reading the package skips.
+	pulled, err := c.Pull(t.Context(), repo.At("2.0.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := bytes.Replace(pulled.Descriptor, []byte(`"kind":"Connector",`), []byte(`"kind":"Connector","later":1,`), 1)
+	if _, err := spec.Parse(later); err != nil || bytes.Equal(later, pulled.Descriptor) {
+		t.Fatalf("a platform reads %s: %v", later, err)
+	}
+	want(repack("later-key", func(cfg *ocispec.Descriptor, _ *[]ocispec.Descriptor, _ map[string]string) string {
+		*cfg = content.NewDescriptorFromBytes(oci.MediaTypeDescriptor, later)
+		if err := rr.Push(t.Context(), *cfg, bytes.NewReader(later)); err != nil {
+			t.Fatal(err)
+		}
+		return oci.ArtifactType
+	}), CheckDescriptor, "field later not found")
 
 	// The index lists another owner's package, then a lower version.
 	ir, err := c.Repository(oci.Index(ns))

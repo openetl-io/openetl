@@ -7,7 +7,9 @@ A connector package's version: its metadata, and each role's runtime and spec. `
 
 `openetl connector apply` applies a descriptor to the org, from a file or by a package version's reference, and runners fetch each role's executable or image from what it names. `openetl connector schema descriptor` prints its JSON Schema.
 
-This page is generated from [`internal/spec/connector.schema.json`](../../internal/spec/connector.schema.json). A field that isn't listed is refused, unless its section says other fields are allowed.
+A descriptor can come from a later release than the OpenETL that reads it. OpenETL skips a field it does not know, and stores the descriptor whole. It keeps a role it cannot use, such as a role or a value it does not know: the catalog lists that role, and a source or destination that uses it fails with the reason. OpenETL reads each role's `requires` first, so a role that needs a later release says so. [Package and publish a connector](../build-connectors/publish.md#how-a-release-reads-a-later-package) has more.
+
+This page is generated from [`internal/spec/connector.schema.json`](../../internal/spec/connector.schema.json). `openetl connector package`, `publish` and `validate --artifact` refuse a field that isn't listed, unless its section says other fields are allowed.
 
 ## Top-level fields
 

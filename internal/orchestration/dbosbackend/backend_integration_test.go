@@ -637,3 +637,47 @@ func TestFinishedWorkflowsAreCollected(t *testing.T) {
 		t.Errorf("left %v", rows)
 	}
 }
+
+// The openetl schema records its version. An orchestrator starts on a schema
+// with a newer binary's steps of its own format, and refuses a newer format.
+func TestSchemaVersion(t *testing.T) {
+	ctx := t.Context()
+	_, o := open(t)
+	conn, err := pgx.Connect(ctx, o.DatabaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	read := func() (version, format int, formatRelease string) {
+		t.Helper()
+		if err := conn.QueryRow(ctx, "SELECT version, format, format_release FROM openetl.schema_version").Scan(&version, &format, &formatRelease); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if v, f, _ := read(); v != dbosbackend.SchemaVersion || f != dbosbackend.SchemaFormat {
+		t.Fatalf("version %d, format %d", v, f)
+	}
+
+	if _, err := conn.Exec(ctx, "UPDATE openetl.schema_version SET version = version + 5"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := dbosbackend.Open(ctx, o)
+	if err != nil {
+		t.Fatalf("after a newer binary's steps: %v", err)
+	}
+	b.Close()
+	if v, _, _ := read(); v != dbosbackend.SchemaVersion+5 {
+		t.Errorf("version %d after an older binary opened it", v)
+	}
+
+	if _, err := conn.Exec(ctx, "UPDATE openetl.schema_version SET format = format + 1, format_release = 'v9.1.0'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbosbackend.Open(ctx, o); err == nil || !strings.Contains(err.Error(), "Upgrade openetld to v9.1.0 or later") {
+		t.Fatalf("against a newer format: %v", err)
+	}
+	if v, f, r := read(); v != dbosbackend.SchemaVersion+5 || f != dbosbackend.SchemaFormat+1 || r != "v9.1.0" {
+		t.Errorf("after refusing: version %d, format %d, set by %s", v, f, r)
+	}
+}

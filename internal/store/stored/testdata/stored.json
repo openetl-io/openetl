@@ -1,0 +1,800 @@
+{
+  "columns": {
+    "checkpoint_mirror.operator_stats[]": "openetl.api.v1.OperatorStats",
+    "checkpoint_mirror.usage": "openetl.api.v1.Usage",
+    "destination_versions.spec": "openetl.api.v1.ConnectorConfig",
+    "destinations.spec": "openetl.api.v1.ConnectorConfig",
+    "dispatches.worker_target": "openetl.dataplane.v1.WorkerTarget",
+    "flink_cluster_versions.spec": "openetl.api.v1.FlinkClusterSpec",
+    "flink_clusters.spec": "openetl.api.v1.FlinkClusterSpec",
+    "holds.cause": "openetl.api.v1.HoldCause",
+    "pipeline_overrides.value": "google.protobuf.Duration",
+    "pipeline_versions.spec": "openetl.api.v1.PipelineSpec",
+    "pipeline_versions.sql_plan": "openetl.api.v1.SqlPlan",
+    "source_catalogs.catalog": "openetl.api.v1.Catalog",
+    "source_versions.spec": "openetl.api.v1.ConnectorConfig",
+    "sources.spec": "openetl.api.v1.ConnectorConfig",
+    "spark_cluster_versions.spec": "openetl.api.v1.SparkClusterSpec",
+    "spark_clusters.spec": "openetl.api.v1.SparkClusterSpec",
+    "teardowns.spec": "openetl.api.v1.ConnectorConfig",
+    "webhooks.spec": "openetl.api.v1.WebhookSpec"
+  },
+  "enums": {
+    "google.protobuf.NullValue": [
+      "NULL_VALUE"
+    ],
+    "openetl.api.v1.ColumnType": [
+      "COLUMN_TYPE_UNSPECIFIED",
+      "COLUMN_TYPE_STRING",
+      "COLUMN_TYPE_FLOAT64"
+    ],
+    "openetl.api.v1.CommitScope": [
+      "COMMIT_SCOPE_UNSPECIFIED",
+      "COMMIT_SCOPE_PIPELINE",
+      "COMMIT_SCOPE_STREAM"
+    ],
+    "openetl.api.v1.DbtCommand": [
+      "DBT_COMMAND_UNSPECIFIED",
+      "DBT_COMMAND_BUILD",
+      "DBT_COMMAND_RUN",
+      "DBT_COMMAND_TEST"
+    ],
+    "openetl.api.v1.DeleteMode": [
+      "DELETE_MODE_UNSPECIFIED",
+      "DELETE_MODE_SOFT",
+      "DELETE_MODE_HARD"
+    ],
+    "openetl.api.v1.DeliveryLevel": [
+      "DELIVERY_LEVEL_UNSPECIFIED",
+      "DELIVERY_LEVEL_AT_LEAST_ONCE",
+      "DELIVERY_LEVEL_EFFECTIVELY_ONCE",
+      "DELIVERY_LEVEL_EXACTLY_ONCE",
+      "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN"
+    ],
+    "openetl.api.v1.HealMode": [
+      "HEAL_MODE_UNSPECIFIED",
+      "HEAL_MODE_OFF",
+      "HEAL_MODE_SUGGEST",
+      "HEAL_MODE_AUTO_SAFE",
+      "HEAL_MODE_AUTO"
+    ],
+    "openetl.api.v1.HeldMode": [
+      "HELD_MODE_UNSPECIFIED",
+      "HELD_MODE_NULL",
+      "HELD_MODE_VALUE",
+      "HELD_MODE_LAST"
+    ],
+    "openetl.api.v1.HoldCause.Kind": [
+      "KIND_UNSPECIFIED",
+      "KIND_POLICY",
+      "KIND_REFUSED",
+      "KIND_FIXED",
+      "KIND_COLUMN_LIMIT",
+      "KIND_GROUP",
+      "KIND_VALUE"
+    ],
+    "openetl.api.v1.Infinity": [
+      "INFINITY_UNSPECIFIED",
+      "INFINITY_CLAMP",
+      "INFINITY_UNFIT"
+    ],
+    "openetl.api.v1.Naming": [
+      "NAMING_UNSPECIFIED",
+      "NAMING_NORMALIZED",
+      "NAMING_SOURCE"
+    ],
+    "openetl.api.v1.Passthrough": [
+      "PASSTHROUGH_UNSPECIFIED",
+      "PASSTHROUGH_ALL",
+      "PASSTHROUGH_NONE"
+    ],
+    "openetl.api.v1.PipelineMode": [
+      "PIPELINE_MODE_UNSPECIFIED",
+      "PIPELINE_MODE_SCHEDULED",
+      "PIPELINE_MODE_CONTINUOUS"
+    ],
+    "openetl.api.v1.Replay": [
+      "REPLAY_UNSPECIFIED",
+      "REPLAY_EXACT",
+      "REPLAY_SUPERSET"
+    ],
+    "openetl.api.v1.SchemaPolicy": [
+      "SCHEMA_POLICY_UNSPECIFIED",
+      "SCHEMA_POLICY_ALLOW_ALL",
+      "SCHEMA_POLICY_ALLOW_COLUMNS",
+      "SCHEMA_POLICY_BLOCK",
+      "SCHEMA_POLICY_IGNORE_NEW"
+    ],
+    "openetl.api.v1.SyncMode": [
+      "SYNC_MODE_UNSPECIFIED",
+      "SYNC_MODE_FULL_REFRESH",
+      "SYNC_MODE_INCREMENTAL",
+      "SYNC_MODE_CDC",
+      "SYNC_MODE_STREAM"
+    ],
+    "openetl.api.v1.TimestampUnit": [
+      "TIMESTAMP_UNIT_UNSPECIFIED",
+      "TIMESTAMP_UNIT_MICROSECOND",
+      "TIMESTAMP_UNIT_NANOSECOND"
+    ],
+    "openetl.api.v1.TypeChanges": [
+      "TYPE_CHANGES_UNSPECIFIED",
+      "TYPE_CHANGES_REFUSE",
+      "TYPE_CHANGES_ALLOW"
+    ],
+    "openetl.api.v1.UnfitValues": [
+      "UNFIT_VALUES_UNSPECIFIED",
+      "UNFIT_VALUES_QUARANTINE",
+      "UNFIT_VALUES_HOLD"
+    ],
+    "openetl.api.v1.WriteMode": [
+      "WRITE_MODE_UNSPECIFIED",
+      "WRITE_MODE_APPEND",
+      "WRITE_MODE_OVERWRITE",
+      "WRITE_MODE_MERGE"
+    ]
+  },
+  "examples": {
+    "google.protobuf.Duration": "90s",
+    "openetl.api.v1.Catalog": {
+      "discoverTime": "2026-01-01T00:00:00Z",
+      "streams": [
+        {
+          "columns": [
+            {
+              "name": "name",
+              "nullable": true,
+              "type": "type"
+            }
+          ],
+          "cursorField": "cursor_field",
+          "name": "name",
+          "primaryKey": [
+            "primary_key"
+          ],
+          "replay": "REPLAY_SUPERSET",
+          "splitsByKey": true,
+          "syncModes": [
+            "SYNC_MODE_STREAM"
+          ]
+        }
+      ],
+      "version": "version"
+    },
+    "openetl.api.v1.ConnectorConfig": {
+      "aws": {
+        "externalId": "external_id",
+        "role": "role"
+      },
+      "config": {
+        "key": "value"
+      },
+      "connector": "connector"
+    },
+    "openetl.api.v1.FlinkClusterSpec": {
+      "conf": {
+        "key": "value"
+      },
+      "kubernetes": {
+        "image": "image",
+        "jobManager": {
+          "cpu": 1.5,
+          "memory": "memory"
+        },
+        "kubeconfig": "value",
+        "namespace": "namespace",
+        "serviceAccount": "service_account",
+        "taskManager": {
+          "cpu": 1.5,
+          "memory": "memory"
+        }
+      }
+    },
+    "openetl.api.v1.HoldCause": {
+      "fix": "fix",
+      "from": "from",
+      "fromType": "from_type",
+      "kind": "KIND_VALUE",
+      "policy": "policy",
+      "refusal": "refusal",
+      "sourceColumn": "source_column",
+      "to": "to",
+      "toType": "to_type",
+      "value": "value",
+      "with": "with"
+    },
+    "openetl.api.v1.OperatorStats": {
+      "barrierRequests": {
+        "bytes": "2",
+        "count": "1"
+      },
+      "checkpointBytes": "17",
+      "deletes": "5",
+      "diskReads": {
+        "bytes": "2",
+        "count": "1"
+      },
+      "endOfInput": true,
+      "inserts": "3",
+      "lateRows": "6",
+      "memoryBytes": "10",
+      "mergeReadRequests": {
+        "bytes": "2",
+        "count": "1"
+      },
+      "mergeWriteRequests": {
+        "bytes": "2",
+        "count": "1"
+      },
+      "operator": "operator",
+      "readRequests": {
+        "bytes": "2",
+        "count": "1"
+      },
+      "repeats": "19",
+      "restoreRequests": {
+        "bytes": "2",
+        "count": "1"
+      },
+      "rowsIn": "2",
+      "storedBytes": "11",
+      "updates": "4",
+      "watermark": "2026-01-01T00:00:00Z",
+      "windows": "7"
+    },
+    "openetl.api.v1.PipelineSpec": {
+      "dataPlane": "data_plane",
+      "delivery": {
+        "commit": {
+          "interval": "90s",
+          "maxBytes": "2",
+          "scope": "COMMIT_SCOPE_STREAM"
+        },
+        "require": "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+        "resumePointTimeout": "90s"
+      },
+      "destination": {
+        "deletes": "DELETE_MODE_HARD",
+        "namespace": "namespace",
+        "naming": "NAMING_SOURCE",
+        "ref": "ref",
+        "tables": {
+          "key": "value"
+        },
+        "typeChanges": "TYPE_CHANGES_ALLOW",
+        "write": "WRITE_MODE_MERGE"
+      },
+      "flinkAccess": {
+        "emrRole": "emr_role",
+        "keys": {
+          "key": "value"
+        }
+      },
+      "heal": {
+        "mode": "HEAL_MODE_AUTO"
+      },
+      "mode": "PIPELINE_MODE_CONTINUOUS",
+      "postSync": [
+        {
+          "dbt": {
+            "command": "DBT_COMMAND_TEST",
+            "exclude": "exclude",
+            "project": "project",
+            "schema": "schema",
+            "select": "select"
+          }
+        }
+      ],
+      "quarantine": {
+        "retention": "90s"
+      },
+      "resources": {
+        "finishWithin": "90s",
+        "max": {
+          "cpuMillis": "2",
+          "memoryBytes": "3",
+          "preset": "preset"
+        },
+        "min": {
+          "cpuMillis": "2",
+          "memoryBytes": "3",
+          "preset": "preset"
+        },
+        "pool": "pool",
+        "size": {
+          "cpuMillis": "2",
+          "memoryBytes": "3",
+          "preset": "preset"
+        },
+        "workers": 6
+      },
+      "schedule": {
+        "every": "90s",
+        "jitter": "90s"
+      },
+      "schemaPolicy": "SCHEMA_POLICY_IGNORE_NEW",
+      "source": {
+        "ref": "ref",
+        "streams": [
+          {
+            "collapse": true,
+            "columns": {
+              "key": {
+                "held": {
+                  "mode": "HELD_MODE_LAST",
+                  "value": "value"
+                },
+                "type": "COLUMN_TYPE_FLOAT64"
+              }
+            },
+            "cursor": "cursor",
+            "dedupe": {
+              "retention": "90s",
+              "unbounded": true
+            },
+            "eventTime": "event_time",
+            "groups": [
+              {
+                "columns": [
+                  "columns"
+                ]
+              }
+            ],
+            "held": {
+              "mode": "HELD_MODE_LAST",
+              "value": "value"
+            },
+            "name": "name",
+            "require": "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+            "sync": "SYNC_MODE_STREAM",
+            "timestamps": "TIMESTAMP_UNIT_NANOSECOND",
+            "typeChanges": "TYPE_CHANGES_ALLOW",
+            "unfitValues": "UNFIT_VALUES_HOLD",
+            "volatileColumns": [
+              "volatile_columns"
+            ],
+            "watermark": {
+              "delay": "90s",
+              "lateness": "90s"
+            }
+          }
+        ]
+      },
+      "sparkAccess": {
+        "emrRole": "emr_role",
+        "keys": {
+          "key": "value"
+        }
+      },
+      "transform": {
+        "spark": {
+          "cluster": "cluster",
+          "code": {
+            "jar": "jar",
+            "mainClass": "main_class",
+            "sha256": "sha256"
+          },
+          "conf": {
+            "key": "value"
+          },
+          "outputs": [
+            {
+              "name": "name",
+              "primaryKey": [
+                "primary_key"
+              ],
+              "require": "DELIVERY_LEVEL_EXACTLY_ONCE_WITHIN",
+              "write": "WRITE_MODE_MERGE"
+            }
+          ]
+        }
+      },
+      "types": {
+        "infinity": "INFINITY_UNFIT"
+      }
+    },
+    "openetl.api.v1.SparkClusterSpec": {
+      "submit": {
+        "conf": {
+          "key": "value"
+        },
+        "master": "master",
+        "ui": "ui"
+      }
+    },
+    "openetl.api.v1.SqlPlan": {
+      "dropped": [
+        "dropped"
+      ],
+      "operators": [
+        "operators"
+      ],
+      "outputs": [
+        {
+          "arrowSchema": "YXJyb3dfc2NoZW1h",
+          "columns": [
+            {
+              "name": "name",
+              "nullable": true,
+              "source": "source",
+              "type": "type"
+            }
+          ],
+          "name": "name",
+          "operator": "operator",
+          "primaryKey": [
+            "primary_key"
+          ]
+        }
+      ]
+    },
+    "openetl.api.v1.Usage": {
+      "cpuSeconds": 1.5,
+      "peakMemoryBytes": "2",
+      "runnerCpuSeconds": 1.5,
+      "runnerMemoryBytes": "4",
+      "seconds": 1.5
+    },
+    "openetl.api.v1.WebhookSpec": {
+      "events": [
+        "events"
+      ],
+      "pipelines": [
+        "pipelines"
+      ],
+      "secrets": [
+        "secrets"
+      ],
+      "url": "url"
+    },
+    "openetl.dataplane.v1.WorkerTarget": {
+      "address": "address",
+      "certificate": "Y2VydGlmaWNhdGU=",
+      "generation": "4",
+      "owner": "owner",
+      "token": "token",
+      "worker": 5
+    }
+  },
+  "messages": {
+    "google.protobuf.Duration": {
+      "nanos": "int32",
+      "seconds": "int64"
+    },
+    "google.protobuf.ListValue": {
+      "values": "repeated google.protobuf.Value"
+    },
+    "google.protobuf.Struct": {
+      "fields": "map\u003cstring, google.protobuf.Value\u003e"
+    },
+    "google.protobuf.Timestamp": {
+      "nanos": "int32",
+      "seconds": "int64"
+    },
+    "google.protobuf.Value": {
+      "boolValue": "bool",
+      "listValue": "google.protobuf.ListValue",
+      "nullValue": "google.protobuf.NullValue",
+      "numberValue": "double",
+      "stringValue": "string",
+      "structValue": "google.protobuf.Struct"
+    },
+    "openetl.api.v1.AWSAccess": {
+      "externalId": "string",
+      "role": "string"
+    },
+    "openetl.api.v1.Catalog": {
+      "discoverTime": "google.protobuf.Timestamp",
+      "streams": "repeated openetl.api.v1.CatalogStream",
+      "version": "string"
+    },
+    "openetl.api.v1.CatalogColumn": {
+      "name": "string",
+      "nullable": "bool",
+      "type": "string"
+    },
+    "openetl.api.v1.CatalogStream": {
+      "columns": "repeated openetl.api.v1.CatalogColumn",
+      "cursorField": "string",
+      "name": "string",
+      "primaryKey": "repeated string",
+      "replay": "openetl.api.v1.Replay",
+      "splitsByKey": "bool",
+      "syncModes": "repeated openetl.api.v1.SyncMode"
+    },
+    "openetl.api.v1.ColumnGroup": {
+      "columns": "repeated string"
+    },
+    "openetl.api.v1.Commit": {
+      "interval": "google.protobuf.Duration",
+      "maxBytes": "int64",
+      "scope": "openetl.api.v1.CommitScope"
+    },
+    "openetl.api.v1.ConnectorConfig": {
+      "aws": "openetl.api.v1.AWSAccess",
+      "config": "google.protobuf.Struct",
+      "connector": "string"
+    },
+    "openetl.api.v1.DbtStep": {
+      "command": "openetl.api.v1.DbtCommand",
+      "exclude": "string",
+      "project": "string",
+      "schema": "string",
+      "select": "string"
+    },
+    "openetl.api.v1.Dedupe": {
+      "retention": "google.protobuf.Duration",
+      "unbounded": "bool"
+    },
+    "openetl.api.v1.Delivery": {
+      "commit": "openetl.api.v1.Commit",
+      "require": "openetl.api.v1.DeliveryLevel",
+      "resumePointTimeout": "google.protobuf.Duration"
+    },
+    "openetl.api.v1.DiskReads": {
+      "bytes": "uint64",
+      "count": "uint64"
+    },
+    "openetl.api.v1.FlinkAccess": {
+      "emrRole": "string",
+      "keys": "google.protobuf.Struct"
+    },
+    "openetl.api.v1.FlinkClusterSpec": {
+      "conf": "google.protobuf.Struct",
+      "emr": "openetl.api.v1.FlinkEmr",
+      "kubernetes": "openetl.api.v1.FlinkKubernetes",
+      "rest": "openetl.api.v1.FlinkRest"
+    },
+    "openetl.api.v1.FlinkCode": {
+      "jar": "string",
+      "mainClass": "string",
+      "sha256": "string"
+    },
+    "openetl.api.v1.FlinkEmr": {
+      "clusterId": "string",
+      "clusterName": "string",
+      "region": "string"
+    },
+    "openetl.api.v1.FlinkKubernetes": {
+      "image": "string",
+      "jobManager": "openetl.api.v1.FlinkResources",
+      "kubeconfig": "google.protobuf.Value",
+      "namespace": "string",
+      "serviceAccount": "string",
+      "taskManager": "openetl.api.v1.FlinkResources"
+    },
+    "openetl.api.v1.FlinkResources": {
+      "cpu": "double",
+      "memory": "string"
+    },
+    "openetl.api.v1.FlinkRest": {
+      "auth": "google.protobuf.Value",
+      "url": "string"
+    },
+    "openetl.api.v1.FlinkTransform": {
+      "cluster": "string",
+      "code": "openetl.api.v1.FlinkCode",
+      "conf": "map\u003cstring, string\u003e",
+      "outputs": "repeated openetl.api.v1.TransformOutput",
+      "parallelism": "int32"
+    },
+    "openetl.api.v1.Heal": {
+      "mode": "openetl.api.v1.HealMode"
+    },
+    "openetl.api.v1.Held": {
+      "mode": "openetl.api.v1.HeldMode",
+      "value": "string"
+    },
+    "openetl.api.v1.HoldCause": {
+      "fix": "string",
+      "from": "string",
+      "fromType": "string",
+      "kind": "openetl.api.v1.HoldCause.Kind",
+      "policy": "string",
+      "refusal": "string",
+      "sourceColumn": "string",
+      "to": "string",
+      "toType": "string",
+      "value": "string",
+      "with": "string"
+    },
+    "openetl.api.v1.JobResources": {
+      "finishWithin": "google.protobuf.Duration",
+      "max": "openetl.api.v1.JobSize",
+      "min": "openetl.api.v1.JobSize",
+      "pool": "string",
+      "size": "openetl.api.v1.JobSize",
+      "workers": "uint32"
+    },
+    "openetl.api.v1.JobSize": {
+      "cpuMillis": "int64",
+      "memoryBytes": "int64",
+      "preset": "string"
+    },
+    "openetl.api.v1.OperatorStats": {
+      "barrierRequests": "openetl.api.v1.StateRequests",
+      "checkpointBytes": "uint64",
+      "deletes": "uint64",
+      "diskReads": "openetl.api.v1.DiskReads",
+      "endOfInput": "bool",
+      "inserts": "uint64",
+      "lateRows": "uint64",
+      "memoryBytes": "uint64",
+      "mergeReadRequests": "openetl.api.v1.StateRequests",
+      "mergeWriteRequests": "openetl.api.v1.StateRequests",
+      "operator": "string",
+      "readRequests": "openetl.api.v1.StateRequests",
+      "repeats": "uint64",
+      "restoreRequests": "openetl.api.v1.StateRequests",
+      "rowsIn": "uint64",
+      "storedBytes": "uint64",
+      "updates": "uint64",
+      "watermark": "google.protobuf.Timestamp",
+      "windows": "int64"
+    },
+    "openetl.api.v1.PipelineColumn": {
+      "held": "openetl.api.v1.Held",
+      "type": "openetl.api.v1.ColumnType"
+    },
+    "openetl.api.v1.PipelineDestination": {
+      "deletes": "openetl.api.v1.DeleteMode",
+      "namespace": "string",
+      "naming": "openetl.api.v1.Naming",
+      "ref": "string",
+      "tables": "map\u003cstring, string\u003e",
+      "typeChanges": "openetl.api.v1.TypeChanges",
+      "write": "openetl.api.v1.WriteMode"
+    },
+    "openetl.api.v1.PipelineSource": {
+      "ref": "string",
+      "streams": "repeated openetl.api.v1.PipelineStream"
+    },
+    "openetl.api.v1.PipelineSpec": {
+      "dataPlane": "string",
+      "delivery": "openetl.api.v1.Delivery",
+      "destination": "openetl.api.v1.PipelineDestination",
+      "flinkAccess": "openetl.api.v1.FlinkAccess",
+      "heal": "openetl.api.v1.Heal",
+      "mode": "openetl.api.v1.PipelineMode",
+      "postSync": "repeated openetl.api.v1.PostSyncStep",
+      "quarantine": "openetl.api.v1.Quarantine",
+      "resources": "openetl.api.v1.JobResources",
+      "schedule": "openetl.api.v1.Schedule",
+      "schemaPolicy": "openetl.api.v1.SchemaPolicy",
+      "source": "openetl.api.v1.PipelineSource",
+      "sparkAccess": "openetl.api.v1.SparkAccess",
+      "transform": "openetl.api.v1.Transform",
+      "types": "openetl.api.v1.Types"
+    },
+    "openetl.api.v1.PipelineStream": {
+      "collapse": "bool",
+      "columns": "map\u003cstring, openetl.api.v1.PipelineColumn\u003e",
+      "cursor": "string",
+      "dedupe": "openetl.api.v1.Dedupe",
+      "eventTime": "string",
+      "groups": "repeated openetl.api.v1.ColumnGroup",
+      "held": "openetl.api.v1.Held",
+      "name": "string",
+      "require": "openetl.api.v1.DeliveryLevel",
+      "sync": "openetl.api.v1.SyncMode",
+      "timestamps": "openetl.api.v1.TimestampUnit",
+      "typeChanges": "openetl.api.v1.TypeChanges",
+      "unfitValues": "openetl.api.v1.UnfitValues",
+      "volatileColumns": "repeated string",
+      "watermark": "openetl.api.v1.Watermark"
+    },
+    "openetl.api.v1.PostSyncStep": {
+      "dbt": "openetl.api.v1.DbtStep",
+      "spark": "openetl.api.v1.SparkStep"
+    },
+    "openetl.api.v1.Quarantine": {
+      "retention": "google.protobuf.Duration"
+    },
+    "openetl.api.v1.Schedule": {
+      "cron": "string",
+      "every": "google.protobuf.Duration",
+      "jitter": "google.protobuf.Duration"
+    },
+    "openetl.api.v1.SchemaColumn": {
+      "name": "string",
+      "nullable": "bool",
+      "source": "string",
+      "type": "string"
+    },
+    "openetl.api.v1.SparkAccess": {
+      "emrRole": "string",
+      "keys": "google.protobuf.Struct"
+    },
+    "openetl.api.v1.SparkClusterSpec": {
+      "emr": "openetl.api.v1.SparkEmr",
+      "submit": "openetl.api.v1.SparkSubmit"
+    },
+    "openetl.api.v1.SparkCode": {
+      "jar": "string",
+      "mainClass": "string",
+      "python": "string",
+      "sha256": "string"
+    },
+    "openetl.api.v1.SparkEmr": {
+      "clusterId": "string",
+      "clusterName": "string",
+      "region": "string"
+    },
+    "openetl.api.v1.SparkStep": {
+      "args": "repeated string",
+      "cluster": "string",
+      "code": "openetl.api.v1.SparkCode",
+      "conf": "map\u003cstring, string\u003e"
+    },
+    "openetl.api.v1.SparkSubmit": {
+      "conf": "google.protobuf.Struct",
+      "master": "string",
+      "ui": "string"
+    },
+    "openetl.api.v1.SparkTransform": {
+      "cluster": "string",
+      "code": "openetl.api.v1.SparkCode",
+      "conf": "map\u003cstring, string\u003e",
+      "outputs": "repeated openetl.api.v1.TransformOutput"
+    },
+    "openetl.api.v1.SqlOutput": {
+      "arrowSchema": "bytes",
+      "columns": "repeated openetl.api.v1.SchemaColumn",
+      "name": "string",
+      "operator": "string",
+      "primaryKey": "repeated string"
+    },
+    "openetl.api.v1.SqlPlan": {
+      "dropped": "repeated string",
+      "operators": "repeated string",
+      "outputs": "repeated openetl.api.v1.SqlOutput"
+    },
+    "openetl.api.v1.SqlTransform": {
+      "passthrough": "openetl.api.v1.Passthrough",
+      "sql": "string"
+    },
+    "openetl.api.v1.StateRequests": {
+      "bytes": "uint64",
+      "count": "uint64"
+    },
+    "openetl.api.v1.Transform": {
+      "flink": "openetl.api.v1.FlinkTransform",
+      "spark": "openetl.api.v1.SparkTransform",
+      "sql": "openetl.api.v1.SqlTransform"
+    },
+    "openetl.api.v1.TransformOutput": {
+      "name": "string",
+      "primaryKey": "repeated string",
+      "require": "openetl.api.v1.DeliveryLevel",
+      "write": "openetl.api.v1.WriteMode"
+    },
+    "openetl.api.v1.Types": {
+      "infinity": "openetl.api.v1.Infinity"
+    },
+    "openetl.api.v1.Usage": {
+      "cpuSeconds": "double",
+      "peakMemoryBytes": "int64",
+      "runnerCpuSeconds": "double",
+      "runnerMemoryBytes": "int64",
+      "seconds": "double"
+    },
+    "openetl.api.v1.Watermark": {
+      "delay": "google.protobuf.Duration",
+      "lateness": "google.protobuf.Duration"
+    },
+    "openetl.api.v1.WebhookSpec": {
+      "events": "repeated string",
+      "pipelines": "repeated string",
+      "secrets": "repeated string",
+      "url": "string"
+    },
+    "openetl.dataplane.v1.WorkerTarget": {
+      "address": "string",
+      "certificate": "bytes",
+      "generation": "uint64",
+      "owner": "string",
+      "token": "string",
+      "worker": "uint32"
+    }
+  }
+}

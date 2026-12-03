@@ -26,6 +26,7 @@ import (
 	"github.com/openetl-io/openetl/internal/spec"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 var errValidateOnly = errors.New("validate only")
@@ -314,7 +315,11 @@ func (s *Server) applyOne(ctx context.Context, q *db.Queries, doc *spec.Document
 }
 
 // digest hashes m and extra; empty extras leave the digest as it was
-// without them.
+// without them. Versions are digests, stored and compared with the next
+// apply's, so a document must keep its digest: a field added to a spec stays
+// unset, and so out of the encoding, when the document doesn't set it. A
+// default the parser filled in for it would give every existing document a
+// new version. testdata/wire/versions.json pins documents' digests.
 func digest(m proto.Message, extra ...string) (string, error) {
 	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
 	if err != nil {
@@ -679,7 +684,7 @@ func (s *Server) repin(ctx context.Context, q *db.Queries, ch *changes) ([]*apiv
 		}
 		name := resourceName(r.Workspace, "pipelines", r.Name)
 		var p apiv1.PipelineSpec
-		if err := protojson.Unmarshal(r.Spec, &p); err != nil {
+		if err := stored.Unmarshal(r.Spec, &p); err != nil {
 			return nil, err
 		}
 		v, err := s.pin(ctx, q, &p, r.WorkspaceID, r.Workspace)

@@ -397,7 +397,7 @@ func (s *Server) checkRunners(ctx context.Context, q *db.Queries, v *pinned) (pr
 			return nil, nil, err
 		}
 		role := ver.Roles[r.role]
-		if role == nil {
+		if role == nil || role.Unsupported != nil {
 			continue
 		}
 		var why []string

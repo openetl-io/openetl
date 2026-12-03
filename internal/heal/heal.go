@@ -14,12 +14,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/events"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 type Class string
@@ -141,7 +141,7 @@ func loadTarget(ctx context.Context, q *db.Queries, org, pipeline uuid.UUID, ver
 		return target{}, err
 	}
 	var spec apiv1.PipelineSpec
-	if err := protojson.Unmarshal(v.PipelineSpec, &spec); err != nil {
+	if err := stored.Unmarshal(v.PipelineSpec, &spec); err != nil {
 		return target{}, err
 	}
 	return target{

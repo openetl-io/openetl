@@ -39,7 +39,7 @@ spec:
 | `DeclarativeSource` | `openetl.io/v1alpha1` | The org | A version of a declarative source: its manifest |
 | `ConnectorSource` | `openetl.io/v1alpha1` | The org | An OCI registry namespace or a GitHub repository whose connector packages the catalog lists |
 
-`Connector` and `DeclarativeSource` also require `metadata.version`. Use a semantic version such as `1.2.0`, without build metadata (`+…`). Their names can include an owner, such as `acme/billing`. OpenETL also accepts `openetl.io/v1alpha1` connector descriptors as packages with one role.
+`Connector` and `DeclarativeSource` also require `metadata.version`. Use a semantic version such as `1.2.0`, without build metadata (`+…`). Their names can include an owner, such as `acme/billing`.
 
 [Pipeline](./specs/pipeline.md), [Source](./specs/source.md) and [Destination](./specs/destination.md) list every field of those kinds' documents. The fields of each `spec` are defined by the messages in [`proto/openetl/api/v1`](../../proto/openetl/api/v1), whose comments describe them, and read from YAML by [`internal/spec`](../../internal/spec). The [examples](../../examples) are working documents of each common kind. A `Connector` descriptor's fields are in [Connector descriptor](./connector-descriptor.md), and a `DeclarativeSource` manifest's in [Declarative source manifest](./manifest.md).
 
@@ -92,7 +92,7 @@ spec:
 | `package` | Builds each directory's `openetl-connector.yaml` for every platform, and writes its executables and descriptor, for a release |
 | `publish oci://REGISTRY/NAMESPACE` | Pushes what `package` wrote to an OCI registry, and lists it in the namespace's index |
 | `validate` | Checks each directory's `openetl-connector.yaml` without building, or with `--artifact`, a package version in a registry |
-| `apply` | Applies connector versions: descriptors and manifests in a file, or `oci://REGISTRY/REPOSITORY[:VERSION]` and `github.com/OWNER/REPO[/PACKAGE][@VERSION]` references. A reference without a version applies the newest version that the connected source covering it offers: the highest stable version, or the highest prerelease if there is no stable one. It fails if no connected source covers the reference. See [Choose and manage connectors](../pipelines/connectors.md#list-and-install-packages) |
+| `apply` | Applies connector versions: descriptors and manifests in a file, or `oci://REGISTRY/REPOSITORY[:VERSION]` and `github.com/OWNER/REPO[/PACKAGE][@VERSION]` references. A reference without a version applies the newest version that the connected source covering it offers and that the server can run: the highest stable version, or the highest prerelease if there is no stable one. It fails if no connected source covers the reference. See [Choose and manage connectors](../pipelines/connectors.md#list-and-install-packages) |
 | `catalog` | Lists the packages of the connected connector sources, with the reference to apply each by |
 | `spec TARGET` | Prints a connector's spec |
 | `check --config FILE TARGET` | Checks that a connector reaches its upstream with a config, and prints its items; `--format json` prints the connector's answer in the connector protocol's shape. It exits as [`openetl check`](./pipeline-cli.md#exit-status-of-checks-and-preflights) does |

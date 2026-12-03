@@ -218,3 +218,77 @@ func TestExecutableUnderTwoNames(t *testing.T) {
 		}
 	}
 }
+
+// laterPackage is a package as a later version might publish it: keys this
+// version doesn't know, a role it doesn't know, and DEST for the destination
+// role.
+const laterPackage = `apiVersion: openetl.io/v1alpha2
+kind: Connector
+later: {a: 1}
+metadata: {name: acme/later, version: 2.0.0, repository: https://example.com/later, later: x}
+spec:
+  later: 1
+  roles:
+    source:
+      requires: {protocol: v1, later: x}
+      runtime:
+        later: {}
+        binaries:
+          PLATFORM: {url: https://example.com/source, digest: "sha256:1111111111111111111111111111111111111111111111111111111111111111", later: x}
+      egress: {tier: raw, later: x}
+      config: {type: object}
+      later: true
+    destination:
+DEST
+    transform:
+      requires: {platform: 9.0.0, protocol: v3}
+      shape: {of: a later role}
+`
+
+func laterVersion(t *testing.T, dest string) (*Version, error) {
+	t.Helper()
+	doc := strings.Replace(strings.Replace(laterPackage, "PLATFORM", Platform(), 1), "DEST\n", dest, 1)
+	return ParseVersion([]byte(doc))
+}
+
+// A version a later release published loads: its known roles run on this
+// one, and a role it can't use says why where it's used.
+func TestParseVersionOfALaterPackage(t *testing.T) {
+	v, err := laterVersion(t, `      requires: {protocol: v1}
+      runtime: {binaries: {linux/amd64: {url: https://example.com/d, digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"}}}
+      egress: {tier: raw}
+      config: {type: object}
+      capabilities: {class: lakehouse}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := v.Roles[spec.RoleSource]; src == nil || Runnable(src.Role) != "" || v.Usable(spec.RoleSource) != nil {
+		t.Errorf("the source: %+v, %s", src, Runnable(src.Role))
+	}
+	if err := v.Usable(spec.RoleDestination); errs.CodeOf(err) != errs.ConfigInvalid || !strings.Contains(err.Error(), `acme/later 2.0.0's destination can't be used here: capabilities: class "lakehouse" is unknown to this version of openetl`) {
+		t.Errorf("the destination: %v", err)
+	}
+	if why := Runnable(v.Roles[spec.RoleDestination].Role); !strings.Contains(why, `class "lakehouse"`) {
+		t.Errorf("the destination runs: %q", why)
+	}
+	if why := Runnable(v.Roles["transform"].Role); why != "it speaks protocol v3, and this runner speaks v1" {
+		t.Errorf("the transform role runs: %q", why)
+	}
+	env := Env{}.With(v, spec.RoleSource)
+	if _, err := NewSource("acme/later", []byte(`{}`), env); err != nil {
+		t.Errorf("the source's config: %v", err)
+	}
+
+	// A role that needs what this build doesn't offer isn't read further.
+	if v, err = laterVersion(t, "      requires: {protocol: v1, features: [later]}\n      runtime: {}\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Usable(spec.RoleDestination); err == nil || !strings.Contains(err.Error(), "can't be used here: it needs the feature later, which this openetl doesn't have") {
+		t.Errorf("a destination for a later release: %v", err)
+	}
+	// One that needs nothing more is read whole, as ever.
+	if _, err = laterVersion(t, "      requires: {protocol: v1}\n      runtime: {}\n"); err == nil || !strings.Contains(err.Error(), "roles.destination: runtime needs binaries") {
+		t.Errorf("a destination that doesn't read: %v", err)
+	}
+}

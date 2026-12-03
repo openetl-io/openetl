@@ -89,20 +89,20 @@ func (a *artifactCheck) check(name string, f func(*problems)) {
 	a.out = append(a.out, Finding{Check: name, Problems: p})
 }
 
-// descriptor: the config is a v1alpha2 Connector descriptor, as canonical
-// JSON.
+// descriptor: the config is a Connector descriptor, every key of which
+// this version knows, as canonical JSON.
 func (a *artifactCheck) descriptor(p *problems) {
 	b, err := a.c.ReadBlob(a.ctx, a.repo, a.m.Config, oci.MaxManifest)
 	if err != nil {
 		p.add("the config: %v", err)
 		return
 	}
-	doc, err := spec.Parse(b)
+	doc, err := spec.ParseStrict(b)
 	switch {
 	case err != nil:
 		p.add("the config isn't a descriptor: %v", err)
 		return
-	case doc.Kind != spec.KindConnector || doc.APIVersion != spec.APIVersionConnector:
+	case doc.Kind != spec.KindConnector:
 		p.add("the config is a %s %s, not a %s Connector", doc.APIVersion, doc.Kind, spec.APIVersionConnector)
 		return
 	}

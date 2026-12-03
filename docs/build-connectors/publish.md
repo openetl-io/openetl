@@ -52,7 +52,7 @@ openetl connector apply oci://REGISTRY/NAMESPACE/greetings:0.1.0
 openetl connector apply -f dist/greetings.connector.yaml
 ```
 
-A `ConnectorSource` document connects a registry namespace or a GitHub repository to the org as a source of its catalog. `openetl connector catalog`, and **Connectors** in the console, list the packages its sources offer, with the command that applies each. Under a connected source, a reference without a version, such as `github.com/acme/openetl-greetings`, applies the newest version: the highest stable version, or the highest prerelease if there is no stable one. OpenETL connects the official connectors' source, `oci://ghcr.io/openetl-io/openetl-connectors`, when it creates the org.
+A `ConnectorSource` document connects a registry namespace or a GitHub repository to the org as a source of its catalog. `openetl connector catalog`, and **Connectors** in the console, list the packages its sources offer, with the command that applies each. Under a connected source, a reference without a version, such as `github.com/acme/openetl-greetings`, applies the newest version that the OpenETL server can use: the highest stable version, or the highest prerelease if there is no stable one. The server skips a version if none of its roles can run on the server's release, as [How a release reads a later package](#how-a-release-reads-a-later-package) describes. It tries the newest 10 versions. OpenETL connects the official connectors' source, `oci://ghcr.io/openetl-io/openetl-connectors`, when it creates the org.
 
 ## Release and compatibility
 
@@ -66,6 +66,17 @@ Compatibility comes from the role's contract, not matching version numbers:
 - `roles.ROLE.requires.platform` in `openetl-connector.yaml` declares the oldest OpenETL release the role runs on, when it needs a minimum release.
 - `roles.ROLE.state.version` and `roles.ROLE.state.reads` describe the checkpoint state it writes and the oldest state it reads. Document state changes and whether an older connector can resume after an upgrade.
 - Build executables for the operating systems and architectures your users' runners use. An image-only role cannot run on a runner without a container launcher.
+
+### How a release reads a later package
+
+A package can come from a later release of `openetl connector package` than the OpenETL that runs it. That descriptor can have fields, roles or values that the running release does not know.
+
+- `openetl connector package`, `openetl connector publish` and `openetl connector validate --artifact` refuse a field, a role or a value that their release does not know. The descriptor's JSON Schema refuses them too.
+- The server, the catalog and the runners skip a field that they do not know. They store the whole descriptor, so a later release reads all of it.
+- They keep a role that they cannot use: a role they do not know, or a role with a value they do not know, such as a new `capabilities.class`. The catalog lists the role. A source or destination that uses the role fails with the reason. The package's other roles still work.
+- They read each role's `requires` first. If a role needs a later release, protocol or feature, the error names that requirement.
+
+When a role uses a field or a value that a release added, set `roles.ROLE.requires.platform` to that release. Then an earlier OpenETL reports that the role needs the later release.
 
 Test the released artifact with the conformance kit against the OpenETL versions you support. Publish release notes for config, behavior and state changes, and keep setup instructions and limits with the connector version. The [package file](../reference/connector-file.md) and [descriptor](../reference/connector-descriptor.md) references define these fields.
 

@@ -27,16 +27,16 @@ type RunnerFacts struct {
 // Need is what one of a job's connector roles needs of a runner.
 type Need struct {
 	// The openetl release it needs, if it says.
-	Platform string `json:",omitempty"`
+	Platform string `json:"Platform,omitempty"`
 	// It's a manifest, which any runner runs.
-	Manifest bool     `json:",omitempty"`
-	Protocol string   `json:",omitempty"`
-	Features []string `json:",omitempty"`
+	Manifest bool     `json:"Manifest,omitempty"`
+	Protocol string   `json:"Protocol,omitempty"`
+	Features []string `json:"Features,omitempty"`
 	// The platforms it has binaries for.
-	Binaries []string `json:",omitempty"`
+	Binaries []string `json:"Binaries,omitempty"`
 	// It has an image, for these platforms.
-	Image          bool     `json:",omitempty"`
-	ImagePlatforms []string `json:",omitempty"`
+	Image          bool     `json:"Image,omitempty"`
+	ImagePlatforms []string `json:"ImagePlatforms,omitempty"`
 }
 
 // NeedOf is what r needs of a runner.

@@ -3,6 +3,7 @@ package spec
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"go.yaml.in/yaml/v3"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -19,38 +21,41 @@ import (
 )
 
 const descriptor = `
-apiVersion: openetl.io/v1alpha1
+apiVersion: openetl.io/v1alpha2
 kind: Connector
 metadata:
   name: postgres
   version: 0.1.0
   author: Example
+  repository: https://github.com/example/postgres
   logo: https://example.com/postgres.svg
   release: {tag: destination-postgres/v0.1.0, url: https://example.com/releases/destination-postgres/v0.1.0}
 spec:
-  binaries:
-    linux/amd64: {url: https://example.com/destination-postgres_linux_amd64, digest: sha256:0000000000000000000000000000000000000000000000000000000000000000}
-    darwin/arm64: {url: https://example.com/destination-postgres_darwin_arm64}
-  protocol: v1
-  kind: destination
-  egress: {tier: raw}
-  capabilities:
-    class: stage_and_apply
-    scopes: [pipeline, stream]
-    dedupeAtApply: true
-    defaultCommitInterval: 10s
-    maxCommitInterval: 7m
-    maxIdentifierLength: 63
-    writeModes: [append, overwrite, merge]
-    holds: {byKey: true, byId: true, last: true, guarded: true}
-    delivery: streamed
-    maxWriterLanes: 16
-    laneCommits: true
-  config:
-    type: object
-    required: [dsn]
-    properties:
-      dsn: {type: string, x-secret: true}
+  roles:
+    destination:
+      requires: {protocol: v1}
+      runtime:
+        binaries:
+          linux/amd64: {url: https://example.com/destination-postgres_linux_amd64, digest: sha256:0000000000000000000000000000000000000000000000000000000000000000}
+          darwin/arm64: {url: https://example.com/destination-postgres_darwin_arm64}
+      egress: {tier: raw}
+      capabilities:
+        class: stage_and_apply
+        scopes: [pipeline, stream]
+        dedupeAtApply: true
+        defaultCommitInterval: 10s
+        maxCommitInterval: 7m
+        maxIdentifierLength: 63
+        writeModes: [append, overwrite, merge]
+        holds: {byKey: true, byId: true, last: true, guarded: true}
+        delivery: streamed
+        maxWriterLanes: 16
+        laneCommits: true
+      config:
+        type: object
+        required: [dsn]
+        properties:
+          dsn: {type: string, x-secret: true}
 `
 
 func TestParseDescriptor(t *testing.T) {
@@ -61,12 +66,12 @@ func TestParseDescriptor(t *testing.T) {
 	if doc.Kind != KindConnector || doc.Name != "openetl/postgres" || doc.Version != "0.1.0" {
 		t.Fatalf("doc = %+v", doc)
 	}
-	wantInfo := Info{Author: "Example", Logo: "https://example.com/postgres.svg", ReleaseTag: "destination-postgres/v0.1.0", ReleaseURL: "https://example.com/releases/destination-postgres/v0.1.0"}
+	wantInfo := Info{Author: "Example", Repository: "https://github.com/example/postgres", Logo: "https://example.com/postgres.svg", ReleaseTag: "destination-postgres/v0.1.0", ReleaseURL: "https://example.com/releases/destination-postgres/v0.1.0"}
 	if !reflect.DeepEqual(doc.Info, wantInfo) {
 		t.Errorf("info = %+v", doc.Info)
 	}
 	if k := doc.Descriptor.Kinds(); len(k) != 1 || k[0] != RoleDestination {
-		t.Fatalf("a v1alpha1 descriptor has roles %v", k)
+		t.Fatalf("roles %v", k)
 	}
 	role := doc.Descriptor.Roles[RoleDestination]
 	if u := doc.Descriptor.Unpinned(); len(u) != 1 || u[0] != "destination/darwin/arm64" || role.Binaries["linux/amd64"].Digest == "" {
@@ -95,19 +100,14 @@ func TestParseDescriptor(t *testing.T) {
 		t.Errorf("spec = %v\nwant %v", role.Spec, want)
 	}
 
-	// It's written out as v1alpha2, which reads back the same.
-	y, err := MarshalDescriptor(doc.Name, doc.Version, doc.Info, doc.Descriptor)
+	// It's written out as it reads back.
+	info := doc.Info
+	y, err := MarshalDescriptor(doc.Name, doc.Version, info, doc.Descriptor)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(string(y), "apiVersion: "+APIVersionConnector+"\n") {
 		t.Errorf("written as:\n%s", y)
-	}
-	info := doc.Info
-	info.Repository = "https://github.com/example/postgres"
-	y, err = MarshalDescriptor(doc.Name, doc.Version, info, doc.Descriptor)
-	if err != nil {
-		t.Fatal(err)
 	}
 	again, err := Parse(y)
 	if err != nil {
@@ -126,6 +126,10 @@ func TestParseDescriptor(t *testing.T) {
 	}
 	if fromJSON, err := Parse(a); err != nil || !proto.Equal(fromJSON.Descriptor.Roles[RoleDestination].Spec, want) {
 		t.Errorf("the JSON encoding parses to %v, %v", fromJSON, err)
+	}
+	// What package writes, applied, is stored as the same canonical JSON.
+	if c, err := EncodeVersion(again); err != nil || !bytes.Equal(c, a) {
+		t.Errorf("as applied:\n%s\nas encoded:\n%s", c, a)
 	}
 
 	if d := SameSpec(want, want); d != "" {
@@ -285,7 +289,7 @@ var badPackages = map[string]string{
 
 func TestParsePackageErrors(t *testing.T) {
 	for name, doc := range badPackages {
-		if _, err := Parse([]byte(doc)); err == nil {
+		if _, err := ParseStrict([]byte(doc)); err == nil {
 			t.Errorf("%s: parsed", name)
 		}
 	}
@@ -301,20 +305,9 @@ func TestEmptyConfigSchema(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Parse(b); err != nil {
+		if _, err := ParseStrict(b); err != nil {
 			t.Errorf("%v\n%s", err, b)
 		}
-	}
-	doc, err := Parse([]byte("apiVersion: openetl.io/v1alpha1\nkind: Connector\nmetadata: {name: x, version: 0.1.0}\nspec:\n  binaries: {linux/amd64: {url: 'https://x/y'}}\n  protocol: v1\n  kind: source\n  egress: {tier: raw}\n  config: {}\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := EncodeVersion(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again, err := Parse(b); err != nil || again.APIVersion != APIVersion {
-		t.Errorf("a v1alpha1 descriptor encoded: %v\n%s", err, b)
 	}
 }
 
@@ -345,32 +338,77 @@ func TestParseDeclarativeSource(t *testing.T) {
 	}
 }
 
+// Documents that ParseStrict refuses: Parse refuses those too, but for a
+// role it can't read, which it keeps, and keys it doesn't know.
 func TestParseConnectorErrors(t *testing.T) {
-	for name, doc := range map[string]string{
-		"no version":         strings.Replace(descriptor, "  version: 0.1.0\n", "", 1),
-		"bad version":        strings.Replace(descriptor, "  version: 0.1.0\n", "  version: v0.1\n", 1),
-		"workspace":          strings.Replace(descriptor, "  version: 0.1.0\n", "  version: 0.1.0\n  workspace: default\n", 1),
-		"no binaries":        descriptor[:strings.Index(descriptor, "  binaries:")] + descriptor[strings.Index(descriptor, "  protocol:"):],
-		"platform":           strings.Replace(descriptor, "darwin/arm64:", "darwin-arm64:", 1),
-		"binary url":         strings.Replace(descriptor, "https://example.com/destination-postgres_darwin_arm64", "file:///tmp/x", 1),
-		"binary digest":      strings.Replace(descriptor, "sha256:0000", "md5:0000", 1),
-		"logo over http":     strings.Replace(descriptor, "logo: https://", "logo: http://", 1),
-		"release url":        strings.Replace(descriptor, "url: https://example.com/releases", "url: ftp://example.com/releases", 1),
-		"release tag":        strings.Replace(descriptor, "tag: destination-postgres/v0.1.0", "tag: 'a tag'", 1),
-		"author on sources":  "apiVersion: openetl.io/v1alpha1\nkind: Source\nmetadata: {name: s, author: me}\nspec: {connector: faker}\n",
-		"protocol":           strings.Replace(descriptor, "protocol: v1", "protocol: v2", 1),
-		"kind":               strings.Replace(descriptor, "kind: destination", "kind: sink", 1),
-		"tier":               strings.Replace(descriptor, "{tier: raw}", "{tier: any}", 1),
-		"no capabilities":    descriptor[:strings.Index(descriptor, "  capabilities:")] + descriptor[strings.Index(descriptor, "  config:"):],
-		"source with caps":   strings.Replace(descriptor, "kind: destination", "kind: source", 1),
-		"acknowledges":       strings.Replace(descriptor, "egress: {tier: raw}", "egress: {tier: raw}\n  acknowledges: true", 1),
-		"no config":          descriptor[:strings.Index(descriptor, "  config:")],
-		"unknown field":      descriptor + "  heal: true\n",
-		"version on sources": "apiVersion: openetl.io/v1alpha1\nkind: Source\nmetadata: {name: s, version: 1.0.0}\nspec: {connector: faker}\n",
-		"manifest version":   "apiVersion: openetl.io/v1alpha1\nkind: DeclarativeSource\nmetadata: {name: acme}\nspec: {}\n",
+	const (
+		refused = iota
+		unsupported
+		unknown
+		taken
+	)
+	for name, c := range map[string]struct {
+		doc   string
+		parse int
+	}{
+		"no version":         {strings.Replace(descriptor, "  version: 0.1.0\n", "", 1), refused},
+		"bad version":        {strings.Replace(descriptor, "  version: 0.1.0\n", "  version: v0.1\n", 1), refused},
+		"workspace":          {strings.Replace(descriptor, "  version: 0.1.0\n", "  version: 0.1.0\n  workspace: default\n", 1), refused},
+		"v1alpha1":           {strings.Replace(descriptor, "v1alpha2", "v1alpha1", 1), refused},
+		"no binaries":        {descriptor[:strings.Index(descriptor, "      runtime:")] + "      runtime: {}\n" + descriptor[strings.Index(descriptor, "      egress:"):], unsupported},
+		"platform":           {strings.Replace(descriptor, "darwin/arm64:", "darwin-arm64:", 1), unsupported},
+		"binary url":         {strings.Replace(descriptor, "https://example.com/destination-postgres_darwin_arm64", "file:///tmp/x", 1), unsupported},
+		"binary digest":      {strings.Replace(descriptor, "sha256:0000", "md5:0000", 1), unsupported},
+		"logo over http":     {strings.Replace(descriptor, "logo: https://", "logo: http://", 1), refused},
+		"release url":        {strings.Replace(descriptor, "url: https://example.com/releases", "url: ftp://example.com/releases", 1), refused},
+		"release tag":        {strings.Replace(descriptor, "tag: destination-postgres/v0.1.0", "tag: 'a tag'", 1), refused},
+		"no repository":      {strings.Replace(descriptor, "  repository: https://github.com/example/postgres\n", "", 1), refused},
+		"author on sources":  {"apiVersion: openetl.io/v1alpha1\nkind: Source\nmetadata: {name: s, author: me}\nspec: {connector: faker}\n", refused},
+		"protocol":           {strings.Replace(descriptor, "protocol: v1", "protocol: v2", 1), unknown},
+		"no protocol":        {strings.Replace(descriptor, "      requires: {protocol: v1}\n", "", 1), unsupported},
+		"role":               {strings.Replace(descriptor, "    destination:", "    sink:", 1), unknown},
+		"tier":               {strings.Replace(descriptor, "{tier: raw}", "{tier: any}", 1), unknown},
+		"class":              {strings.Replace(descriptor, "class: stage_and_apply", "class: lakehouse", 1), unknown},
+		"write modes":        {strings.Replace(descriptor, "writeModes: [append, overwrite, merge]", "writeModes: [upsert]", 1), unknown},
+		"a write mode":       {strings.Replace(descriptor, "writeModes: [append, overwrite, merge]", "writeModes: [append, upsert]", 1), taken},
+		"no capabilities":    {descriptor[:strings.Index(descriptor, "      capabilities:")] + descriptor[strings.Index(descriptor, "      config:"):], unsupported},
+		"source with caps":   {strings.Replace(descriptor, "    destination:", "    source:", 1), unsupported},
+		"acknowledges":       {strings.Replace(descriptor, "egress: {tier: raw}", "egress: {tier: raw}\n      acknowledges: true", 1), unsupported},
+		"no config":          {descriptor[:strings.Index(descriptor, "      config:")], unsupported},
+		"a role's key":       {descriptor + "      heal: true\n", taken},
+		"a spec key":         {strings.Replace(descriptor, "spec:\n", "spec:\n  later: 1\n", 1), taken},
+		"bad features":       {strings.Replace(descriptor, "requires: {protocol: v1}", "requires: {protocol: v1, features: [Staged]}", 1), refused},
+		"bad platform":       {strings.Replace(descriptor, "requires: {protocol: v1}", "requires: {protocol: v1, platform: latest}", 1), refused},
+		"version on sources": {"apiVersion: openetl.io/v1alpha1\nkind: Source\nmetadata: {name: s, version: 1.0.0}\nspec: {connector: faker}\n", refused},
+		"manifest version":   {"apiVersion: openetl.io/v1alpha1\nkind: DeclarativeSource\nmetadata: {name: acme}\nspec: {}\n", refused},
+		"a source's key":     {"apiVersion: openetl.io/v1alpha1\nkind: Source\nmetadata: {name: s}\nspec: {connector: faker, later: 1}\n", refused},
 	} {
-		if _, err := Parse([]byte(doc)); err == nil {
-			t.Errorf("%s: parsed", name)
+		if _, err := ParseStrict([]byte(c.doc)); err == nil {
+			t.Errorf("%s: ParseStrict took it", name)
+		}
+		doc, err := Parse([]byte(c.doc))
+		if c.parse == refused {
+			if err == nil {
+				t.Errorf("%s: Parse took it", name)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var why []error
+		for _, r := range doc.Descriptor.Roles {
+			if r.Unsupported != nil {
+				why = append(why, r.Unsupported)
+			}
+		}
+		switch {
+		case c.parse == taken && len(why) > 0,
+			c.parse != taken && len(why) != 1,
+			c.parse == unknown && !errors.Is(why[0], ErrUnknown),
+			c.parse == unsupported && errors.Is(why[0], ErrUnknown):
+			t.Errorf("%s: roles can't be used for %v", name, why)
 		}
 	}
 }
@@ -469,7 +507,7 @@ func TestDescriptorSchema(t *testing.T) {
 		"a manifest":   only("    source:\n      requires: {platform: 0.1.0}\n      runtime:\n        manifest: {config: {type: object}, http: {base_url: https://example.com}, streams: []}\n"),
 		"binaries":     only("    source:\n      requires: {protocol: v1}\n      runtime:\n        binaries:\n          linux/amd64: {url: \"http://127.0.0.1:8000/x\"}\n      egress: {tier: raw}\n      config: {}\n"),
 	} {
-		if _, err := Parse([]byte(d)); err != nil {
+		if _, err := ParseStrict([]byte(d)); err != nil {
 			t.Fatalf("%s doesn't parse: %v", name, err)
 		}
 		if err := validate(d); err != nil {
@@ -493,11 +531,169 @@ func TestDescriptorSchema(t *testing.T) {
 		"an empty argument":           strings.Replace(pkgDescriptor, `command: [/connector, serve]`, `command: [/connector, ""]`, 1),
 		"an unpinned binary's digest": strings.Replace(pkgDescriptor, `digest: "sha256:1111`, `digest: "sha1:1111`, 1),
 	} {
-		if _, err := Parse([]byte(d)); err == nil {
+		if _, err := ParseStrict([]byte(d)); err == nil {
 			t.Errorf("%s: parsed", name)
 		}
 		if err := validate(d); err == nil {
 			t.Errorf("%s: the schema takes it", name)
 		}
+	}
+}
+
+// later is pkgDescriptor as a later version might write it: a key this
+// version doesn't know at each level, and a role it doesn't know.
+var later = map[string][2]string{
+	"top level":    {"kind: Connector\n", "kind: Connector\nlater: {a: 1}\n"},
+	"metadata":     {"  version: 1.2.0\n", "  version: 1.2.0\n  later: x\n"},
+	"release":      {"release: {tag: v1.2.0,", "release: {later: x, tag: v1.2.0,"},
+	"spec":         {"spec:\n", "spec:\n  later: [1]\n"},
+	"roles":        {"  roles:\n", "  roles:\n    later:\n      requires: {platform: 9.0.0, protocol: v3, later: x}\n      shape: {of: a later role}\n"},
+	"role":         {"      acknowledges: true\n", "      acknowledges: true\n      later: true\n"},
+	"requires":     {"requires: {protocol: v1, features", "requires: {later: 1, protocol: v1, features"},
+	"runtime":      {"      runtime:\n        binaries:", "      runtime:\n        later: {}\n        binaries:"},
+	"binary":       {"attestation: https://example.com/att}", "attestation: https://example.com/att, later: x}"},
+	"image":        {"          command: [/connector, serve]\n", "          command: [/connector, serve]\n          later: x\n"},
+	"resources":    {"resources: {cpu: \"1\",", "resources: {later: 2, cpu: \"1\","},
+	"state":        {"state: {version: 2, reads: 1}", "state: {version: 2, reads: 1, later: 3}"},
+	"egress":       {"egress: {tier: proxy,", "egress: {later: x, tier: proxy,"},
+	"capabilities": {"capabilities: {class: deliver_and_ack,", "capabilities: {later: x, class: deliver_and_ack,"},
+}
+
+// Parse reads a descriptor a later version wrote as this version can: it
+// skips the keys it doesn't know, and keeps the roles it can't use with the
+// reason, as a later version would read them, while ParseStrict, as the
+// tools that build and publish packages do, refuses each.
+func TestParseReadsWhatALaterVersionWrote(t *testing.T) {
+	plain, err := Parse([]byte(pkgDescriptor))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := pkgDescriptor
+	for name, c := range later {
+		if !strings.Contains(pkgDescriptor, c[0]) {
+			t.Fatalf("%s: %q isn't in the descriptor", name, c[0])
+		}
+		one := strings.Replace(pkgDescriptor, c[0], c[1], 1)
+		if _, err := ParseStrict([]byte(one)); err == nil {
+			t.Errorf("%s: ParseStrict took it", name)
+		}
+		all = strings.Replace(all, c[0], c[1], 1)
+	}
+	doc, err := Parse([]byte(all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(doc.Info, plain.Info) || doc.Name != plain.Name || doc.Version != plain.Version {
+		t.Errorf("metadata %+v", doc)
+	}
+	if k := doc.Descriptor.Kinds(); !slices.Equal(k, []string{RoleDestination, "later", RoleSource}) {
+		t.Errorf("roles %v", k)
+	}
+	for _, role := range []string{RoleSource, RoleDestination} {
+		got, want := doc.Descriptor.Roles[role], plain.Descriptor.Roles[role]
+		if got.Unsupported != nil || !proto.Equal(got.Spec, want.Spec) || !reflect.DeepEqual(got.Binaries, want.Binaries) || !reflect.DeepEqual(got.Image, want.Image) ||
+			got.Resources != want.Resources || !reflect.DeepEqual(got.State, want.State) || !reflect.DeepEqual(got.Requires, want.Requires) {
+			t.Errorf("the %s role: %+v\nwant %+v", role, got, want)
+		}
+	}
+	r := doc.Descriptor.Roles["later"]
+	if !errors.Is(r.Unsupported, ErrUnknown) || r.Requires.Platform != "9.0.0" || r.Requires.Protocol != "v3" || r.Spec != nil {
+		t.Errorf("the later role: %+v", r)
+	}
+	if why := (Platform{Release: "0.2.0", Protocol: "v1"}).Unmet(r.Requires, "this runner"); why != "it needs openetl 9.0.0 or later, and this runner is 0.2.0" {
+		t.Errorf("the later role on 0.2.0: %s", why)
+	}
+
+	// Stored, it keeps what this version doesn't know, for a later one.
+	b, err := EncodeVersion(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"later":{"a":1}`, `"shape":{"of":"a later role"}`, `"capabilities":{"class":"deliver_and_ack","later":"x","writeModes":["append","merge"]}`, `"name":"acme/salesforce"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("encoded without %s: %s", want, b)
+		}
+	}
+	again, err := Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err := EncodeVersion(again); err != nil || !bytes.Equal(b, c) {
+		t.Errorf("encoded again:\n%s\n%s", b, c)
+	}
+	if _, err := EncodeDescriptor(doc.Name, doc.Version, doc.Info, doc.Descriptor); err == nil {
+		t.Error("a role it can't use was written out")
+	}
+}
+
+// A role whose value this version doesn't know is kept, to fail where it's
+// used, and the package's other roles read as ever.
+func TestParseKeepsARoleWithAValueItDoesNotKnow(t *testing.T) {
+	doc, err := Parse([]byte(strings.Replace(pkgDescriptor, "capabilities: {class: deliver_and_ack,", "capabilities: {class: lakehouse,", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := doc.Descriptor.Roles[RoleDestination]
+	if !errors.Is(dst.Unsupported, ErrUnknown) || !strings.Contains(dst.Unsupported.Error(), `class "lakehouse" is unknown to this version of openetl`) {
+		t.Errorf("the destination: %v", dst.Unsupported)
+	}
+	if src := doc.Descriptor.Roles[RoleSource]; src.Unsupported != nil || src.Spec == nil {
+		t.Errorf("the source: %+v", src)
+	}
+	// A list keeps the values it knows.
+	doc, err = Parse([]byte(strings.Replace(pkgDescriptor, "writeModes: [append, merge]", "writeModes: [append, upsert, merge]", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dst := doc.Descriptor.Roles[RoleDestination]; dst.Unsupported != nil ||
+		!slices.Equal(dst.Spec.GetDestination().GetWriteModes(), []protocolv1.WriteMode{protocolv1.WriteMode_WRITE_MODE_APPEND, protocolv1.WriteMode_WRITE_MODE_MERGE}) {
+		t.Errorf("the destination: %+v", dst)
+	}
+}
+
+func TestPlatformUnmet(t *testing.T) {
+	p := Platform{Release: "0.3.0", Protocol: "v1", Features: []string{"staged-v2"}}
+	for _, c := range []struct {
+		r    Requires
+		want string
+	}{
+		{Requires{}, ""},
+		{Requires{Protocol: "v1", Features: []string{"staged-v2"}, Platform: "0.3.0"}, ""},
+		{Requires{Platform: "0.3.1"}, "it needs openetl 0.3.1 or later, and this runner is 0.3.0"},
+		{Requires{Protocol: "v2"}, "it speaks protocol v2, and this runner speaks v1"},
+		{Requires{Protocol: "v1", Features: []string{"later"}}, "it needs the feature later, which this runner doesn't have"},
+	} {
+		if got := p.Unmet(c.r, "this runner"); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.r, got, c.want)
+		}
+	}
+	if got := (Platform{Release: "dev", Protocol: "v1"}).Unmet(Requires{Platform: "9.0.0"}, "this runner"); got != "" {
+		t.Errorf("dev: %s", got)
+	}
+}
+
+// A connector built with a later SDK says more in its spec than this
+// version knows: fields, and values of repeated enums. Its spec is still its
+// descriptor's when everything this version knows is the same.
+func TestSameSpecComparesWhatItKnows(t *testing.T) {
+	doc, err := Parse([]byte(descriptor))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := doc.Descriptor.Roles[RoleDestination].Spec
+	got := proto.CloneOf(want)
+	got.ProtoReflect().SetUnknown(protowire.AppendString(protowire.AppendTag(nil, 999, protowire.BytesType), "later"))
+	got.Destination.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 999, protowire.VarintType), 1))
+	got.Destination.WriteModes = append(got.Destination.WriteModes, protocolv1.WriteMode(99))
+	got.Destination.Scopes = append([]protocolv1.CommitScope{protocolv1.CommitScope(99)}, got.Destination.Scopes...)
+	if d := SameSpec(got, want); d != "" {
+		t.Errorf("a later spec differs: %s", d)
+	}
+	if len(got.ProtoReflect().GetUnknown()) == 0 || len(got.Destination.WriteModes) != 4 {
+		t.Error("SameSpec changed its argument")
+	}
+	got.Destination.MaxWriterLanes = 1
+	if d := SameSpec(got, want); !strings.Contains(d, "maxWriterLanes") {
+		t.Errorf("another lane count: %q", d)
 	}
 }

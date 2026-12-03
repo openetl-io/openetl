@@ -27,6 +27,7 @@ import (
 	"github.com/openetl-io/openetl/internal/platform/resources"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // Waker tells a workflow that work it sent has finished. It returns nil if
@@ -587,7 +588,7 @@ func (d *Dispatcher) WorkerAttempt(ctx context.Context, org uuid.UUID, dataPlane
 		return &w, nil, nil
 	}
 	var t dataplanev1.WorkerTarget
-	if err := protojson.Unmarshal(w.WorkerTarget, &t); err != nil {
+	if err := stored.Unmarshal(w.WorkerTarget, &t); err != nil {
 		return nil, nil, fmt.Errorf("dispatch: %s's workers' target: %w", id, err)
 	}
 	t.Worker = uint32(max(0, worker))

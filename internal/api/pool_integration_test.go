@@ -50,7 +50,7 @@ func oneConnection(t *testing.T) (context.Context, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := secrets.New(localsecrets.NewKeeper(kek), one)
+	keys := secrets.New(localsecrets.NewKeeper(kek), "local:test", one)
 	t.Cleanup(func() { _ = keys.Close() })
 	srv := &api.Server{Store: one, Tenant: tenant, Schedules: &refreshes{}, DefaultDataPlane: "dp1", Authless: true, Secrets: keys, Logger: slog.New(slog.DiscardHandler)}
 	h, err := srv.Handler()

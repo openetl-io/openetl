@@ -61,6 +61,8 @@ You can leave out the version of a reference to a package that a connected catal
 - The highest stable version, in semantic-version order. A stable version wins over a higher prerelease.
 - If the package has no stable version, the highest prerelease.
 
+OpenETL skips a version if none of its roles can run on the server's release: each role needs a later release, protocol or feature, or uses something the release does not know. It tries the 10 newest versions, and fails if none of them can run.
+
 For a registry, the versions are the package repository's tags that are semantic versions. For a GitHub repository, they are the releases tagged `PACKAGE/vVERSION`, or `vVERSION` for a repository with one package, that have the package's descriptor. Draft releases are left out. The command's output names the version it applied:
 
 ```sh

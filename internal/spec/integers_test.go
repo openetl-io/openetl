@@ -69,7 +69,7 @@ func TestIntegerFields(t *testing.T) {
 	for _, f := range integerFields {
 		refused := func(value string) {
 			t.Helper()
-			_, err := Parse([]byte(strings.Replace(f.doc, "VALUE", value, 1)))
+			_, err := ParseStrict([]byte(strings.Replace(f.doc, "VALUE", value, 1)))
 			want := f.path + ": " + strconv.Quote(strings.Trim(value, `"`)) + " isn't a whole number from " + f.lo + " to " + f.hi
 			if strings.HasPrefix(value, "[") {
 				want = f.path + ": isn't a whole number from " + f.lo + " to " + f.hi
@@ -118,10 +118,9 @@ func TestIntegerFieldsListed(t *testing.T) {
 	} {
 		integerPaths(ty, "", &found)
 	}
-	// A role's fields, and a v1alpha1 descriptor's, are tried in either role.
+	// A role's fields are tried in either role.
 	var role []string
 	integerPaths(reflect.TypeFor[roleYAML](), "", &role)
-	integerPaths(reflect.TypeFor[v1alpha1DescriptorYAML](), "", &role)
 	var listed []string
 	for _, f := range integerFields {
 		listed = append(listed, strings.TrimPrefix(strings.TrimPrefix(f.path, "roles.source."), "roles.destination."))
@@ -151,7 +150,7 @@ func integerPaths(t reflect.Type, prefix string, out *[]string) {
 }
 
 // The published descriptor schema takes and refuses the same integers as
-// Parse.
+// ParseStrict.
 func TestDescriptorSchemaIntegers(t *testing.T) {
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(DescriptorSchema()))
 	if err != nil {
@@ -183,9 +182,9 @@ func TestDescriptorSchemaIntegers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, parseErr := Parse([]byte(y))
+			_, parseErr := ParseStrict([]byte(y))
 			if schemaErr := sch.Validate(inst); (schemaErr == nil) != (parseErr == nil) {
-				t.Errorf("%s: %s: the schema says %v, and Parse %v", f.path, v, schemaErr, parseErr)
+				t.Errorf("%s: %s: the schema says %v, and ParseStrict %v", f.path, v, schemaErr, parseErr)
 			}
 		}
 	}
@@ -225,7 +224,7 @@ func TestIntegerAliases(t *testing.T) {
 // A merge key in a map, such as a descriptor's roles, is checked too.
 func TestIntegerMapMerge(t *testing.T) {
 	doc := only("    <<: {source: {requires: {protocol: v1}, runtime: {binaries: {linux/amd64: {url: https://example.com/x}}}, state: {version: 1.9, reads: 1}, egress: {tier: raw}, config: {}}}\n")
-	if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), `roles.source.state.version: "1.9" isn't`) {
+	if _, err := ParseStrict([]byte(doc)); err == nil || !strings.Contains(err.Error(), `roles.source.state.version: "1.9" isn't`) {
 		t.Errorf("a merged role's version 1.9: %v, want it refused", err)
 	}
 }

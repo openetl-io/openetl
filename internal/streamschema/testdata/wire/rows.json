@@ -1,0 +1,13 @@
+{
+  "stream_schemas.columns": {
+    "full": [
+      {
+        "name": "[].name",
+        "nullable": true,
+        "source": "[].source",
+        "type": "[].type"
+      }
+    ],
+    "zero": null
+  }
+}

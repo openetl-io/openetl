@@ -19,6 +19,7 @@ import (
 	"github.com/openetl-io/openetl/internal/platform/resources"
 	"github.com/openetl-io/openetl/internal/spec"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 	"github.com/openetl-io/openetl/sdk/go/destination"
 )
 
@@ -71,7 +72,7 @@ func (a *Activities) prepare(ctx context.Context, in *contract.WorkInput) ([]dis
 		return needs, nil
 	}
 	var pipelineSpec apiv1.PipelineSpec
-	if err := protojson.Unmarshal(v.PipelineSpec, &pipelineSpec); err != nil {
+	if err := stored.Unmarshal(v.PipelineSpec, &pipelineSpec); err != nil {
 		return nil, err
 	}
 	sp := sizing.SpecOf(pipelineSpec.GetResources())
@@ -129,7 +130,7 @@ func (a *Activities) workers(ctx context.Context, org uuid.UUID, v db.GetSyncSpe
 			return 0, "", err
 		default:
 			cat = &apiv1.Catalog{}
-			if err := protojson.Unmarshal(row.Catalog, cat); err != nil {
+			if err := stored.Unmarshal(row.Catalog, cat); err != nil {
 				return 0, "", err
 			}
 		}
@@ -157,7 +158,7 @@ func destinationOf(v db.GetSyncSpecRow, role *spec.Role) (caps destination.Capab
 		return external.Capabilities(role.Spec), false, true, nil
 	}
 	var c apiv1.ConnectorConfig
-	if err := protojson.Unmarshal(v.DestinationSpec, &c); err != nil {
+	if err := stored.Unmarshal(v.DestinationSpec, &c); err != nil {
 		return caps, false, false, err
 	}
 	name, _ := connectorhost.SplitRef(c.GetConnector())
@@ -183,6 +184,9 @@ func (a *Activities) role(ctx context.Context, org uuid.UUID, digest, role strin
 	}
 	ver, err := connectorhost.ParseVersion(artifact.Content)
 	if err != nil {
+		return nil, err
+	}
+	if err := ver.Usable(role); err != nil {
 		return nil, err
 	}
 	r := ver.Roles[role]

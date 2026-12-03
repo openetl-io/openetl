@@ -299,6 +299,15 @@ The new orchestrator resumes existing workflows. Runners stop jobs at a checkpoi
 
 A checkpoint that a newer version wrote can hold fields that an older runner doesn't know. The older runner keeps them in the checkpoints that it writes. A newer version can also write a checkpoint that a runner must understand to resume from. An older runner refuses that checkpoint, and the attempt fails with `NEWER_VERSION`. The attempt is retried, so a runner of the newer version can take it. If this occurs after a downgrade, run the affected pipelines with the newer version.
 
+### Downgrade
+
+The server and the orchestrator check the databases before they migrate them. At startup, each reads the format of the metadata database. On DBOS, each also reads the format of the `openetl` schema in the DBOS database. A release raises a format only when older releases cannot work with the changed database.
+
+- If no release after yours raised a format, your version starts and works with the newer database.
+- If a newer release raised a format, an older `openetld` stops at startup and does not change the database. Its error names the release that raised the format.
+
+To return to an older version after an upgrade that raised a format, restore the backup that you made before the upgrade, as [Back up and restore](./backup-and-restore.md) describes. The check runs only at startup. It does not stop a server or orchestrator of an older version that is already running.
+
 ## Back up
 
 [Back up and restore](./backup-and-restore.md) has the stopped-backup procedure and recovery into fresh volumes. It covers both the metadata and DBOS databases, checkpoint and staging files, the encryption key and credentials. Test a restore before relying on a backup.

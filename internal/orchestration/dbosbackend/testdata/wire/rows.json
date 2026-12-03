@@ -1,0 +1,51 @@
+{
+  "continued": {
+    "full": {
+      "openetl.continuedTo": "openetl.continuedTo"
+    },
+    "zero": {
+      "openetl.continuedTo": ""
+    }
+  },
+  "envelope": {
+    "full": {
+      "Attributes": {
+        "Connectors": [
+          "Attributes.Connectors[]"
+        ],
+        "DataPlane": "Attributes.DataPlane",
+        "Org": "Attributes.Org",
+        "Pipeline": "Attributes.Pipeline",
+        "Workspace": "Attributes.Workspace"
+      },
+      "Generation": 31,
+      "ID": "ID",
+      "Input": "Input",
+      "Trace": {
+        "Trace<key>": "Trace{}"
+      }
+    },
+    "zero": {
+      "ID": "",
+      "Input": null
+    }
+  },
+  "failure": {
+    "Code": "Code",
+    "Message": "Message",
+    "NonRetryable": true,
+    "RetryAfter": 60
+  },
+  "step": {
+    "full": {
+      "Failure": {
+        "Code": "Failure.Code",
+        "Message": "Failure.Message",
+        "NonRetryable": true,
+        "RetryAfter": 15
+      },
+      "Out": "Out"
+    },
+    "zero": {}
+  }
+}

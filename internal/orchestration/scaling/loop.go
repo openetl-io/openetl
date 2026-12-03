@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	apiv1 "github.com/openetl-io/openetl/gen/openetl/api/v1"
 	"github.com/openetl-io/openetl/internal/events"
@@ -18,6 +17,7 @@ import (
 	"github.com/openetl-io/openetl/internal/orchestration/sizing"
 	"github.com/openetl-io/openetl/internal/store"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 // Options are the loop's timings; zero means production's.
@@ -113,7 +113,7 @@ func (l *Loop) consider(ctx context.Context, org uuid.UUID, j db.ScalingCandidat
 		return err
 	}
 	var spec apiv1.PipelineSpec
-	if err := protojson.Unmarshal(v.Spec, &spec); err != nil {
+	if err := stored.Unmarshal(v.Spec, &spec); err != nil {
 		return err
 	}
 	sp := sizing.SpecOf(spec.GetResources())

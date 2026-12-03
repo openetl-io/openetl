@@ -15,6 +15,7 @@ import (
 
 	"github.com/openetl-io/openetl/internal/github"
 	"github.com/openetl-io/openetl/internal/oci"
+	"github.com/openetl-io/openetl/internal/spec"
 )
 
 const descriptor = `apiVersion: openetl.io/v1alpha2
@@ -80,13 +81,13 @@ func TestNewest(t *testing.T) {
 		versions []string
 		want     string
 	}{
-		{"a stable version beats a higher prerelease", []string{"1.0.0", "2.0.0-rc.1", "0.9.0"}, "1.0.0"},
-		{"semantic-version order, not the strings'", []string{"1.2.0", "1.10.0", "1.9.3"}, "1.10.0"},
-		{"prereleases only", []string{"1.0.0-alpha", "1.0.0-beta.10", "1.0.0-beta.2"}, "1.0.0-beta.10"},
+		{"stable versions leave prereleases out", []string{"1.0.0", "2.0.0-rc.1", "0.9.0"}, "1.0.0 0.9.0"},
+		{"semantic-version order, not the strings'", []string{"1.2.0", "1.10.0", "1.9.3"}, "1.10.0 1.9.3 1.2.0"},
+		{"prereleases only", []string{"1.0.0-alpha", "1.0.0-beta.10", "1.0.0-beta.2"}, "1.0.0-beta.10 1.0.0-beta.2 1.0.0-alpha"},
 		{"one version", []string{"0.1.0-alpha"}, "0.1.0-alpha"},
 		{"tags that aren't versions are left out", []string{"latest", "0.3.0", "edge"}, "0.3.0"},
 	} {
-		if got, err := Newest(c.versions); err != nil || got != c.want {
+		if got, err := Newest(c.versions); err != nil || strings.Join(got, " ") != c.want {
 			t.Errorf("%s: Newest(%v) = %q, %v; want %q", c.name, c.versions, got, err, c.want)
 		}
 	}
@@ -167,6 +168,46 @@ func TestResolveUnversionedOCI(t *testing.T) {
 	res.Source = nil
 	if _, err := res.Resolve(t.Context(), ns+"/pg"); err == nil || !strings.Contains(err.Error(), "names no version: add :VERSION") {
 		t.Errorf("without sources: %v", err)
+	}
+}
+
+// A reference without a version skips the versions that the platform can't
+// use: a role that needs a later release, a descriptor that doesn't parse.
+func TestResolveUnversionedSkipsWhatCantRun(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	defer srv.Close()
+	ns := oci.Scheme + strings.TrimPrefix(srv.URL, "http://") + "/acme/connectors"
+	c := &oci.Client{HTTP: srv.Client()}
+	repo, err := oci.Parse(ns + "/pg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	push := func(version, requires string) {
+		t.Helper()
+		desc := strings.Replace(fmt.Sprintf(descriptor, "acme/pg", "acme/conn"), "version: 1.0.0", "version: "+version, 1)
+		desc = strings.Replace(desc, "requires: {protocol: v1}", requires, 1)
+		if _, err := c.Push(t.Context(), repo, oci.Version{Name: "acme/pg", Version: version, Descriptor: []byte(desc)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	push("1.0.0", "requires: {protocol: v1, platform: 0.3.0}")
+	push("1.1.0", "requires: {protocol: v1, platform: 0.3.0}\n      later: {a: 1}")
+	push("1.2.0", "requires: {protocol: v1, platform: 0.4.0}")
+	push("1.3.0", "requires: {protocol: v2}")
+	push("1.4.0", "requires: {protocol: v1, features: [Not a feature]}")
+	res := Resolver{OCI: c, Source: func(context.Context, string) (string, error) { return "team", nil }, Platform: spec.Platform{Release: "0.3.0", Protocol: "v1"}}
+	got, err := res.Resolve(t.Context(), ns+"/pg")
+	if err != nil || !strings.Contains(string(got.Content), "version: 1.1.0") {
+		t.Fatalf("got %+v, %v; want 1.1.0", got, err)
+	}
+	res.Platform.Release = "0.2.0"
+	if _, err := res.Resolve(t.Context(), ns+"/pg"); err == nil || !strings.Contains(err.Error(), "1.2.0: its source: it needs openetl 0.4.0 or later, and this openetl is 0.2.0") ||
+		!strings.Contains(err.Error(), "1.4.0: ") {
+		t.Errorf("none it can use: %v", err)
+	}
+	// A versioned reference takes its version.
+	if got, err := res.Resolve(t.Context(), ns+"/pg:1.2.0"); err != nil || !strings.Contains(string(got.Content), "version: 1.2.0") {
+		t.Errorf("an explicit version: %+v, %v", got, err)
 	}
 }
 

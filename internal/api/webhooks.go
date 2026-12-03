@@ -17,6 +17,7 @@ import (
 	"github.com/openetl-io/openetl/internal/events"
 	"github.com/openetl-io/openetl/internal/spec"
 	"github.com/openetl-io/openetl/internal/store/db"
+	"github.com/openetl-io/openetl/internal/store/stored"
 )
 
 func (s *Server) applyWebhook(ctx context.Context, q *db.Queries, doc *spec.Document, wsID uuid.UUID) (*apiv1.AppliedResource, error) {
@@ -69,7 +70,7 @@ func toWebhook(ws string, r db.Webhook) (*apiv1.Webhook, error) {
 	if r.FailingSince != nil {
 		out.FailingSince = timestamppb.New(*r.FailingSince)
 	}
-	return out, protojson.Unmarshal(r.Spec, out.Spec)
+	return out, stored.Unmarshal(r.Spec, out.Spec)
 }
 
 func (s *Server) getWebhook(ctx context.Context, name string) (string, db.Webhook, error) {

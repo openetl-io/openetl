@@ -6,6 +6,7 @@ package pkgref
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -53,61 +54,125 @@ type Resolver struct {
 	// unversioned reference's Location; empty when none does. Nil: every
 	// reference names its version.
 	Source func(ctx context.Context, location string) (string, error)
+	// What an unversioned reference's version has to run on: one of its
+	// roles' requirements met, and read whole. Zero: any version does.
+	Platform spec.Platform
 }
 
 // Resolve fetches the connector version reference names. A reference
 // without a version takes the newest version that the connected source
-// covering it offers, as Newest chooses it. A package under the reserved
+// covering it offers, as Newest orders them, of those that parse and that
+// Platform can use; it tries at most MaxTried. A package under the reserved
 // openetl owner must come from where the official packages are published.
 func (r Resolver) Resolve(ctx context.Context, reference string) (*Resolved, error) {
-	if Unversioned(reference) {
-		v, err := r.newest(ctx, reference)
+	if !Unversioned(reference) {
+		out, where, err := r.fetch(ctx, reference)
 		if err != nil {
 			return nil, err
 		}
-		reference = WithVersion(reference, v)
+		if _, err := r.check(reference, where, out.Content); err != nil {
+			return nil, err
+		}
+		return out, nil
 	}
+	versions, source, err := r.versions(ctx, reference)
+	if err != nil {
+		return nil, err
+	}
+	var skipped []string
+	for _, v := range versions[:min(len(versions), MaxTried)] {
+		at := WithVersion(reference, v)
+		out, where, err := r.fetch(ctx, at)
+		if err != nil {
+			return nil, err
+		}
+		doc, err := r.check(at, where, out.Content)
+		if err == nil {
+			why := r.usable(doc)
+			if why == "" {
+				return out, nil
+			}
+			err = errors.New(why)
+		}
+		skipped = append(skipped, fmt.Sprintf("%s: %v", v, err))
+	}
+	return nil, fmt.Errorf("%s names no version, and of the versions connector source %s offers, none this openetl can use was among the newest %d: %s",
+		reference, source, MaxTried, strings.Join(skipped, "; "))
+}
+
+// MaxTried is how many of a package's newest versions an unversioned
+// reference tries.
+const MaxTried = 10
+
+// usable is why r.Platform can't use any of doc's roles, or "".
+func (r Resolver) usable(doc *spec.Document) string {
+	if r.Platform.Release == "" {
+		return ""
+	}
+	var why string
+	for _, name := range doc.Descriptor.Kinds() {
+		role := doc.Descriptor.Roles[name]
+		reason := r.Platform.Unmet(role.Requires, "this openetl")
+		if reason == "" && role.Unsupported != nil {
+			reason = role.Unsupported.Error()
+		}
+		if reason == "" {
+			return ""
+		}
+		why = cmp.Or(why, fmt.Sprintf("its %s: %s", name, reason))
+	}
+	return why
+}
+
+// fetch downloads the descriptor a versioned reference names, and says
+// where from.
+func (r Resolver) fetch(ctx context.Context, reference string) (*Resolved, string, error) {
 	var out *Resolved
 	var where string
 	switch {
 	case strings.HasPrefix(reference, oci.Scheme):
 		ref, err := oci.Parse(reference)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		p, err := r.OCI.Pull(ctx, ref)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		where = ref.Repo().String()
 		out = &Resolved{Content: p.Descriptor, Provenance: ref.Repo().At(p.Manifest.Descriptor.Digest.String()).String()}
 	case strings.HasPrefix(reference, "github.com/"):
 		ref, ok := github.ParseRef(reference)
 		if !ok {
-			return nil, fmt.Errorf("%q isn't github.com/OWNER/REPO[/PACKAGE][@VERSION]", reference)
+			return nil, "", fmt.Errorf("%q isn't github.com/OWNER/REPO[/PACKAGE][@VERSION]", reference)
 		}
 		gh, err := r.GitHub(ctx, ref.Repository())
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		rel, err := gh.ReleaseByTag(ctx, ref.Owner, ref.Repo, ref.Tag())
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		a, err := descriptorAsset(rel, ref.Package)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", reference, err)
+			return nil, "", fmt.Errorf("%s: %w", reference, err)
 		}
 		var buf bytes.Buffer
 		if err := gh.Download(ctx, a, &buf, oci.MaxManifest); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		where = ref.Repository()
 		out = &Resolved{Content: buf.Bytes(), Provenance: rel.HTMLURL}
 	default:
-		return nil, fmt.Errorf("%q isn't an oci:// or github.com/ reference", reference)
+		return nil, "", fmt.Errorf("%q isn't an oci:// or github.com/ reference", reference)
 	}
-	doc, err := spec.Parse(out.Content)
+	return out, where, nil
+}
+
+// check parses the descriptor fetched from where.
+func (r Resolver) check(reference, where string, content []byte) (*spec.Document, error) {
+	doc, err := spec.Parse(content)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", reference, err)
 	}
@@ -117,7 +182,7 @@ func (r Resolver) Resolve(ctx context.Context, reference string) (*Resolved, err
 	if owner, _ := spec.SplitName(doc.Name); owner == spec.OfficialOwner && !r.official(where) {
 		return nil, fmt.Errorf("%s names %s, and the %s owner is reserved for the official connectors, which aren't published there", reference, doc.Name, spec.OfficialOwner)
 	}
-	return out, nil
+	return doc, nil
 }
 
 // releasePages bounds a GitHub repository's listing: 1,000 releases.
@@ -126,21 +191,29 @@ const releasePages = 10
 // ErrNoVersion is Newest's error when no version is a candidate.
 var ErrNoVersion = errors.New("no version to choose")
 
-// Newest is the version a reference without one takes, among a package's
-// versions: the highest stable version by semantic-version order, or the
-// highest prerelease when none is stable. Strings that aren't semantic
+// Newest orders the versions a reference without one tries, among a
+// package's versions: its stable versions, highest first by semantic-version
+// order, or its prereleases when none is stable. Strings that aren't semantic
 // versions are left out.
-func Newest(versions []string) (string, error) {
-	best := ""
+func Newest(versions []string) ([]string, error) {
+	var stable, pre []string
 	for _, v := range versions {
-		if spec.ValidVersion(v) && oci.Newer(v, best) {
-			best = v
+		switch {
+		case !spec.ValidVersion(v):
+		case spec.Prerelease(v):
+			pre = append(pre, v)
+		default:
+			stable = append(stable, v)
 		}
 	}
-	if best == "" {
-		return "", ErrNoVersion
+	if len(stable) == 0 {
+		stable = pre
 	}
-	return best, nil
+	if len(stable) == 0 {
+		return nil, ErrNoVersion
+	}
+	slices.SortFunc(stable, func(a, b string) int { return spec.CompareVersions(b, a) })
+	return slices.Compact(stable), nil
 }
 
 // Unversioned reports whether reference names a package without a version:
@@ -163,32 +236,32 @@ func Location(reference string) string {
 	return r.Repository()
 }
 
-// newest is the version an unversioned reference takes: the newest that the
-// connected source covering it offers.
-func (r Resolver) newest(ctx context.Context, reference string) (string, error) {
+// versions are the versions an unversioned reference tries, newest first,
+// of those the connected source covering it offers, and the source's name.
+func (r Resolver) versions(ctx context.Context, reference string) ([]string, string, error) {
 	add := "@VERSION"
 	if strings.HasPrefix(reference, oci.Scheme) {
 		add = ":VERSION or @sha256:…"
 	}
 	if r.Source == nil {
-		return "", fmt.Errorf("%s names no version: add %s", reference, add)
+		return nil, "", fmt.Errorf("%s names no version: add %s", reference, add)
 	}
 	source, err := r.Source(ctx, Location(reference))
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if source == "" {
-		return "", fmt.Errorf("%s names no version, and no connected source covers it: add %s, or connect its registry namespace or repository with a ConnectorSource", reference, add)
+		return nil, "", fmt.Errorf("%s names no version, and no connected source covers it: add %s, or connect its registry namespace or repository with a ConnectorSource", reference, add)
 	}
 	versions, err := r.Versions(ctx, reference)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	v, err := Newest(versions)
+	ordered, err := Newest(versions)
 	if errors.Is(err, ErrNoVersion) {
-		return "", fmt.Errorf("%s names no version, and connector source %s offers none of it", reference, source)
+		return nil, "", fmt.Errorf("%s names no version, and connector source %s offers none of it", reference, source)
 	}
-	return v, err
+	return ordered, source, err
 }
 
 // WithVersion is an unversioned reference at version.

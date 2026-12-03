@@ -2,6 +2,7 @@ package spec
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"golang.org/x/mod/semver"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/openetl-io/openetl/internal/platform/resources"
@@ -26,13 +28,17 @@ import (
 //go:embed connector.schema.json
 var descriptorSchema []byte
 
-// DescriptorSchema is a v1alpha2 descriptor's JSON Schema. Parse checks
-// more than it says, such as a state's reads being at most its version.
+// DescriptorSchema is a descriptor's JSON Schema, which, as ParseStrict
+// does, refuses keys it doesn't list. ParseStrict checks more than it says,
+// such as a state's reads being at most its version.
 func DescriptorSchema() []byte { return bytes.Clone(descriptorSchema) }
 
 // APIVersionConnector is a Connector descriptor's: a package with roles.
-// A v1alpha1 descriptor reads as a package with one role.
 const APIVersionConnector = "openetl.io/v1alpha2"
+
+// ErrUnknown is what a role's Unsupported wraps when the role, or a value it
+// has, is one that this version of openetl doesn't know, and a later one may.
+var ErrUnknown = errors.New("unknown to this version of openetl")
 
 // A package's roles.
 const (
@@ -101,6 +107,10 @@ type Role struct {
 	// What the role's executable returns from Spec; nil for a manifest. Its
 	// protocol and required features are Requires'.
 	Spec *protocolv1.SpecResponse
+	// Why this version of openetl can't use the role, which it still lists;
+	// nil if it can. It wraps ErrUnknown for a role or a value this version
+	// doesn't know. Only Requires is set beside it.
+	Unsupported error
 }
 
 // Requires is what a role needs from the platform.
@@ -110,6 +120,32 @@ type Requires struct {
 	Features []string
 	// The oldest release it runs on; empty for any.
 	Platform string
+}
+
+// Platform is a build of openetl, as the roles it runs see it.
+type Platform struct {
+	// Such as 0.2.0. "dev", a build of no release, meets every release a
+	// role requires.
+	Release  string
+	Protocol string
+	Features []string
+}
+
+// Unmet is why p can't run a role that requires r, or "" if it can; self
+// names p in the reason, such as "this runner".
+func (p Platform) Unmet(r Requires, self string) string {
+	switch {
+	case r.Platform != "" && p.Release != "dev" && (!ValidVersion(p.Release) || CompareVersions(p.Release, r.Platform) < 0):
+		return fmt.Sprintf("it needs openetl %s or later, and %s is %s", r.Platform, self, p.Release)
+	case r.Protocol != "" && r.Protocol != p.Protocol:
+		return fmt.Sprintf("it speaks protocol %s, and %s speaks %s", r.Protocol, self, p.Protocol)
+	}
+	for _, f := range r.Features {
+		if !slices.Contains(p.Features, f) {
+			return fmt.Sprintf("it needs the feature %s, which %s doesn't have", f, self)
+		}
+	}
+	return ""
 }
 
 // Binary is one platform's executable, downloaded over HTTP or fetched from
@@ -272,17 +308,6 @@ type descriptorYAML struct {
 	Roles map[string]*roleYAML `yaml:"roles" json:"roles"`
 }
 
-// v1alpha1DescriptorYAML is a v1alpha1 Connector's spec: one role.
-type v1alpha1DescriptorYAML struct {
-	Binaries map[string]struct {
-		URL    string `yaml:"url"`
-		Digest string `yaml:"digest"`
-	} `yaml:"binaries"`
-	Protocol string `yaml:"protocol"`
-	Kind     string `yaml:"kind"`
-	specYAML `yaml:",inline"`
-}
-
 type capabilitiesYAML struct {
 	Class                 string   `yaml:"class" json:"class"`
 	Scopes                []string `yaml:"scopes,omitempty" json:"scopes,omitempty"`
@@ -309,23 +334,35 @@ type holdsYAML struct {
 	Guarded bool `yaml:"guarded,omitempty" json:"guarded,omitempty"`
 }
 
-func parseDescriptor(b []byte) (*Descriptor, error) {
-	var y descriptorYAML
-	if err := strict(b, &y); err != nil {
+// parseDescriptor reads a descriptor's spec. Leniently, a key this version
+// doesn't know is skipped, and a role it can't read is kept with its
+// Unsupported set; otherwise either is refused.
+func parseDescriptor(b []byte, lenient bool) (*Descriptor, error) {
+	if !lenient {
+		if err := strict(b, &descriptorYAML{}); err != nil {
+			return nil, err
+		}
+	}
+	var y struct {
+		Roles map[string]yaml.Node `yaml:"roles"`
+	}
+	if err := decode(b, &y, false); err != nil {
 		return nil, err
 	}
 	if len(y.Roles) == 0 {
 		return nil, errors.New("roles: a package has a source role, a destination role or both")
 	}
 	d := &Descriptor{Roles: map[string]*Role{}}
-	for name, ry := range y.Roles {
-		if name != RoleSource && name != RoleDestination {
+	for _, name := range slices.Sorted(maps.Keys(y.Roles)) {
+		known := name == RoleSource || name == RoleDestination
+		if !known && !lenient {
 			return nil, fmt.Errorf("roles: %q isn't source or destination", name)
 		}
-		if ry == nil {
+		n := y.Roles[name]
+		if n.Tag == "!!null" {
 			return nil, fmt.Errorf("roles.%s is empty", name)
 		}
-		r, err := parseRole(name, ry)
+		r, err := parseRole(name, &n, known, lenient)
 		if err != nil {
 			return nil, fmt.Errorf("roles.%s: %w", name, err)
 		}
@@ -334,34 +371,22 @@ func parseDescriptor(b []byte) (*Descriptor, error) {
 	return d, nil
 }
 
-// parseV1alpha1Descriptor reads a v1alpha1 descriptor as a package with its
-// one role.
-func parseV1alpha1Descriptor(b []byte) (*Descriptor, error) {
-	var y v1alpha1DescriptorYAML
-	if err := strict(b, &y); err != nil {
-		return nil, err
-	}
-	if y.Kind != RoleSource && y.Kind != RoleDestination {
-		return nil, errors.New("kind must be source or destination")
-	}
-	if len(y.Binaries) == 0 {
-		return nil, errors.New("binaries, the executables by platform, are missing")
-	}
-	ry := &roleYAML{Requires: &requiresYAML{Protocol: y.Protocol}, Runtime: runtimeYAML{Binaries: map[string]binaryYAML{}}, specYAML: y.specYAML}
-	for p, b := range y.Binaries {
-		ry.Runtime.Binaries[p] = binaryYAML{URL: b.URL, Digest: b.Digest}
-	}
-	r, err := parseRole(y.Kind, ry)
+// parseRole reads a role: its requires first, which a role this version
+// can't read still has to get right, then the rest.
+func parseRole(role string, n *yaml.Node, known, lenient bool) (*Role, error) {
+	b, err := yaml.Marshal(n)
 	if err != nil {
 		return nil, err
 	}
-	return &Descriptor{Roles: map[string]*Role{y.Kind: r}}, nil
-}
-
-func parseRole(role string, y *roleYAML) (*Role, error) {
+	var head struct {
+		Requires *requiresYAML `yaml:"requires"`
+	}
+	if err := decode(b, &head, false); err != nil {
+		return nil, err
+	}
 	r := &Role{}
-	if y.Requires != nil {
-		r.Requires = Requires{Protocol: y.Requires.Protocol, Features: y.Requires.Features, Platform: y.Requires.Platform}
+	if y := head.Requires; y != nil {
+		r.Requires = Requires{Protocol: y.Protocol, Features: y.Features, Platform: y.Platform}
 	}
 	for _, f := range r.Requires.Features {
 		if !featurePattern.MatchString(f) {
@@ -371,9 +396,27 @@ func parseRole(role string, y *roleYAML) (*Role, error) {
 	if p := r.Requires.Platform; p != "" && !ValidVersion(p) {
 		return nil, fmt.Errorf("requires.platform %q isn't a release, such as 0.1.0", p)
 	}
+	if !known {
+		r.Unsupported = fmt.Errorf("the role %s is %w", role, ErrUnknown)
+		return r, nil
+	}
+	var y roleYAML
+	if err = decode(b, &y, false); err == nil {
+		err = r.read(role, &y, lenient)
+	}
+	if err != nil && lenient {
+		return &Role{Requires: r.Requires, Unsupported: err}, nil
+	}
+	return r, err
+}
+
+func (r *Role) read(role string, y *roleYAML, lenient bool) error {
 	rt := y.Runtime
+	if p := r.Requires.Protocol; lenient && rt.Manifest == nil && p != "" && p != "v1" {
+		return fmt.Errorf("requires.protocol %q is %w", p, ErrUnknown)
+	}
 	if len(rt.Binaries) == 0 && rt.Image == nil && rt.Manifest == nil {
-		return nil, errors.New("runtime needs binaries, an image or a manifest")
+		return errors.New("runtime needs binaries, an image or a manifest")
 	}
 	if rt.Binaries != nil {
 		r.Binaries = map[string]Binary{}
@@ -383,15 +426,15 @@ func parseRole(role string, y *roleYAML) (*Role, error) {
 		_, ociAtt := OCIBlobURL(b.Attestation)
 		switch {
 		case !platformPattern.MatchString(p):
-			return nil, fmt.Errorf("runtime.binaries: %q isn't a platform, such as linux/amd64", p)
+			return fmt.Errorf("runtime.binaries: %q isn't a platform, such as linux/amd64", p)
 		case !oci && !httpURL(b.URL, true):
-			return nil, fmt.Errorf("runtime.binaries.%s.url %q must be an http, https or oci:// URL", p, b.URL)
+			return fmt.Errorf("runtime.binaries.%s.url %q must be an http, https or oci:// URL", p, b.URL)
 		case b.Digest != "" && !digestPattern.MatchString(b.Digest):
-			return nil, fmt.Errorf("runtime.binaries.%s.digest %q isn't sha256:{hex}", p, b.Digest)
+			return fmt.Errorf("runtime.binaries.%s.digest %q isn't sha256:{hex}", p, b.Digest)
 		case oci && b.Digest != "" && b.Digest != blob:
-			return nil, fmt.Errorf("runtime.binaries.%s: the URL names %s, and the digest is %s", p, blob, b.Digest)
+			return fmt.Errorf("runtime.binaries.%s: the URL names %s, and the digest is %s", p, blob, b.Digest)
 		case b.Attestation != "" && !ociAtt && !httpURL(b.Attestation, false):
-			return nil, fmt.Errorf("runtime.binaries.%s.attestation %q must be an https or oci:// URL", p, b.Attestation)
+			return fmt.Errorf("runtime.binaries.%s.attestation %q must be an https or oci:// URL", p, b.Attestation)
 		}
 		if oci {
 			b.Digest = blob
@@ -401,19 +444,19 @@ func parseRole(role string, y *roleYAML) (*Role, error) {
 	if im := rt.Image; im != nil {
 		switch {
 		case !imagePattern.MatchString(im.Ref):
-			return nil, fmt.Errorf("runtime.image.ref %q must be an image repository, such as ghcr.io/acme/source, without a tag or digest", im.Ref)
+			return fmt.Errorf("runtime.image.ref %q must be an image repository, such as ghcr.io/acme/source, without a tag or digest", im.Ref)
 		case !digestPattern.MatchString(im.Digest):
-			return nil, fmt.Errorf("runtime.image.digest %q must be its index's sha256:{hex}", im.Digest)
+			return fmt.Errorf("runtime.image.digest %q must be its index's sha256:{hex}", im.Digest)
 		case len(im.Platforms) == 0:
-			return nil, errors.New("runtime.image.platforms, the platforms the index holds, are missing")
+			return errors.New("runtime.image.platforms, the platforms the index holds, are missing")
 		case im.Attestation != "" && !httpURL(im.Attestation, false) && !ociURL(im.Attestation):
-			return nil, fmt.Errorf("runtime.image.attestation %q must be an https or oci:// URL", im.Attestation)
+			return fmt.Errorf("runtime.image.attestation %q must be an https or oci:// URL", im.Attestation)
 		case slices.Contains(im.Command, ""):
-			return nil, errors.New("runtime.image.command has an empty argument")
+			return errors.New("runtime.image.command has an empty argument")
 		}
 		for _, p := range im.Platforms {
 			if !platformPattern.MatchString(p) {
-				return nil, fmt.Errorf("runtime.image.platforms: %q isn't a platform, such as linux/amd64", p)
+				return fmt.Errorf("runtime.image.platforms: %q isn't a platform, such as linux/amd64", p)
 			}
 		}
 		r.Image = &Image{Ref: im.Ref, Digest: im.Digest, Platforms: im.Platforms, Command: im.Command, Attestation: im.Attestation}
@@ -421,41 +464,41 @@ func parseRole(role string, y *roleYAML) (*Role, error) {
 	if y.Resources != nil {
 		r.Resources = Resources{CPU: y.Resources.CPU, Memory: y.Resources.Memory, Disk: y.Resources.Disk, Hint: y.Resources.Hint}
 		if err := r.Resources.check(); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if s := y.State; s != nil {
 		r.State = &State{Version: s.Version, Reads: s.Reads}
 		if err := r.State.check(); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if rt.Manifest != nil {
 		switch {
 		case role != RoleSource:
-			return nil, errors.New("runtime.manifest: only a source runs from a manifest")
+			return errors.New("runtime.manifest: only a source runs from a manifest")
 		case len(rt.Binaries) > 0 || rt.Image != nil:
-			return nil, errors.New("runtime.manifest is the role's whole runtime: it runs in the platform, so it has no binaries or image")
+			return errors.New("runtime.manifest is the role's whole runtime: it runs in the platform, so it has no binaries or image")
 		case !reflect.ValueOf(y.specYAML).IsZero():
-			return nil, errors.New("a manifest's config, egress and capabilities are in the manifest")
+			return errors.New("a manifest's config, egress and capabilities are in the manifest")
 		case r.Requires.Protocol != "":
-			return nil, errors.New("requires.protocol: a manifest speaks no protocol")
+			return errors.New("requires.protocol: a manifest speaks no protocol")
 		}
 		var err error
 		if r.Manifest, err = json.Marshal(rt.Manifest); err != nil {
-			return nil, fmt.Errorf("runtime.manifest: %w", err)
+			return fmt.Errorf("runtime.manifest: %w", err)
 		}
-		return r, nil
+		return nil
 	}
 	if r.Requires.Protocol != "v1" {
-		return nil, fmt.Errorf("requires.protocol %q isn't v1", r.Requires.Protocol)
+		return fmt.Errorf("requires.protocol %q isn't v1", r.Requires.Protocol)
 	}
 	var err error
-	if r.Spec, err = parseSpec(role, &y.specYAML); err != nil {
-		return nil, err
+	if r.Spec, err = parseSpec(role, &y.specYAML, lenient); err != nil {
+		return err
 	}
 	r.Spec.ProtocolVersion, r.Spec.RequiredFeatures = r.Requires.Protocol, r.Requires.Features
-	return r, nil
+	return nil
 }
 
 func (r Resources) check() error {
@@ -495,7 +538,7 @@ func httpURL(s string, plain bool) bool {
 	return err == nil && u.Host != "" && (u.Scheme == "https" || plain && u.Scheme == "http") && len(s) <= 2048
 }
 
-func parseSpec(role string, y *specYAML) (*protocolv1.SpecResponse, error) {
+func parseSpec(role string, y *specYAML, lenient bool) (*protocolv1.SpecResponse, error) {
 	s := &protocolv1.SpecResponse{Setup: y.Setup, Egress: &protocolv1.Egress{}}
 	s.Kind = protocolv1.ConnectorKind_CONNECTOR_KIND_SOURCE
 	if role == RoleDestination {
@@ -506,7 +549,7 @@ func parseSpec(role string, y *specYAML) (*protocolv1.SpecResponse, error) {
 	}
 	s.Egress.Allow = y.Egress.Allow
 	var err error
-	if s.Egress.Tier, err = enum(protocolv1.EgressTier_value, "EGRESS_TIER_", "egress.tier", y.Egress.Tier, protocolv1.EgressTier_EGRESS_TIER_UNSPECIFIED); err != nil {
+	if s.Egress.Tier, err = value(lenient, protocolv1.EgressTier_value, "EGRESS_TIER_", "egress.tier", y.Egress.Tier, protocolv1.EgressTier_EGRESS_TIER_UNSPECIFIED); err != nil {
 		return nil, err
 	}
 	switch {
@@ -526,13 +569,13 @@ func parseSpec(role string, y *specYAML) (*protocolv1.SpecResponse, error) {
 	}
 	if role == RoleSource {
 		s.Source = &protocolv1.SourceCapabilities{Acknowledges: y.Acknowledges, Splits: y.Splits, Resplit: y.Resplit, Retention: y.Retention}
-	} else if s.Destination, err = parseCapabilities(y.Capabilities); err != nil {
+	} else if s.Destination, err = parseCapabilities(y.Capabilities, lenient); err != nil {
 		return nil, fmt.Errorf("capabilities: %w", err)
 	}
 	return s, nil
 }
 
-func parseCapabilities(y *capabilitiesYAML) (*protocolv1.DestinationCapabilities, error) {
+func parseCapabilities(y *capabilitiesYAML, lenient bool) (*protocolv1.DestinationCapabilities, error) {
 	if y == nil {
 		return nil, errors.New("a destination's are required")
 	}
@@ -541,28 +584,20 @@ func parseCapabilities(y *capabilitiesYAML) (*protocolv1.DestinationCapabilities
 		MaxWriterLanes: y.MaxWriterLanes, LaneCommits: y.LaneCommits,
 	}
 	var err error
-	if c.Delivery, err = enum(protocolv1.Delivery_value, "DELIVERY_", "delivery", y.Delivery, protocolv1.Delivery_DELIVERY_UNSPECIFIED); err != nil {
+	if c.Delivery, err = value(lenient, protocolv1.Delivery_value, "DELIVERY_", "delivery", y.Delivery, protocolv1.Delivery_DELIVERY_UNSPECIFIED); err != nil {
 		return nil, err
 	}
-	if c.SinkClass, err = enum(protocolv1.SinkClass_value, "SINK_CLASS_", "class", y.Class, protocolv1.SinkClass_SINK_CLASS_UNSPECIFIED); err != nil {
+	if c.SinkClass, err = value(lenient, protocolv1.SinkClass_value, "SINK_CLASS_", "class", y.Class, protocolv1.SinkClass_SINK_CLASS_UNSPECIFIED); err != nil {
 		return nil, err
 	}
 	if c.SinkClass == protocolv1.SinkClass_SINK_CLASS_UNSPECIFIED {
 		return nil, errors.New("class is missing")
 	}
-	for _, v := range y.Scopes {
-		s, err := enum(protocolv1.CommitScope_value, "COMMIT_SCOPE_", "scopes", v, protocolv1.CommitScope_COMMIT_SCOPE_UNSPECIFIED)
-		if err != nil {
-			return nil, err
-		}
-		c.Scopes = append(c.Scopes, s)
+	if c.Scopes, err = values(lenient, protocolv1.CommitScope_value, "COMMIT_SCOPE_", "scopes", y.Scopes, protocolv1.CommitScope_COMMIT_SCOPE_UNSPECIFIED); err != nil {
+		return nil, err
 	}
-	for _, v := range y.WriteModes {
-		m, err := enum(protocolv1.WriteMode_value, "WRITE_MODE_", "writeModes", v, protocolv1.WriteMode_WRITE_MODE_UNSPECIFIED)
-		if err != nil {
-			return nil, err
-		}
-		c.WriteModes = append(c.WriteModes, m)
+	if c.WriteModes, err = values(lenient, protocolv1.WriteMode_value, "WRITE_MODE_", "writeModes", y.WriteModes, protocolv1.WriteMode_WRITE_MODE_UNSPECIFIED); err != nil {
+		return nil, err
 	}
 	if h := y.Holds; h != nil {
 		c.Holds = &protocolv1.HoldCapabilities{ByKey: h.ByKey, ById: h.ByID, Last: h.Last, Guarded: h.Guarded}
@@ -583,6 +618,39 @@ func parseCapabilities(y *capabilitiesYAML) (*protocolv1.DestinationCapabilities
 		}
 	}
 	return c, nil
+}
+
+// value is a descriptor's enum value v. Leniently, a value this version
+// doesn't know is an error that wraps ErrUnknown.
+func value[E ~int32](lenient bool, names map[string]int32, prefix, field, v string, def E) (E, error) {
+	e, err := enum(names, prefix, field, v, def)
+	if err != nil && lenient {
+		return def, fmt.Errorf("%s %q is %w", field, v, ErrUnknown)
+	}
+	return e, err
+}
+
+// values are a descriptor's enum values vs. Leniently, those this version
+// doesn't know are left out, unless that leaves none: what the role can do
+// with the rest is still known.
+func values[E ~int32](lenient bool, names map[string]int32, prefix, field string, vs []string, def E) ([]E, error) {
+	var out []E
+	var unknown error
+	for _, v := range vs {
+		e, err := value(lenient, names, prefix, field, v, def)
+		switch {
+		case errors.Is(err, ErrUnknown):
+			unknown = cmp.Or(unknown, err)
+		case err != nil:
+			return nil, err
+		default:
+			out = append(out, e)
+		}
+	}
+	if len(out) == 0 && unknown != nil {
+		return nil, unknown
+	}
+	return out, nil
 }
 
 // lower is the YAML spelling of an enum value.
@@ -711,6 +779,9 @@ func descriptorDocument(name, version string, info Info, d *Descriptor) (descrip
 	}
 	doc := descriptorDoc{APIVersion: APIVersionConnector, Kind: KindConnector, Metadata: meta, Spec: descriptorYAML{Roles: map[string]*roleYAML{}}}
 	for role, r := range d.Roles {
+		if r.Unsupported != nil {
+			return doc, fmt.Errorf("roles.%s can't be written: %w", role, r.Unsupported)
+		}
 		y, err := roleToYAML(r)
 		if err != nil {
 			return doc, fmt.Errorf("roles.%s: %w", role, err)
@@ -720,54 +791,97 @@ func descriptorDocument(name, version string, info Info, d *Descriptor) (descrip
 	return doc, nil
 }
 
-// EncodeDescriptor encodes a Connector document as canonical JSON, in
-// v1alpha2: the same descriptor always gives the same bytes.
+// EncodeDescriptor encodes a Connector document as canonical JSON: compact,
+// with every object's keys sorted, so the same descriptor always gives the
+// same bytes, whichever version of openetl encodes it.
 func EncodeDescriptor(name, version string, info Info, d *Descriptor) ([]byte, error) {
 	doc, err := descriptorDocument(name, version, info, d)
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(doc)
-}
-
-// EncodeVersion encodes a Connector document as canonical JSON in its own
-// apiVersion, so a v1alpha1 descriptor stays one.
-func EncodeVersion(doc *Document) ([]byte, error) {
-	if doc.APIVersion != APIVersion {
-		return EncodeDescriptor(doc.Name, doc.Version, doc.Info, doc.Descriptor)
-	}
-	if len(doc.Descriptor.Roles) != 1 {
-		return nil, errors.New("a v1alpha1 descriptor has one role")
-	}
-	role := doc.Descriptor.Kinds()[0]
-	r := doc.Descriptor.Roles[role]
-	y, err := roleToYAML(r)
+	b, err := json.Marshal(doc)
 	if err != nil {
 		return nil, err
 	}
-	type v1alpha1 struct {
-		Binaries map[string]binaryYAML `json:"binaries"`
-		Protocol string                `json:"protocol"`
-		Kind     string                `json:"kind"`
-		specYAML
-	}
-	name := doc.Name
-	if owner, short := SplitName(name); owner == OfficialOwner {
-		name = short
-	}
-	meta := versionedMeta{Name: name, Version: doc.Version, Author: doc.Info.Author, Logo: doc.Info.Logo}
-	if doc.Info.ReleaseTag != "" || doc.Info.ReleaseURL != "" {
-		meta.Release = &releaseYAML{Tag: doc.Info.ReleaseTag, URL: doc.Info.ReleaseURL}
-	}
-	return json.Marshal(struct {
-		APIVersion string        `json:"apiVersion"`
-		Kind       string        `json:"kind"`
-		Metadata   versionedMeta `json:"metadata"`
-		Spec       v1alpha1      `json:"spec"`
-	}{APIVersion, KindConnector, meta, v1alpha1{Binaries: y.Runtime.Binaries, Protocol: r.Requires.Protocol, Kind: role, specYAML: y.specYAML}})
+	return sortedJSON(b)
 }
 
-// MarshalDescriptor writes a Connector document as YAML, in v1alpha2.
+// EncodeVersion encodes a Connector document as Parse read it, as canonical
+// JSON, with the binaries' digests its descriptor has now. Keys this version
+// doesn't know stay in it, so a later version reads all of what was applied.
+func EncodeVersion(doc *Document) ([]byte, error) {
+	if doc.Kind != KindConnector || doc.raw == nil {
+		return nil, fmt.Errorf("a %s isn't a parsed Connector descriptor", doc.Kind)
+	}
+	b, err := json.Marshal(doc.raw)
+	if err != nil {
+		return nil, err
+	}
+	v, err := jsonNumbers(b)
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := v.(map[string]any)
+	if meta, ok := raw["metadata"].(map[string]any); ok {
+		meta["name"] = doc.Name
+	}
+	for role, r := range doc.Descriptor.Roles {
+		for p, bin := range r.Binaries {
+			if entry, ok := jsonObject(raw, "spec", "roles", role, "runtime", "binaries", p); ok && bin.Digest != "" {
+				entry["digest"] = bin.Digest
+			}
+		}
+	}
+	return json.Marshal(raw)
+}
+
+// jsonObject is the object at path in v, a JSON value.
+func jsonObject(v map[string]any, path ...string) (map[string]any, bool) {
+	for _, k := range path {
+		next, ok := v[k].(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		v = next
+	}
+	return v, true
+}
+
+// rawDocument is a YAML or JSON document as a JSON value.
+func rawDocument(content []byte) (map[string]any, error) {
+	b, err := canonicalJSON(content)
+	if err != nil {
+		return nil, err
+	}
+	v, err := jsonNumbers(b)
+	if err != nil {
+		return nil, err
+	}
+	raw, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New("the document isn't an object")
+	}
+	return raw, nil
+}
+
+// sortedJSON re-encodes JSON with every object's keys sorted, numbers as
+// they're written.
+func sortedJSON(b []byte) ([]byte, error) {
+	v, err := jsonNumbers(b)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
+}
+
+func jsonNumbers(b []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var v any
+	return v, dec.Decode(&v)
+}
+
+// MarshalDescriptor writes a Connector document as YAML.
 func MarshalDescriptor(name, version string, info Info, d *Descriptor) ([]byte, error) {
 	doc, err := descriptorDocument(name, version, info, d)
 	if err != nil {
@@ -824,18 +938,21 @@ func decodeJSON(b []byte) (any, error) {
 }
 
 // SameSpec reports how got, a connector's spec, differs from want, its
-// descriptor's, or "" if it doesn't. Every field is compared; config schemas
-// compare as JSON values, and an empty one as {}.
+// descriptor's, or "" if it doesn't. Every field this version knows is
+// compared, and repeated enums by the values it knows, as a descriptor reads
+// them; config schemas compare as JSON values, and an empty one as {}.
 func SameSpec(got, want *protocolv1.SpecResponse) string {
 	if got.GetKind() != want.GetKind() {
 		return fmt.Sprintf("kind %s, not %s", lower(got.GetKind().String(), "CONNECTOR_KIND_"), lower(want.GetKind().String(), "CONNECTOR_KIND_"))
 	}
-	g, gerr := roleToYAML(&Role{Spec: got})
-	w, werr := roleToYAML(&Role{Spec: want})
+	gs, ws := proto.CloneOf(got), proto.CloneOf(want)
+	knownOnly(gs.ProtoReflect())
+	knownOnly(ws.ProtoReflect())
+	g, gerr := roleToYAML(&Role{Spec: gs})
+	w, werr := roleToYAML(&Role{Spec: ws})
 	if gerr != nil || werr != nil || !reflect.DeepEqual(jsonValue(g.Config), jsonValue(w.Config)) {
 		return "config schema"
 	}
-	gs, ws := proto.CloneOf(got), proto.CloneOf(want)
 	gs.ConfigSchema, ws.ConfigSchema = nil, nil
 	if proto.Equal(gs, ws) {
 		return ""
@@ -848,6 +965,37 @@ func SameSpec(got, want *protocolv1.SpecResponse) string {
 		wb, _ = protojson.Marshal(ws)
 	}
 	return fmt.Sprintf("%s, not %s", gb, wb)
+}
+
+// knownOnly drops from m the fields this version doesn't know, and the values
+// it doesn't know from repeated enums.
+func knownOnly(m protoreflect.Message) {
+	m.SetUnknown(nil)
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case fd.IsList() && fd.Enum() != nil:
+			l, n := v.List(), 0
+			for i := range l.Len() {
+				if fd.Enum().Values().ByNumber(l.Get(i).Enum()) != nil {
+					l.Set(n, l.Get(i))
+					n++
+				}
+			}
+			l.Truncate(n)
+		case fd.IsList() && fd.Message() != nil:
+			for i := range v.List().Len() {
+				knownOnly(v.List().Get(i).Message())
+			}
+		case fd.IsMap() && fd.MapValue().Message() != nil:
+			v.Map().Range(func(_ protoreflect.MapKey, e protoreflect.Value) bool {
+				knownOnly(e.Message())
+				return true
+			})
+		case !fd.IsList() && !fd.IsMap() && fd.Message() != nil:
+			knownOnly(v.Message())
+		}
+		return true
+	})
 }
 
 // jsonValue is v as encoding/json decodes it, so numbers compare alike.

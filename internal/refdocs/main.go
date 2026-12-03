@@ -61,9 +61,11 @@ var schemaPages = []page{
 		description: "Every field of a Connector document, which describes one version of a connector package.",
 		about: []string{
 			"`openetl connector apply` applies a descriptor to the org, from a file or by a package version's reference, and runners fetch each role's executable or image from what it names. `openetl connector schema descriptor` prints its JSON Schema.",
+			"A descriptor can come from a later release than the OpenETL that reads it. OpenETL skips a field it does not know, and stores the descriptor whole. It keeps a role it cannot use, such as a role or a value it does not know: the catalog lists that role, and a source or destination that uses it fails with the reason. OpenETL reads each role's `requires` first, so a role that needs a later release says so. [Package and publish a connector](../build-connectors/publish.md#how-a-release-reads-a-later-package) has more.",
 		},
-		source: "internal/spec/connector.schema.json",
-		schema: spec.DescriptorSchema,
+		source:   "internal/spec/connector.schema.json",
+		schema:   spec.DescriptorSchema,
+		unlisted: "`openetl connector package`, `publish` and `validate --artifact` refuse a field that isn't listed, unless its section says other fields are allowed.",
 	},
 	{
 		file:        "manifest.md",

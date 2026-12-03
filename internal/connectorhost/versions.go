@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/openetl-io/openetl/internal/connectorhost/external"
@@ -44,9 +43,10 @@ type Version struct {
 	Info    spec.Info
 	// Of the artifact: sha256:{hex}.
 	Digest string
-	Roles  map[string]*Role
-	// A v1alpha1 descriptor or a DeclarativeSource document, either of which
-	// may add its one role to a version that lacks it.
+	// Every role the artifact has, those this build can't use too.
+	Roles map[string]*Role
+	// A DeclarativeSource document, which may add its one role to a version
+	// that lacks it.
 	OneRole bool
 }
 
@@ -74,6 +74,10 @@ func Digest(content []byte) string {
 
 // ParseVersion parses a connector version's artifact: a Connector, whose
 // binaries must be pinned, or a DeclarativeSource document. It does no I/O.
+// A role this build can't use is kept, its Unsupported saying why, when the
+// role is one it doesn't know, has a value it doesn't know, or needs what
+// this build doesn't offer; a role that needs nothing more and still doesn't
+// read fails the version.
 func ParseVersion(content []byte) (*Version, error) {
 	doc, err := spec.Parse(content)
 	if err != nil {
@@ -100,18 +104,14 @@ func ParseVersion(content []byte) (*Version, error) {
 		}
 		for name, r := range doc.Descriptor.Roles {
 			role := &Role{Role: r}
-			if r.Manifest != nil {
-				if role.Manifest, err = loadInline(doc, r.Manifest); err != nil {
-					return nil, fmt.Errorf("roles.%s.runtime.manifest: %w", name, err)
-				}
-			} else if _, err := external.CompileSchema(r.Spec.GetConfigSchema()); err != nil {
-				return nil, fmt.Errorf("roles.%s.config: %w", name, err)
-			} else if _, err := external.SecretProperties(r.Spec.GetConfigSchema()); err != nil {
-				return nil, fmt.Errorf("roles.%s.config: %w", name, err)
+			if r.Unsupported == nil {
+				r.Unsupported = role.load(doc)
+			}
+			if err := r.Unsupported; err != nil && !errors.Is(err, spec.ErrUnknown) && ThisPlatform().Unmet(r.Requires, "") == "" {
+				return nil, fmt.Errorf("roles.%s: %w", name, err)
 			}
 			v.Roles[name] = role
 		}
-		v.OneRole = doc.APIVersion != spec.APIVersionConnector
 	default:
 		return nil, fmt.Errorf("a %s isn't a connector version", doc.Kind)
 	}
@@ -121,6 +121,40 @@ func ParseVersion(content []byte) (*Version, error) {
 		}
 	}
 	return v, nil
+}
+
+// load loads the role's manifest, or checks its config schema.
+func (role *Role) load(doc *spec.Document) error {
+	r := role.Role
+	if r.Manifest != nil {
+		var err error
+		if role.Manifest, err = loadInline(doc, r.Manifest); err != nil {
+			return fmt.Errorf("runtime.manifest: %w", err)
+		}
+		return nil
+	}
+	if _, err := external.CompileSchema(r.Spec.GetConfigSchema()); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	if _, err := external.SecretProperties(r.Spec.GetConfigSchema()); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	return nil
+}
+
+// Usable is why this build can't use v's role, or nil if it can or v has no
+// such role: what the role requires, first, then what of it this build
+// couldn't read.
+func (v *Version) Usable(role string) error {
+	r := v.Roles[role]
+	if r == nil || r.Unsupported == nil {
+		return nil
+	}
+	what := fmt.Sprintf("%s %s's %s", v.Name, v.Version, role)
+	if why := ThisPlatform().Unmet(r.Requires, "this openetl"); why != "" {
+		return errs.New(errs.ConfigInvalid, "%s can't be used here: %s", what, why)
+	}
+	return errs.Wrap(errs.ConfigInvalid, r.Unsupported, what+" can't be used here")
 }
 
 // loadInline loads a descriptor's inline manifest, which is a
@@ -165,23 +199,24 @@ func (e Env) With(v *Version, role string) Env {
 // Release is this build's release, such as 0.1.0, or "dev".
 func Release() string { return external.Release() }
 
-// Runnable reports why this runner can't run a role, or "" if it can: one
-// without a manifest needs the protocol, every required feature, a release
-// at least the one it requires, and a binary for this platform.
+// ThisPlatform is what this build offers the roles it runs.
+func ThisPlatform() spec.Platform {
+	return spec.Platform{Release: Release(), Protocol: external.Protocol, Features: external.Features}
+}
+
+// Runnable reports why this runner can't run a role, or "" if it can: it
+// needs a release at least the one the role requires, the role's protocol
+// and every feature it requires, then to have read all of the role, and one
+// without a manifest a binary for this platform.
 func Runnable(r *spec.Role) string {
-	if p := r.Requires.Platform; p != "" && Release() != "dev" && spec.CompareVersions(Release(), p) < 0 {
-		return fmt.Sprintf("it needs openetl %s or later, and this runner is %s", p, Release())
+	if why := ThisPlatform().Unmet(r.Requires, "this runner"); why != "" {
+		return why
+	}
+	if r.Unsupported != nil {
+		return r.Unsupported.Error()
 	}
 	if r.Manifest != nil {
 		return ""
-	}
-	if p := r.Spec.GetProtocolVersion(); p != external.Protocol {
-		return fmt.Sprintf("it speaks protocol %s, and this runner speaks %s", p, external.Protocol)
-	}
-	for _, f := range r.Spec.GetRequiredFeatures() {
-		if !slices.Contains(external.Features, f) {
-			return fmt.Sprintf("it needs the feature %s, which this runner doesn't have", f)
-		}
 	}
 	if _, ok := r.Binaries[Platform()]; ok {
 		return ""
@@ -512,6 +547,9 @@ func Package(ctx context.Context, name, version string, info spec.Info, roles ma
 	doc, err := spec.MarshalDescriptor(name, version, info, d)
 	if err != nil {
 		return nil, err
+	}
+	if _, err := spec.ParseStrict(doc); err != nil {
+		return nil, fmt.Errorf("the descriptor doesn't parse: %w", err)
 	}
 	if _, err := ParseVersion(doc); err != nil {
 		return nil, fmt.Errorf("the descriptor doesn't parse: %w", err)

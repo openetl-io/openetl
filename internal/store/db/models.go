@@ -345,6 +345,14 @@ type Incident struct {
 	Resolution    *string
 }
 
+type Install struct {
+	ID            bool
+	Format        int32
+	FormatRelease string
+	Release       string
+	UpdateTime    time.Time
+}
+
 type JobScale struct {
 	OrgID       uuid.UUID
 	PipelineID  uuid.UUID
@@ -391,6 +399,10 @@ type OrgKey struct {
 	OrgID      uuid.UUID
 	WrappedKey []byte
 	CreateTime time.Time
+	KeyID      int32
+	Active     bool
+	Kek        string
+	Algorithm  string
 }
 
 type Outbox struct {

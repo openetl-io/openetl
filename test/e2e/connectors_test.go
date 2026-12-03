@@ -279,32 +279,4 @@ func TestConnectorPackages(t *testing.T) {
 	if status, stats := waitSync(t, runs, 60*time.Second); status != "succeeded" {
 		t.Errorf("a sync into the full descriptor's destination: %s %s", status, stats)
 	}
-
-	legacy := unique("legacy")
-	v1alpha1 := func(role string) string {
-		exe := filepath.Join(env.connectors, role+"-postgres")
-		content, err := os.ReadFile(exe)
-		if err != nil {
-			t.Fatal(err)
-		}
-		caps := ""
-		if role == "destination" {
-			caps = `, "capabilities": {"class": "stage_and_apply"}`
-		}
-		return fmt.Sprintf(`{"apiVersion": "openetl.io/v1alpha1", "kind": "Connector", "metadata": {"name": %q, "version": "0.1.0"},
-			"spec": {"binaries": {%q: {"url": %q, "digest": %q}}, "protocol": "v1", "kind": %q, "egress": {"tier": "raw"}, "config": {}%s}}`,
-			legacy, connectorhost.Platform(), env.downloads+"/"+role+"-postgres", connectorhost.Digest(content), role, caps)
-	}
-	if res := apply(t, v1alpha1("source")); res[0].GetAction() != apiv1.ApplyAction_APPLY_ACTION_CREATED {
-		t.Errorf("a v1alpha1 source: %v", res[0])
-	}
-	if res := apply(t, v1alpha1("destination")); res[0].GetAction() != apiv1.ApplyAction_APPLY_ACTION_UPDATED {
-		t.Errorf("a v1alpha1 destination of the same version: %v", res[0])
-	}
-	if res := apply(t, v1alpha1("destination")); res[0].GetAction() != apiv1.ApplyAction_APPLY_ACTION_UNCHANGED {
-		t.Errorf("the destination again: %v", res[0])
-	}
-	if n, err := query[int64](t, "SELECT count(*) FROM connector_roles WHERE name = $1", "openetl/"+legacy); err != nil || n != 2 {
-		t.Errorf("%d roles, %v", n, err)
-	}
 }

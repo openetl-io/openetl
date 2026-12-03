@@ -162,11 +162,11 @@ type Resolved = pkgref.Resolved
 // oci://REGISTRY/REPOSITORY[:VERSION] or @sha256:…, or
 // github.com/OWNER/REPO[/PACKAGE][@VERSION], with the connected sources'
 // credentials. A reference without a version takes the newest version that
-// the connected source covering it offers, as pkgref.Newest chooses it. A
-// package under the reserved openetl owner must come from where the
-// official packages are published.
+// the connected source covering it offers and that this openetl can use, as
+// pkgref.Resolver chooses it. A package under the reserved openetl owner
+// must come from where the official packages are published.
 func (c *Catalog) Resolve(ctx context.Context, reference string) (*Resolved, error) {
-	return pkgref.Resolver{OCI: c.OCI(), GitHub: c.GitHub, Official: c.Official, Source: c.covering}.Resolve(ctx, reference)
+	return pkgref.Resolver{OCI: c.OCI(), GitHub: c.GitHub, Official: c.Official, Source: c.covering, Platform: connectorhost.ThisPlatform()}.Resolve(ctx, reference)
 }
 
 // covering is the name of the connected source with the longest URL that
