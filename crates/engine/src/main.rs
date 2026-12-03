@@ -16,6 +16,7 @@ mod dedupe;
 mod error;
 mod frame;
 mod ipc;
+mod known;
 mod layout;
 mod memory;
 mod mesh;
@@ -55,7 +56,7 @@ use tracing_subscriber::{EnvFilter, Layer as _};
 static ALLOCATOR: memory::Counting = memory::Counting;
 
 /// The version a release build was made for, or the crate's.
-const VERSION: &str = match option_env!("OPENETL_VERSION") {
+pub(crate) const VERSION: &str = match option_env!("OPENETL_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };

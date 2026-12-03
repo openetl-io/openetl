@@ -53,6 +53,12 @@ const (
 // End to the workers it can still reach, and ends a lost worker's call with
 // ABORTED. A worker that loses its coordinator stops. The next attempt
 // claims a new generation and restores every worker from the record.
+//
+// The coordinator and a worker each ignore a field they don't know, and fail
+// the attempt with CONFIG_INVALID, naming what they don't know, on an enum
+// number they don't know, but an error's code, and on an entry of
+// Assignment.requires a worker doesn't know. A oneof that holds no case the
+// receiver knows is out of the protocol.
 type AttemptServiceClient interface {
 	Attend(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AttendRequest, AttendResponse], error)
 }
@@ -109,6 +115,12 @@ type AttemptService_AttendClient = grpc.BidiStreamingClient[AttendRequest, Atten
 // End to the workers it can still reach, and ends a lost worker's call with
 // ABORTED. A worker that loses its coordinator stops. The next attempt
 // claims a new generation and restores every worker from the record.
+//
+// The coordinator and a worker each ignore a field they don't know, and fail
+// the attempt with CONFIG_INVALID, naming what they don't know, on an enum
+// number they don't know, but an error's code, and on an entry of
+// Assignment.requires a worker doesn't know. A oneof that holds no case the
+// receiver knows is out of the protocol.
 type AttemptServiceServer interface {
 	Attend(grpc.BidiStreamingServer[AttendRequest, AttendResponse]) error
 	mustEmbedUnimplementedAttemptServiceServer()

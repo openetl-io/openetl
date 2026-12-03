@@ -10,4 +10,12 @@ disallowed-methods = [
   { path = "arrow_array::array::GenericListViewArray::value", reason = "ignores nulls; iterate for Option values" },
   { path = "arrow_array::array::FixedSizeListArray::value", reason = "ignores nulls; iterate for Option values" },
   { path = "arrow_array::array::MapArray::value", reason = "ignores nulls; iterate for Option values" },
+  # prost's accessor of an enum field gives the default for a number it
+  # doesn't know. What the engine receives may come from a newer release:
+  # read the raw number with known::enumeration, which refuses it.
+  { path = "openetl_proto::engine::v1::StartJobRequest::schema_policy", reason = "gives the default for a number it doesn't know; use known::enumeration" },
+  { path = "openetl_proto::engine::v1::StreamPlan::lane", reason = "gives the default for a number it doesn't know; use known::enumeration" },
+  { path = "openetl_proto::engine::v1::Held::mode", reason = "gives the default for a number it doesn't know; use known::enumeration" },
+  { path = "openetl_proto::engine::v1::HoldCause::kind", reason = "gives the default for a number it doesn't know; use known::enumeration" },
+  { path = "openetl_proto::engine::v1::Edge::direction", reason = "gives the default for a number it doesn't know; use known::enumeration" },
 ]

@@ -38,6 +38,10 @@ See [Orchestration](./architecture.md#orchestration).
 
 See [Runners](./architecture.md#runners).
 
+## What a component does not know
+
+See [What a component does not know](./architecture.md#what-a-component-does-not-know).
+
 ## The engine
 
 See [The engine](./engine.md#the-engine).

@@ -12,7 +12,8 @@ option go_package = "github.com/openetl-io/openetl/gen/openetl/engine/v1;enginev
 // length (uint32 LE).
 //
 // A BATCH payload is an Arrow IPC stream: the schema, any dictionaries, one
-// record batch. Every other payload is the message named after its kind.
+// record batch. Every other payload is the message named after its kind. A
+// frame of a kind the receiver doesn't know fails the job.
 //
 // Engines of one attempt (StartJobRequest.mesh) send each other the same
 // frames over TLS 1.3, on a connection from each engine to each other:
@@ -115,6 +116,9 @@ message MeshHello {
   bytes secret = 4;
   // Why the listener refused the connection; empty: it took it.
   string refused = 5;
+  // The sender's release, as StartJobResponse.release; the other engine
+  // logs it.
+  string release = 6;
 }
 
 // Route is where the frames after it on a connection between engines go:

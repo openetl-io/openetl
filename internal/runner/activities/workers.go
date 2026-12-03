@@ -50,7 +50,7 @@ func (a *Sync) coordinate(ctx context.Context, job *runner.Job, workers int, log
 	connectorhost.Close(job.Destination)
 	job.Source, job.Destination = coordinatorSource{}, coordinatorDestination{caps}
 	wk := worker.From(ctx)
-	job.Workers = &runner.Workers{Count: workers, Server: srv, Launch: func(ctx context.Context, targets []attempt.Target) error {
+	job.Workers = &runner.Workers{Count: workers, Server: srv, Options: attempt.Options{Logger: log}, Launch: func(ctx context.Context, targets []attempt.Target) error {
 		t := targets[0]
 		req := &dataplanev1.OpenWorkersRequest{
 			Runner: wk.Runner, Id: wk.ID, Address: t.Address, Certificate: t.Certificate, Token: t.Token, Generation: t.Generation, Owner: t.Attempt,
@@ -115,7 +115,7 @@ func (a *Sync) RunWorker(ctx context.Context, w *dataplanev1.Work) error {
 	t := attempt.Target{
 		Address: j.GetAddress(), Certificate: j.GetCertificate(), Token: j.GetToken(),
 		Attempt: j.GetOwner(), Generation: j.GetGeneration(), Worker: int(j.GetWorker()),
-		Exchange: advertise, Listen: listen, Held: held,
+		Exchange: advertise, Listen: listen, Held: held, Release: connectorhost.Release(),
 	}
 	// A stream job's input has the same fields.
 	var in contract.AttemptInput

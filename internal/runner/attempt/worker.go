@@ -19,6 +19,7 @@ import (
 	attemptv1 "github.com/openetl-io/openetl/gen/openetl/attempt/v1"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/ints"
+	"github.com/openetl-io/openetl/internal/platform/known"
 	protocolv1 "github.com/openetl-io/openetl/sdk/go/protocol/v1"
 )
 
@@ -144,7 +145,7 @@ func start(st workerStream, hangUp func(), t Target, opts Options) *worker {
 		calls: map[uint64]bool{}, called: map[uint64]bool{},
 	}
 	w.out.push(&attemptv1.AttendRequest{Message: &attemptv1.AttendRequest_Join{Join: &attemptv1.Join{
-		Attempt: t.Attempt, Generation: t.Generation, Worker: ints.Uint32(t.Worker), Address: t.Exchange,
+		Attempt: t.Attempt, Generation: t.Generation, Worker: ints.Uint32(t.Worker), Address: t.Exchange, Release: t.Release,
 	}}})
 	go w.send()
 	go receive(st.Recv, w.in, w.finished)
@@ -289,6 +290,9 @@ func (w *worker) take(msg *attemptv1.AttendResponse) error {
 	if w.over {
 		return nil
 	}
+	if err := known.Enums("the coordinator's message", msg); err != nil {
+		return err
+	}
 	switch x := msg.GetMessage().(type) {
 	case *attemptv1.AttendResponse_Heartbeat:
 		return nil
@@ -405,6 +409,9 @@ func (w *worker) enqueue(msg *attemptv1.AttendResponse) {
 func (w *worker) assign(a *attemptv1.Assignment) error {
 	if w.assignment != nil {
 		return outOfProtocol("the coordinator sent a second assignment")
+	}
+	if err := known.Requires("the assignment", a.GetRequires()); err != nil {
+		return err
 	}
 	if err := checkAssignment(a, len(a.GetWorkers())); err != nil {
 		return outOfProtocol("the assignment: %v", err)

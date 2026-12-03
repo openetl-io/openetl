@@ -16,6 +16,7 @@ import (
 	attemptv1 "github.com/openetl-io/openetl/gen/openetl/attempt/v1"
 	"github.com/openetl-io/openetl/internal/platform/errs"
 	"github.com/openetl-io/openetl/internal/platform/ints"
+	"github.com/openetl-io/openetl/internal/platform/known"
 	protocolv1 "github.com/openetl-io/openetl/sdk/go/protocol/v1"
 )
 
@@ -253,6 +254,9 @@ func (c *coordinator) admit(j *attemptv1.Join) (*member, error) {
 	close(c.changed)
 	c.changed = make(chan struct{})
 	c.mu.Unlock()
+	if c.opts.Logger != nil {
+		c.opts.Logger.Info("a worker joined the attempt", "worker", i+1, "release", j.GetRelease())
+	}
 	return m, nil
 }
 
@@ -371,6 +375,9 @@ func (c *coordinator) handle(m *member, msg *attemptv1.AttendRequest) error {
 		return nil
 	}
 	who := fmt.Sprintf("worker %d", m.index+1)
+	if err := known.Enums(who+"'s message", msg); err != nil {
+		return err
+	}
 	switch x := msg.GetMessage().(type) {
 	case *attemptv1.AttendRequest_Heartbeat:
 		return nil
@@ -403,8 +410,11 @@ func (c *coordinator) handle(m *member, msg *attemptv1.AttendRequest) error {
 		return nil
 	case *attemptv1.AttendRequest_Answer:
 		p := c.calls[x.Answer.GetId()]
-		if p == nil || p.worker != m.index {
+		switch {
+		case p == nil || p.worker != m.index:
 			return outOfProtocol("%s answered call %d, which it wasn't asked or answered already", who, x.Answer.GetId())
+		case x.Answer.GetError() == nil && x.Answer.GetAnswer() == nil:
+			return outOfProtocol("%s answered call %d with no answer it knows", who, x.Answer.GetId())
 		}
 		delete(c.calls, x.Answer.GetId())
 		p.answer = x.Answer

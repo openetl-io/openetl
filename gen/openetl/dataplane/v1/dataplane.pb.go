@@ -3010,7 +3010,10 @@ type ReportRunnerResponse struct {
 	// so their workflows start them again at once: they're being rescaled.
 	Drain []string `protobuf:"bytes,2,rep,name=drain,proto3" json:"drain,omitempty"`
 	// A launcher's pods to delete: their attempts ended, or were placed again.
-	Reap          []*Launch `protobuf:"bytes,3,rep,name=reap,proto3" json:"reap,omitempty"`
+	Reap []*Launch `protobuf:"bytes,3,rep,name=reap,proto3" json:"reap,omitempty"`
+	// The control plane's release, as ReportRunnerRequest.release; the
+	// runner logs it.
+	Release       string `protobuf:"bytes,4,opt,name=release,proto3" json:"release,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3064,6 +3067,13 @@ func (x *ReportRunnerResponse) GetReap() []*Launch {
 		return x.Reap
 	}
 	return nil
+}
+
+func (x *ReportRunnerResponse) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
 }
 
 type PollWorkRequest struct {
@@ -3154,7 +3164,9 @@ func (x *PollWorkRequest) GetWorker() uint32 {
 type PollWorkResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty when the wait ended with nothing to do; poll again.
-	Work          []*Work `protobuf:"bytes,1,rep,name=work,proto3" json:"work,omitempty"`
+	Work []*Work `protobuf:"bytes,1,rep,name=work,proto3" json:"work,omitempty"`
+	// As ReportRunnerResponse.release.
+	Release       string `protobuf:"bytes,2,opt,name=release,proto3" json:"release,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3196,6 +3208,13 @@ func (x *PollWorkResponse) GetWork() []*Work {
 	return nil
 }
 
+func (x *PollWorkResponse) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
+}
+
 // Work is an attempt or a light operation, handed to one runner.
 type Work struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3203,7 +3222,9 @@ type Work struct {
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// What to run, such as RunSyncAttempt.
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	// Its input, as JSON.
+	// Its input, as JSON. A runner ignores a member it doesn't know, so a
+	// member whose absence would change what the work does comes with an
+	// entry in requires.
 	Input []byte `protobuf:"bytes,3,opt,name=input,proto3" json:"input,omitempty"`
 	// How long it may go unreported before it's replaced, which also bounds
 	// how late it may start.
@@ -3224,7 +3245,12 @@ type Work struct {
 	// Set for a worker's pod: where it joins its coordinator.
 	Join *WorkerTarget `protobuf:"bytes,10,opt,name=join,proto3" json:"join,omitempty"`
 	// With workers: what the coordinator's pod is made for.
-	Coordinator   *Resources `protobuf:"bytes,11,opt,name=coordinator,proto3" json:"coordinator,omitempty"`
+	Coordinator *Resources `protobuf:"bytes,11,opt,name=coordinator,proto3" json:"coordinator,omitempty"`
+	// Names of behaviors the runner must implement to run the work, for what
+	// a field can't say by being set: a runner that doesn't know one fails
+	// the work with CONFIG_INVALID, not retried, naming those it doesn't know.
+	// Empty today.
+	Requires      []string `protobuf:"bytes,12,rep,name=requires,proto3" json:"requires,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3332,6 +3358,13 @@ func (x *Work) GetJoin() *WorkerTarget {
 func (x *Work) GetCoordinator() *Resources {
 	if x != nil {
 		return x.Coordinator
+	}
+	return nil
+}
+
+func (x *Work) GetRequires() []string {
+	if x != nil {
+		return x.Requires
 	}
 	return nil
 }
@@ -4055,20 +4088,22 @@ const file_openetl_dataplane_v1_dataplane_proto_rawDesc = "" +
 	"\x05usage\x18\x04 \x01(\v2\x15.openetl.api.v1.UsageR\x05usage\x12\x12\n" +
 	"\x04rows\x18\x05 \x01(\x04R\x04rows\x12\x14\n" +
 	"\x05bytes\x18\x06 \x01(\x04R\x05bytes\x12/\n" +
-	"\x05lanes\x18\a \x01(\v2\x19.openetl.api.v1.LaneUsageR\x05lanes\"r\n" +
+	"\x05lanes\x18\a \x01(\v2\x19.openetl.api.v1.LaneUsageR\x05lanes\"\x8c\x01\n" +
 	"\x14ReportRunnerResponse\x12\x12\n" +
 	"\x04stop\x18\x01 \x03(\tR\x04stop\x12\x14\n" +
 	"\x05drain\x18\x02 \x03(\tR\x05drain\x120\n" +
-	"\x04reap\x18\x03 \x03(\v2\x1c.openetl.dataplane.v1.LaunchR\x04reap\"\xd8\x01\n" +
+	"\x04reap\x18\x03 \x03(\v2\x1c.openetl.dataplane.v1.LaunchR\x04reap\x12\x18\n" +
+	"\arelease\x18\x04 \x01(\tR\arelease\"\xd8\x01\n" +
 	"\x0fPollWorkRequest\x12\x16\n" +
 	"\x06runner\x18\x01 \x01(\tR\x06runner\x12'\n" +
 	"\x0ffree_operations\x18\x02 \x01(\rR\x0efreeOperations\x12$\n" +
 	"\x0efree_log_reads\x18\x03 \x01(\rR\ffreeLogReads\x126\n" +
 	"\aattempt\x18\x04 \x01(\v2\x1c.openetl.dataplane.v1.LaunchR\aattempt\x12\x1b\n" +
 	"\x06worker\x18\x05 \x01(\rH\x00R\x06worker\x88\x01\x01B\t\n" +
-	"\a_worker\"B\n" +
+	"\a_worker\"\\\n" +
 	"\x10PollWorkResponse\x12.\n" +
-	"\x04work\x18\x01 \x03(\v2\x1a.openetl.dataplane.v1.WorkR\x04work\"\x9c\x04\n" +
+	"\x04work\x18\x01 \x03(\v2\x1a.openetl.dataplane.v1.WorkR\x04work\x12\x18\n" +
+	"\arelease\x18\x02 \x01(\tR\arelease\"\xb8\x04\n" +
 	"\x04Work\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
@@ -4081,7 +4116,8 @@ const file_openetl_dataplane_v1_dataplane_proto_rawDesc = "" +
 	"\aworkers\x18\t \x01(\rR\aworkers\x126\n" +
 	"\x04join\x18\n" +
 	" \x01(\v2\".openetl.dataplane.v1.WorkerTargetR\x04join\x12A\n" +
-	"\vcoordinator\x18\v \x01(\v2\x1f.openetl.dataplane.v1.ResourcesR\vcoordinator\x1a8\n" +
+	"\vcoordinator\x18\v \x01(\v2\x1f.openetl.dataplane.v1.ResourcesR\vcoordinator\x12\x1a\n" +
+	"\brequires\x18\f \x03(\tR\brequires\x1a8\n" +
 	"\n" +
 	"TraceEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +

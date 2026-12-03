@@ -66,6 +66,8 @@ type Options struct {
 	// since their last runs, in bytes; 0 writes a run at every barrier that
 	// changed something. Nil: the engine's default. For tests of runs.
 	StatePendingBytes *uint64
+	// The runner's release, which each engine logs.
+	Release string
 }
 
 const (

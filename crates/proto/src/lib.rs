@@ -13,6 +13,9 @@ pub mod engine {
     }
 }
 
+/// The protos' descriptors, as an encoded `google.protobuf.FileDescriptorSet`.
+pub const DESCRIPTORS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/descriptors.bin"));
+
 impl connector::v1::ErrorCode {
     /// Whether an attempt that failed with this code is retried.
     pub fn retryable(self) -> bool {

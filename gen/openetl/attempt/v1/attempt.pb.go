@@ -448,7 +448,9 @@ type Join struct {
 	Worker uint32 `protobuf:"varint,3,opt,name=worker,proto3" json:"worker,omitempty"`
 	// Where other workers' engines reach this worker's, as host:port; empty:
 	// nowhere, which an attempt whose engines exchange rows refuses.
-	Address       string `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
+	Address string `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
+	// The worker's release, such as 0.2.0, or "dev"; the coordinator logs it.
+	Release       string `protobuf:"bytes,5,opt,name=release,proto3" json:"release,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -511,6 +513,13 @@ func (x *Join) GetAddress() string {
 	return ""
 }
 
+func (x *Join) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
+}
+
 // Assignment is the attempt's layout, the same for every worker, which
 // finds its own part by its index. Nothing durable names lanes or workers,
 // so each attempt chooses them again. A worker's engine numbers its own
@@ -559,7 +568,12 @@ type Assignment struct {
 	// (openetl.engine.v1.Mesh): what they share for it, made for this
 	// generation alone. Then every lane and writer lane has key_groups, and
 	// every worker joined with an address.
-	Exchange      *Exchange `protobuf:"bytes,13,opt,name=exchange,proto3" json:"exchange,omitempty"`
+	Exchange *Exchange `protobuf:"bytes,13,opt,name=exchange,proto3" json:"exchange,omitempty"`
+	// Names of behaviors a worker must implement to take its part, for what
+	// a field can't say by being set: a worker that doesn't know one fails
+	// the attempt with CONFIG_INVALID, naming those it doesn't know. Empty
+	// today.
+	Requires      []string `protobuf:"bytes,14,rep,name=requires,proto3" json:"requires,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -681,6 +695,13 @@ func (x *Assignment) GetHolds() []byte {
 func (x *Assignment) GetExchange() *Exchange {
 	if x != nil {
 		return x.Exchange
+	}
+	return nil
+}
+
+func (x *Assignment) GetRequires() []string {
+	if x != nil {
+		return x.Requires
 	}
 	return nil
 }
@@ -2826,14 +2847,15 @@ const file_openetl_attempt_v1_attempt_proto_rawDesc = "" +
 	"\x03end\x18\x06 \x01(\v2\x17.openetl.attempt.v1.EndH\x00R\x03end\x12.\n" +
 	"\x04call\x18\a \x01(\v2\x18.openetl.attempt.v1.CallH\x00R\x04call\x12:\n" +
 	"\x06schema\x18\b \x01(\v2 .openetl.attempt.v1.StreamSchemaH\x00R\x06schemaB\t\n" +
-	"\amessage\"r\n" +
+	"\amessage\"\x8c\x01\n" +
 	"\x04Join\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\tR\aattempt\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x02 \x01(\x04R\n" +
 	"generation\x12\x16\n" +
 	"\x06worker\x18\x03 \x01(\rR\x06worker\x12\x18\n" +
-	"\aaddress\x18\x04 \x01(\tR\aaddress\"\xd5\x04\n" +
+	"\aaddress\x18\x04 \x01(\tR\aaddress\x12\x18\n" +
+	"\arelease\x18\x05 \x01(\tR\arelease\"\xf1\x04\n" +
 	"\n" +
 	"Assignment\x12\x1f\n" +
 	"\vfirst_epoch\x18\x01 \x01(\x04R\n" +
@@ -2852,7 +2874,8 @@ const file_openetl_attempt_v1_attempt_proto_rawDesc = "" +
 	" \x03(\tR\x04done\x12\x1b\n" +
 	"\tmax_bytes\x18\v \x01(\x04R\bmaxBytes\x12\x14\n" +
 	"\x05holds\x18\f \x01(\fR\x05holds\x128\n" +
-	"\bexchange\x18\r \x01(\v2\x1c.openetl.attempt.v1.ExchangeR\bexchange\x1a=\n" +
+	"\bexchange\x18\r \x01(\v2\x1c.openetl.attempt.v1.ExchangeR\bexchange\x12\x1a\n" +
+	"\brequires\x18\x0e \x03(\tR\brequires\x1a=\n" +
 	"\x0fReadStartsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"_\n" +
