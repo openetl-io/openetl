@@ -138,7 +138,7 @@ func Open(ctx context.Context, o Options) (*Backend, error) {
 	}
 	if err := migrate(ctx, pool); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("dbosbackend: the openetl schema: %w", err)
+		return nil, fmt.Errorf("dbosbackend: the system database's openetl schema: %w", err)
 	}
 	client, err := dbos.NewClient(ctx, dbos.ClientConfig{AppName: appName, DatabaseURL: o.DatabaseURL, Logger: dbosLog})
 	if err != nil {

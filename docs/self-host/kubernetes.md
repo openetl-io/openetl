@@ -368,6 +368,15 @@ New orchestrators resume existing workflows, and syncs resume from their checkpo
 
 A newer version can write a checkpoint format that older runners cannot read. An older runner refuses that pipeline with `CONFIG_INVALID`. If this occurs after a downgrade, run the affected pipelines with the newer version.
 
+### Downgrading
+
+API servers and orchestrators check the databases before they migrate them. At startup, each reads the format of the metadata database. On DBOS, each also reads the format of the `openetl` schema in the DBOS database. A release raises a format only when older releases cannot work with the changed database.
+
+- If no release after yours raised a format, your version starts and works with the newer database.
+- If a newer release raised a format, an older `openetld` stops at startup and does not change the database. Its error names the release that raised the format, and the pod restarts until you change its version.
+
+To return to an older version after an upgrade that raised a format, restore the databases from the backups that you made before the upgrade. [Back up and restore](./backup-and-restore.md) lists what to restore. The check runs only at startup. It does not stop a pod of an older version that is already running.
+
 ## Uninstall
 
 > [!WARNING]

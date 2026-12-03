@@ -1,9 +1,19 @@
--- name: GetOrgKey :one
-SELECT wrapped_key FROM org_keys WHERE org_id = @org_id;
+-- The key that seals the org's new values.
+-- name: GetActiveOrgKey :one
+SELECT * FROM org_keys WHERE org_id = @org_id AND active;
 
+-- name: GetOrgKey :one
+SELECT * FROM org_keys WHERE org_id = @org_id AND key_id = @key_id;
+
+-- name: ListOrgKeys :many
+SELECT * FROM org_keys WHERE org_id = @org_id ORDER BY key_id;
+
+-- Adds an active key with the org's next key ID, unless the org has an
+-- active key, or another server took that ID first.
 -- name: InsertOrgKey :exec
-INSERT INTO org_keys (org_id, wrapped_key) VALUES (@org_id, @wrapped_key)
-ON CONFLICT (org_id) DO NOTHING;
+INSERT INTO org_keys (org_id, key_id, wrapped_key, active, kek, algorithm)
+VALUES (@org_id, (SELECT COALESCE(MAX(key_id), 0) + 1 FROM org_keys WHERE org_id = @org_id), @wrapped_key, true, @kek, @algorithm)
+ON CONFLICT DO NOTHING;
 
 -- name: GetSecret :one
 SELECT * FROM secrets WHERE org_id = @org_id AND workspace_id = @workspace_id AND name = @name;
