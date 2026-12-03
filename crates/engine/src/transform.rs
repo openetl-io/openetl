@@ -852,13 +852,14 @@ mod tests {
             Field::new("user_id", DataType::Int64, false),
             Field::new("x", DataType::Int64, true),
             Field::new("x__v2", DataType::Utf8, true),
+            Field::new("openetl_x", DataType::Utf8, true),
             Field::new("_openetl_id", DataType::FixedSizeBinary(16), false),
             Field::new("_openetl_op", DataType::Utf8, false),
         ])
         .with_metadata(HashMap::from([
             (
                 openetl_normalize::naming::SOURCE_NAMES_KEY.to_owned(),
-                r#"{"user_id":"UserId"}"#.to_owned(),
+                r#"{"user_id":"UserId","openetl_x":"_openetl_x"}"#.to_owned(),
             ),
             (VERSIONS_KEY.to_owned(), r#"{"x":2}"#.to_owned()),
             (
@@ -874,7 +875,11 @@ mod tests {
             .collect();
         assert_eq!(
             fields,
-            [("UserId", &DataType::Int64), ("x", &DataType::Utf8)]
+            [
+                ("UserId", &DataType::Int64),
+                ("x", &DataType::Utf8),
+                ("_openetl_x", &DataType::Utf8)
+            ]
         );
         assert!(read.metadata().is_empty());
     }

@@ -9,8 +9,8 @@ import (
 // columns the engine adds, and the tables, topics, collections and object
 // keys that destinations keep beside the user's. A stream, an output, a
 // view, a table or a namespace never has such a name, and the engine gives
-// a source's column that would have one the name of _ and the column, so
-// _openetl_id is __openetl_id.
+// a source's column that would have one that name without its first _, so
+// _openetl_id is openetl_id.
 const ReservedPrefix = "_openetl"
 
 // Reserved reports whether name starts with ReservedPrefix, in any ASCII

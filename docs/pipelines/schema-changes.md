@@ -16,7 +16,7 @@ Set `schemaPolicy` on the pipeline and `destination.typeChanges` on the write si
 | `source.streams[].unfitValues` | Whether a value that does not fit its type quarantines its row, which is not written, or holds its cell. Cell holds require a primary key and a destination that can patch values. [Holds and quarantine](./holds-and-quarantine.md) explains the difference. |
 | `held`, `heldValue`, `groups` | What replaces held cells in delivered rows, and which columns must be held together. |
 
-A new column whose name starts with `_openetl`, in any case, is written with `_` before its name, such as `__openetl_note`, because such names are OpenETL's ([Names that OpenETL keeps](../integrate/read-data.md#names-that-openetl-keeps)).
+A new column whose name starts with `_openetl`, in any case, is written without its first `_`, such as `openetl_note`, because such names are OpenETL's ([Names that OpenETL keeps](../integrate/read-data.md#names-that-openetl-keeps)).
 
 Use the [pipeline reference](../reference/specs/pipeline.md#schema) for each policy and its requirements. Allowing a type change can rewrite or lock a destination table; keep the default when a person should review that change first. A destination without hold support fails the stream rather than continuing with held values.
 

@@ -5982,6 +5982,56 @@ pub(crate) mod tests {
         assert!(field_names(&ready[0].schemas["a"]).contains(&"extra".into()));
     }
 
+    /// A source's column whose name starts with `_openetl` is read by that
+    /// name, as every column is by its source's; the output writes it, and
+    /// a column a statement names so, without the first `_`, beside the
+    /// engine's own.
+    #[tokio::test]
+    async fn a_column_named_as_the_engines_reads_and_lands_renamed() {
+        let mut req = sql_request(
+            "INSERT INTO c SELECT id, _openetl_x, email AS _openetl_op FROM a",
+            &[("c", &["id"])],
+        );
+        let declared = arrow_schema::Schema::new(vec![
+            arrow_schema::Field::new("id", DataType::Int64, false),
+            arrow_schema::Field::new("email", DataType::Utf8, true),
+            arrow_schema::Field::new("_openetl_x", DataType::Utf8, true),
+        ]);
+        req.streams[0].arrow_schema = ipc::encode_schema(&Arc::new(declared)).unwrap();
+        let mut h = start_with(req);
+        let w = &mut h.to_engine;
+        put(
+            w,
+            FrameKind::Rows,
+            0,
+            rows(&[r#"{"id": 1, "email": "a", "_openetl_x": "v"}"#]),
+        )
+        .await;
+        put(w, FrameKind::Barrier, 0, barrier(1)).await;
+        put(w, FrameKind::Barrier, 1, barrier(1)).await;
+        put(w, FrameKind::EndOfStream, 0, vec![]).await;
+        put(w, FrameKind::EndOfStream, 1, vec![]).await;
+        w.shutdown().await.unwrap();
+        let frames = drain(&mut h.from_engine).await;
+        h.job.await.unwrap().unwrap();
+        let c = &batches(&frames, 0)[0];
+        assert_eq!(column_strings(c, "openetl_x"), [Some("v".into())]);
+        assert_eq!(column_strings(c, "openetl_op"), [Some("a".into())]);
+        assert_eq!(column_strings(c, "_openetl_op"), [Some("insert".into())]);
+        assert!(c.column_by_name("_openetl_x").is_none());
+        let ready = ready(&mut h.events).await;
+        let schema = ipc::decode_schema(&ready[0].output_schemas["c"]).unwrap();
+        let names = naming::source_names(&schema).unwrap();
+        assert_eq!(
+            names.get("openetl_x").map(String::as_str),
+            Some("_openetl_x")
+        );
+        assert_eq!(
+            names.get("openetl_op").map(String::as_str),
+            Some("_openetl_op")
+        );
+    }
+
     /// Statements run in every lane, and each writer lane aligns the lanes
     /// feeding it on the outputs' barriers.
     #[tokio::test]

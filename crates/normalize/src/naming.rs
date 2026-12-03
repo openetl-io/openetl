@@ -83,8 +83,9 @@ impl Naming {
 
 /// Gives destination names within one scope: a stream's columns, or a job's
 /// tables. Names that collide get `_2`, `_3` and so on, in the order they
-/// were asked for. Instead of a [`reserved`] name, a source gets the name of
-/// `_` followed by its own, so `_openetl_id` gets `__openetl_id`.
+/// were asked for. Instead of a [`reserved`] name, a source gets that name
+/// without its first `_`, so `_openetl_id` gets `openetl_id`: a name outside
+/// both the reserved prefix and `__openetl_`, the SQL engine's own.
 #[derive(Clone, Debug)]
 pub struct Namer {
     naming: Naming,
@@ -133,8 +134,9 @@ impl Namer {
         }
         let mut base = self.naming.base(source);
         if reserved(&base) {
-            // Starts with `__`, which no suffix or cut turns into the prefix.
-            base = self.naming.base(&format!("_{source}"));
+            // It starts with `openetl` now, which no suffix or cut turns
+            // into `_openetl` or `__openetl_`.
+            base.remove(0);
         }
         let mut dest = base.clone();
         let mut n = 2;
@@ -276,26 +278,27 @@ mod tests {
     #[test]
     fn a_source_name_never_takes_the_prefix() {
         let mut namer = Namer::new(normalized(0));
-        assert_eq!(namer.name("_openetl_id"), "__openetl_id");
-        assert_eq!(namer.name("_OpenETL_Foo"), "__openetl_foo");
-        assert_eq!(namer.name("-openetl"), "__openetl");
-        assert_eq!(namer.name("__openetl_id"), "__openetl_id_2");
+        assert_eq!(namer.name("_openetl_id"), "openetl_id");
+        assert_eq!(namer.name("_OpenETL_Foo"), "openetl_foo");
+        assert_eq!(namer.name("-openetl"), "openetl");
+        assert_eq!(namer.name("openetl_id"), "openetl_id_2");
         assert!(!namer.keep("x", "_openetl_x"));
 
         let mut kept = Namer::new(Naming {
             keep_source: true,
             max_len: 0,
         });
-        assert_eq!(kept.name("_OpenETL_Foo"), "__OpenETL_Foo");
+        assert_eq!(kept.name("_OpenETL_Foo"), "OpenETL_Foo");
 
-        let mut short = Namer::new(normalized(12));
+        let mut short = Namer::new(normalized(20));
         let long = short.name("_openetl_a_very_long_name");
-        assert!(long.len() <= 12 && !reserved(&long), "{long}");
-        for max_len in 1..12 {
+        assert!(long.len() <= 20 && long.starts_with("openetl_a"), "{long}");
+        for max_len in 1..24 {
             let mut n = Namer::new(normalized(max_len));
-            for source in ["_openetl", "_openetl_id", "_OPENETL_a_long_one"] {
+            for source in ["_openetl", "_openetl_id", "_OPENETL_a_long_one", "openetl"] {
                 let a = n.name(source);
-                assert!(!reserved(&a), "{max_len}: {source} gave {a}");
+                let engine = a.to_lowercase().starts_with("__openetl_");
+                assert!(!reserved(&a) && !engine, "{max_len}: {source} gave {a}");
             }
         }
     }

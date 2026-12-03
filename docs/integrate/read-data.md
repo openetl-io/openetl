@@ -32,15 +32,17 @@ To read the latest version of each record from a stream written with append, par
 
 ## Names that OpenETL keeps
 
-Names that start with `_openetl`, in any mix of upper and lower case, belong to OpenETL:
+These names belong to OpenETL, in any mix of upper and lower case:
 
-- The metadata columns in the table above, and any other column whose name starts with `_openetl`.
-- What destination connectors make beside your tables: tables, topics, collections, columns, files and object keys, such as the table `_openetl_loads` or the directory `_openetl/`. Do not change or delete them.
+- Names that start with `_openetl`. They are the metadata columns in the table above, and any other column with such a name.
+- They are also what destination connectors make beside your tables: tables, topics, collections, columns, files and object keys, such as the table `_openetl_loads` or the directory `_openetl/`. Do not change or delete them.
 - In an Arrow schema, such as the schema of a Parquet file that OpenETL writes, the metadata keys that start with `openetl.`.
+- In `transform.sql`, the names that start with `__openetl_`, which are the SQL engine's own. A statement cannot read a column with such a name, or give a column one with `AS` ([Reserved words](../reference/sql.md#reserved-words)). OpenETL never writes a column with such a name for a source's column.
 
-OpenETL never gives your data such a name:
+OpenETL never gives your data a name that starts with `_openetl`:
 
-- If a source column's name starts with `_openetl`, OpenETL writes the column with `_` before its name. For example, the source column `_openetl_id` becomes the column `__openetl_id`. With `destination.naming: normalized`, OpenETL checks the normalized name, so a column named `-openetl` also becomes `__openetl`. The pipeline's settings, such as `volatileColumns`, still name the column by its source name.
+- If a source column's name starts with `_openetl`, OpenETL writes the column without its first `_`. For example, the source column `_openetl_id` becomes the column `openetl_id`. If another column already has that name, the column gets `_2` after it. With `destination.naming: normalized`, OpenETL checks the normalized name, so a column named `-openetl` also becomes `openetl`.
+- The pipeline's settings, such as `volatileColumns`, and the statements of `transform.sql` name such a column by its source name, `_openetl_id`, as they do every column. A statement that names a column `_openetl_op` with `AS` gives the output the column `openetl_op`.
 - A stream in `source.streams`, a table in `destination.tables`, `destination.namespace` and a Spark or Flink transform's output cannot have such a name. `openetl apply` refuses a spec that gives one.
 - The plan reports a problem for a SQL transform's output or view with such a name. It also reports a problem for a stream of the source with such a name. List `source.streams` without that stream.
 - If a stream's table would get such a name once it is normalized, the plan reports a problem. Give the stream a table in `destination.tables`.

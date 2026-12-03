@@ -79,6 +79,7 @@ A view's name is one identifier, never qualified. Quote a name that has dots. An
 - A column that passes through keeps the source's spelling. A name given with `AS` is folded to lower case, unless it is quoted.
 - A column can be qualified by the alias that `FROM` gives, or, without one, by the name that `FROM` reads: `orders.id` or `public.orders.id`.
 - An output's column names are unique without regard to case.
+- A statement reads a column by the source's name for it, even where the destination has another: a source's column `_openetl_x`, which the destination gets as `openetl_x`, is read as `_openetl_x`. An output's column whose name starts with `_openetl`, in any case, reaches the destination without its first `_`, as such a source column does ([Names that OpenETL keeps](../integrate/read-data.md#names-that-openetl-keeps)).
 - A column that is not a plain column needs a name: write `lower(email) AS email`, not `lower(email)`.
 
 ### Reserved words
