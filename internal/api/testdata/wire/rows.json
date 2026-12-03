@@ -1,0 +1,49 @@
+{
+  "checkpoint_mirror.progress": {
+    "full": [
+      {
+        "lag_bytes": 88,
+        "lag_ms": 12,
+        "lag_records": 5,
+        "retention_left_bytes": 63,
+        "retention_left_ms": 65,
+        "stream": "[].stream"
+      }
+    ],
+    "zero": null
+  },
+  "checkpoint_mirror.streams": {
+    "full": [
+      {
+        "collapsed_rows": 57,
+        "complete": true,
+        "forced": true,
+        "held_cells": 25,
+        "held_columns": [
+          "[].held_columns[]"
+        ],
+        "level": 55,
+        "name": "[].name",
+        "paused": true,
+        "planned_level": 48,
+        "quarantined_rows": 29,
+        "read": 39,
+        "rows": 89,
+        "schema_digest": "[].schema_digest",
+        "sync_rows": 32
+      }
+    ],
+    "zero": null
+  },
+  "quarantine_files.causes": {
+    "full": [
+      {
+        "code": "[].code",
+        "column": "[].column",
+        "not_held": "[].not_held",
+        "rows": 89
+      }
+    ],
+    "zero": null
+  }
+}

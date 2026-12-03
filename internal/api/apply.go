@@ -314,7 +314,11 @@ func (s *Server) applyOne(ctx context.Context, q *db.Queries, doc *spec.Document
 }
 
 // digest hashes m and extra; empty extras leave the digest as it was
-// without them.
+// without them. Versions are digests, stored and compared with the next
+// apply's, so a document must keep its digest: a field added to a spec stays
+// unset, and so out of the encoding, when the document doesn't set it. A
+// default the parser filled in for it would give every existing document a
+// new version. testdata/wire/versions.json pins documents' digests.
 func digest(m proto.Message, extra ...string) (string, error) {
 	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
 	if err != nil {

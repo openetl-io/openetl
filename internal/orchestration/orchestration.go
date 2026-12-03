@@ -79,9 +79,9 @@ type StepOptions struct {
 // Message is what can be sent to a workflow. A workflow has one mailbox, as
 // DBOS can't wait on two.
 type Message struct {
-	Kind string
+	Kind string `json:"Kind"`
 	// Which piece of work it's about, if any.
-	Work string `json:",omitempty"`
+	Work string `json:"Work,omitempty"`
 }
 
 // Info says which workflow is running.
@@ -94,11 +94,11 @@ type Info struct {
 
 // Attributes are what to find a workflow by. Empty ones aren't set.
 type Attributes struct {
-	Org        string
-	Workspace  string
-	Pipeline   string
-	DataPlane  string
-	Connectors []string
+	Org        string   `json:"Org"`
+	Workspace  string   `json:"Workspace"`
+	Pipeline   string   `json:"Pipeline"`
+	DataPlane  string   `json:"DataPlane"`
+	Connectors []string `json:"Connectors"`
 }
 
 // StepInfo says what a step belongs to, for what it records.
@@ -125,11 +125,11 @@ func StepInfoOf(ctx context.Context) StepInfo {
 // Failure is how a step or a workflow failed, with a taxonomy code or one of
 // its own.
 type Failure struct {
-	Code         string
-	Message      string
-	NonRetryable bool
+	Code         string `json:"Code"`
+	Message      string `json:"Message"`
+	NonRetryable bool   `json:"NonRetryable"`
 	// How long to wait before a retry, if it says.
-	RetryAfter time.Duration
+	RetryAfter time.Duration `json:"RetryAfter"`
 }
 
 func (f *Failure) Error() string {

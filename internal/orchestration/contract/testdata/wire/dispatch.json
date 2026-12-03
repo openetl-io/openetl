@@ -1,0 +1,33 @@
+{
+  "dispatches.needs": {
+    "full": [
+      {
+        "Binaries": [
+          "[].Binaries[]"
+        ],
+        "Features": [
+          "[].Features[]"
+        ],
+        "Image": true,
+        "ImagePlatforms": [
+          "[].ImagePlatforms[]"
+        ],
+        "Manifest": true,
+        "Platform": "[].Platform",
+        "Protocol": "[].Protocol"
+      }
+    ],
+    "zero": null
+  },
+  "dispatches.outcome": {
+    "full": {
+      "Cancelled": true,
+      "Code": "Code",
+      "Message": "Message",
+      "NonRetryable": true,
+      "Result": "Result",
+      "RetryAfter": 60
+    },
+    "zero": {}
+  }
+}
