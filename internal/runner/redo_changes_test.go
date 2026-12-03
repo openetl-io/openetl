@@ -57,7 +57,7 @@ func (l *slotLog) committed(rec *checkpoint.Record) {
 	at := l.rounds
 	for _, name := range []string{"a", "b"} {
 		n := 0
-		if st := rec.Streams[name].State; st != nil {
+		if st := wholeState(rec, name); st != nil {
 			var err error
 			if n, err = strconv.Atoi(string(st)); err != nil {
 				return
@@ -221,8 +221,8 @@ func TestARedoReadsTheChangeLogOneReadAtATime(t *testing.T) {
 			// The second epoch whose lanes hold rows, round 1's, is lost.
 			head := p.loseEpoch(t, s, c.workers, failing(s, 1, 0, c.lost, func() { p.kill("a1", 0) }))
 			for _, name := range []string{"a", "b"} {
-				if st := head.Streams[name]; st.Complete || string(st.State) != "2" {
-					t.Fatalf("epoch %d left stream %s at %q, complete %v", head.Epoch, name, st.State, st.Complete)
+				if st := head.Streams[name]; st.Complete || string(wholeState(head, name)) != "2" {
+					t.Fatalf("epoch %d left stream %s at %q, complete %v", head.Epoch, name, wholeState(head, name), st.Complete)
 				}
 			}
 			// The redo needs both streams' rows read again, by one lane's

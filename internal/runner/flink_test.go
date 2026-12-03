@@ -764,7 +764,7 @@ func TestFlinkRestartAfterAnotherAttemptMovedHEAD(t *testing.T) {
 				t.Errorf("HEAD: %v, %v", head, err)
 				return
 			}
-			if err := sess.Commit(ctx, &checkpoint.Record{Epoch: head.Epoch + 1, Streams: head.Streams, CreatedAt: time.Now().UTC()}); err != nil {
+			if err := sess.Commit(ctx, &checkpoint.Record{Epoch: head.Epoch + 1, KeyGroups: head.KeyGroups, Streams: head.Streams, CreatedAt: time.Now().UTC()}); err != nil {
 				t.Error(err)
 			}
 		}
@@ -815,7 +815,7 @@ func TestFlinkStopsAtHeldValues(t *testing.T) {
 			t.Fatal(err)
 		}
 		held := &checkpoint.Holds{Cells: map[string]checkpoint.CellHold{"id": {Cells: 2, Since: checkpoint.RecordRef{Generation: 1, Epoch: 1}}}}
-		if err := sess.Commit(ctx, &checkpoint.Record{Epoch: 1, Streams: map[string]checkpoint.StreamState{"a": {Holds: held}}, CreatedAt: time.Now().UTC()}); err != nil {
+		if err := sess.Commit(ctx, &checkpoint.Record{Epoch: 1, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{"a": {Holds: held}}, CreatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		log := checkpoint.NewLog(mem, "org", "p")

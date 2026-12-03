@@ -283,7 +283,7 @@ func TestTransformedSync(t *testing.T) {
 		for _, r := range recs {
 			in += r.Streams["a"].Rows + r.Streams["b"].Rows
 			out += r.Outputs["out"].Rows
-			if _, ok := r.Outputs["none"]; !ok || len(r.Outputs) != 2 || r.Streams["out"].State != nil {
+			if _, ok := r.Outputs["none"]; !ok || len(r.Outputs) != 2 || wholeState(r, "out") != nil {
 				t.Errorf("record %d: streams %v, outputs %v", r.Epoch, r.Streams, r.Outputs)
 			}
 		}

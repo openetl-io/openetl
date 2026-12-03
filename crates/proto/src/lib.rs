@@ -25,7 +25,8 @@ impl connector::v1::ErrorCode {
             | C::DestinationUnavailable
             | C::ResourceExhausted
             | C::Internal
-            | C::Draining => true,
+            | C::Draining
+            | C::NewerVersion => true,
             C::Unspecified
             | C::AuthInvalid
             | C::PermissionDenied

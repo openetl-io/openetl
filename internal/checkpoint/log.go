@@ -2,7 +2,6 @@ package checkpoint
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openetl-io/openetl/internal/platform/errs"
+	"github.com/openetl-io/openetl/internal/platform/telemetry"
 )
 
 // ErrFenced: a newer generation has claimed the pipeline. The attempt must
@@ -22,14 +22,55 @@ var ErrFenced = errors.New("checkpoint: fenced by a newer generation")
 // isn't a record of that epoch and generation.
 var ErrUnreadable = errors.New("checkpoint: record unreadable")
 
-// ErrNewerFormat: a newer version of openetld wrote HEAD. Reading on would
-// drop the fields this version doesn't know, and the next commit would write
-// them away for good, so it's refused.
+// ErrNewerFormat: a newer version wrote HEAD or a record in a way this one
+// can't read without losing something, so it's refused. Its code is
+// NEWER_VERSION.
 var ErrNewerFormat = errors.New("checkpoint: the log was written by a newer version")
 
-// currentFormat is the checkpoint log's format. It goes up when an older
-// version reading what's written would lose something.
-const currentFormat = 1
+// currentFormat is the format of HEAD and of the records this version
+// writes. A reader refuses with ErrNewerFormat a HEAD or record of a later
+// format, and a record whose Requires names something not in requirements.
+//
+// What a version adds to the log follows these rules, so that the versions
+// before it cope with it:
+//   - A field that a version without it can do without is just added. That
+//     version carries a record's keys it doesn't know to the records it
+//     writes (Record.Carry), as they were, so they aren't lost; a field
+//     whose value that would leave wrong isn't one of these.
+//   - Any other field of a record, and every field that names objects (below
+//     StateDir, HeldDir, QuarantineDir or the log's own), adds an entry to
+//     requirements, which a record that holds the field names in Requires.
+//     A version that doesn't know the entry refuses the record rather than
+//     drop the field or delete what it names.
+//   - A change no earlier version can read, such as a field changing its
+//     meaning, and any field added to HEAD, which is written whole on every
+//     claim and commit, raises currentFormat.
+const currentFormat = 2
+
+// requirements are what a record's Requires can name that this version
+// reads; none yet.
+var requirements = map[string]bool{}
+
+// newer is the error for a HEAD or record (what) of format that requires
+// requires, written by writer, which this version can't read; nil if it can.
+func newer(what string, format uint32, requires []string, writer string) error {
+	by := ""
+	if writer != "" {
+		by = ", written by OpenETL " + writer + ","
+	}
+	if format > currentFormat {
+		return errs.Wrap(errs.NewerVersion, fmt.Errorf("%w: %s%s is format %d, and this version (%s) reads up to format %d; run the pipeline on a newer version", ErrNewerFormat, what, by, format, release(), currentFormat), "")
+	}
+	for _, r := range requires {
+		if !requirements[r] {
+			return errs.Wrap(errs.NewerVersion, fmt.Errorf("%w: %s%s requires %q, which this version (%s) doesn't know; run the pipeline on a newer version", ErrNewerFormat, what, by, r, release()), "")
+		}
+	}
+	return nil
+}
+
+// release is the version that writes HEAD and records: this build's release.
+var release = telemetry.Release
 
 const claimAttempts = 16
 
@@ -39,9 +80,11 @@ type RecordRef struct {
 }
 
 type Head struct {
-	// The format HEAD and its records are written in; 0 before it was
-	// recorded.
-	Format     uint32 `json:"format,omitempty"`
+	// The format HEAD is written in.
+	Format uint32 `json:"format"`
+	// The release of the version that wrote it; "dev" for a build that
+	// isn't one.
+	Writer     string `json:"writer,omitempty"`
 	Generation uint64 `json:"generation"`
 	// Owner is unique per attempt, so every HEAD write is distinct and an
 	// unknown outcome can be resolved by reading HEAD back.
@@ -49,8 +92,7 @@ type Head struct {
 	// Nil before the first checkpoint.
 	Record *RecordRef `json:"record,omitempty"`
 	// The record's Previous, so a record that can't be read can be stepped
-	// back from. Nil with First, or when HEAD doesn't know, as one written
-	// before it did.
+	// back from. Nil with First, and without Record.
 	Previous *RecordRef `json:"previous,omitempty"`
 	// Record is the log's first.
 	First bool `json:"first,omitempty"`
@@ -63,6 +105,20 @@ func (h Head) equal(o Head) bool {
 	return sameRef(h.Record, o.Record) && sameRef(h.Previous, o.Previous)
 }
 
+// check is why HEAD can't be read; nil if it can.
+func (h Head) check() error {
+	if err := newer("HEAD", h.Format, nil, h.Writer); err != nil {
+		return err
+	}
+	switch {
+	case h.Format == 0:
+		return errors.New("checkpoint: HEAD has no format")
+	case h.Record != nil && h.Previous == nil && !h.First:
+		return fmt.Errorf("checkpoint: HEAD names record %d-g%d, and not the one before it", h.Record.Epoch, h.Record.Generation)
+	}
+	return nil
+}
+
 func sameRef(a, b *RecordRef) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -70,17 +126,12 @@ func sameRef(a, b *RecordRef) bool {
 	return *a == *b
 }
 
-// Before is the record before HEAD's, and whether HEAD knows it: nil with
-// true when HEAD's is the log's first.
-func (h Head) Before() (*RecordRef, bool) {
-	return h.Previous, h.Previous != nil || h.First
-}
+// Before is the record before HEAD's: nil when HEAD's is the log's first,
+// or there is none.
+func (h Head) Before() *RecordRef { return h.Previous }
 
 type StreamState struct {
-	// The state of the stream's one split, the whole stream; nil with
-	// Splits.
-	State []byte `json:"state,omitempty"`
-	// The stream's splits, where it has any but the whole stream.
+	// The stream's splits: one, WholeStream, for a stream read whole.
 	Splits []SplitState `json:"splits,omitempty"`
 	// The engine's schema for the stream at this checkpoint: an Arrow IPC
 	// stream holding only the schema.
@@ -105,9 +156,6 @@ type StreamState struct {
 	Delivered []byte `json:"delivered,omitempty"`
 	// Columns and cells held back.
 	Holds *Holds `json:"holds,omitempty"`
-	// The whole stream's watermark, as SplitState's, where it has no other
-	// splits.
-	Watermark *int64 `json:"watermark,omitempty"`
 	// A stream a group window reads: its watermark past the exchange into
 	// the window's keyed lanes, where the epoch started it and where its
 	// barrier found it, which the windows closed up to, in microseconds
@@ -130,7 +178,7 @@ type ReadKind string
 
 const (
 	// ReadOn goes on from where the stream's last read ended, and writes its
-	// rows as it reads them. Records from before ReadKind have it.
+	// rows as it reads them.
 	ReadOn ReadKind = ""
 	// ReadWhole starts with no state, to read the whole stream: a full
 	// refresh, written as it reads.
@@ -159,9 +207,8 @@ func (t *ReadTarget) Equal(u *ReadTarget) bool {
 	return t.Namespace == u.Namespace && t.SourceNames == u.SourceNames && maps.Equal(t.Tables, u.Tables)
 }
 
-// WholeStream is the ID of the split that is the whole stream. A stream
-// with only it keeps its state in StreamState.State, as records from before
-// splits do.
+// WholeStream is the ID of the split that is the whole stream: a stream
+// read whole has it alone.
 const WholeStream = ""
 
 // SplitState is one of a stream's splits: a resumable slice of its read,
@@ -293,8 +340,7 @@ type Replay struct {
 	// The IDs of the releases of columns held whole, by column.
 	WholeReleases map[string]string `json:"whole_releases,omitempty"`
 	// By column, where the hold it ends that held the column whole started;
-	// missing for a column whose cells alone it releases, and in records
-	// from before it.
+	// missing for a column whose cells alone it releases.
 	Since map[string]RecordRef `json:"since,omitempty"`
 	// As Since, when that hold started; missing where it isn't known.
 	Started map[string]time.Time `json:"started,omitempty"`
@@ -340,7 +386,7 @@ type QuarantineFile struct {
 	Output bool   `json:"output,omitempty"`
 	URL    string `json:"url"`
 	Rows   uint64 `json:"rows"`
-	// Its rows by cause; none in records from before them.
+	// Its rows by cause, as the engine reports them.
 	Causes []QuarantineCause `json:"causes,omitempty"`
 }
 
@@ -375,8 +421,8 @@ type Snapshot struct {
 	Pending []byte `json:"pending,omitempty"`
 }
 
-// KeyGroups is how many key groups a pipeline has, unless its record says
-// otherwise: records from before them have this many.
+// KeyGroups is how many key groups a pipeline has unless its job says
+// otherwise.
 const KeyGroups = 256
 
 // KeyGroupRange is key groups First to Last, inclusive.
@@ -387,8 +433,14 @@ type KeyGroupRange struct {
 
 // Record is one checkpoint. Records are immutable once written.
 type Record struct {
-	Epoch      uint64 `json:"epoch"`
-	Generation uint64 `json:"generation"`
+	// The format it's written in, and the release of the version that wrote
+	// it, which Commit sets.
+	Format uint32 `json:"format"`
+	Writer string `json:"writer,omitempty"`
+	// What a version must know to read it (requirements).
+	Requires   []string `json:"requires,omitempty"`
+	Epoch      uint64   `json:"epoch"`
+	Generation uint64   `json:"generation"`
 	// What HEAD pointed to before this record. Recovery rewinds to it when the
 	// epoch is lost.
 	Previous *RecordRef `json:"previous,omitempty"`
@@ -397,11 +449,10 @@ type Record struct {
 	// A transform's outputs, which are the destination's streams. Nil
 	// without a transform.
 	Outputs map[string]OutputState `json:"outputs,omitempty"`
-	// The pipeline's key groups; 0 in records from before them, which have
-	// KeyGroups.
-	KeyGroups int `json:"key_groups,omitempty"`
+	// The pipeline's key groups.
+	KeyGroups int `json:"key_groups"`
 	// What the destination's writer lanes staged for the epoch, one each,
-	// which commit and recovery get. Records from before them hold one.
+	// which commit and recovery get.
 	Committables [][]byte `json:"committables"`
 	// What each committable holds, by its index, in the layout of the
 	// attempt that wrote it; nil from an attempt without workers.
@@ -411,12 +462,10 @@ type Record struct {
 	SQLDigest string `json:"sql_digest,omitempty"`
 	// The files the dataflow staged for a destination that loads them, by
 	// the destination's stream.
-	Files     map[string][]StagedFile `json:"files,omitempty"`
-	Snapshots []Snapshot              `json:"snapshots,omitempty"`
-	// The state that keeps the versions of keyed streams' records, by
-	// stream, apart from Snapshots: a runner from before it, whose engine
-	// would refuse it there, restores the rest without it.
-	Versions []Snapshot `json:"versions,omitempty"`
+	Files map[string][]StagedFile `json:"files,omitempty"`
+	// The state of the stateful operators, and of those that keep the
+	// versions of keyed streams' records.
+	Snapshots []Snapshot `json:"snapshots,omitempty"`
 	// What each stateful operator did in the epoch, and held at its
 	// barrier.
 	Operators []Operator `json:"operators,omitempty"`
@@ -436,7 +485,7 @@ type Record struct {
 	// The record the sync started after, the zero ref if none, and the rows
 	// each stream's source emitted in the sync so far. Pruning drops the
 	// sync's earlier records, so this record alone says what the sync
-	// committed. Nil in records from before them, and without a sync.
+	// committed. Nil without a sync.
 	SyncStart *RecordRef        `json:"sync_start,omitempty"`
 	SyncRows  map[string]uint64 `json:"sync_rows,omitempty"`
 	// In a Flink pipeline, the Flink checkpoint the epoch ends at.
@@ -450,6 +499,9 @@ type Record struct {
 	// statements that read them.
 	ResetStreams []string  `json:"reset_streams,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
+
+	// Of a record read: what it holds that this version doesn't know.
+	unknown *unknown
 }
 
 // FlinkCheckpoint is where a Flink pipeline's record stands in Flink's
@@ -512,55 +564,38 @@ type StagedFile struct {
 
 func (r *Record) Ref() RecordRef { return RecordRef{Epoch: r.Epoch, Generation: r.Generation} }
 
-// UnmarshalJSON reads a record from before committables as holding one.
-func (r *Record) UnmarshalJSON(data []byte) error {
-	type record Record
-	var v struct {
-		record
-		Staged []byte `json:"staged"`
-	}
-	if err := json.Unmarshal(data, &v); err != nil {
+// check is why r, read as ref, can't be read; nil if it can. A record of a
+// later format, or that requires what this version doesn't know, fails with
+// ErrNewerFormat, and one that isn't a record of ref with ErrUnreadable.
+func (r *Record) check(ref RecordRef) error {
+	what := fmt.Sprintf("record %d-g%d", ref.Epoch, ref.Generation)
+	if err := newer(what, r.Format, r.Requires, r.Writer); err != nil {
 		return err
 	}
-	*r = Record(v.record)
-	if len(r.Committables) == 0 {
-		r.Committables = [][]byte{v.Staged}
+	switch {
+	case r.Ref() != ref:
+		return fmt.Errorf("%w: %s holds %d-g%d", ErrUnreadable, what, r.Epoch, r.Generation)
+	case r.Format == 0:
+		return fmt.Errorf("%w: %s has no format", ErrUnreadable, what)
+	case r.KeyGroups <= 0:
+		return fmt.Errorf("%w: %s has no key groups", ErrUnreadable, what)
 	}
 	return nil
 }
 
-// KeyGroupCount is the pipeline's key groups as the record has them.
-func (r *Record) KeyGroupCount() int { return cmp.Or(r.KeyGroups, KeyGroups) }
-
-// Splits returns a stream's splits: its one split, the whole stream, where
-// it has no others. Nil if the record doesn't have the stream.
-func (r *Record) Splits(stream string) []SplitState {
-	st, ok := r.Streams[stream]
-	switch {
-	case !ok:
-		return nil
-	case len(st.Splits) > 0:
-		return st.Splits
-	}
-	return []SplitState{{ID: WholeStream, State: st.State, Complete: st.Complete,
-		Forced: slices.Contains(r.Forced, stream), Reread: slices.Contains(r.Reread, stream), Watermark: st.Watermark}}
-}
+// Splits returns a stream's splits; nil if the record doesn't have the
+// stream.
+func (r *Record) Splits(stream string) []SplitState { return r.Streams[stream].Splits }
 
 // SetSplits sets a stream's splits, and the record's marks for it, keeping
-// its other fields. A stream with only the whole stream keeps its state in
-// State.
+// its other fields.
 func (r *Record) SetSplits(stream string, splits []SplitState) {
 	st := r.Streams[stream]
-	st.State, st.Splits, st.Complete, st.Watermark = nil, nil, len(splits) > 0, nil
+	st.Splits, st.Complete = splits, len(splits) > 0
 	forced, reread := false, false
 	for _, sp := range splits {
 		st.Complete = st.Complete && sp.Complete
 		forced, reread = forced || sp.Forced, reread || sp.Reread
-	}
-	if len(splits) == 1 && splits[0].ID == WholeStream {
-		st.State, st.Watermark = splits[0].State, splits[0].Watermark
-	} else {
-		st.Splits = splits
 	}
 	r.Streams[stream] = st
 	r.Forced = slices.DeleteFunc(r.Forced, func(s string) bool { return s == stream })
@@ -602,10 +637,20 @@ func (l *Log) readHead(ctx context.Context) (Head, Version, error) {
 	}
 	var h Head
 	if err := json.Unmarshal(data, &h); err != nil {
+		// A later format may have changed what a field holds.
+		var f struct {
+			Format uint32 `json:"format"`
+			Writer string `json:"writer"`
+		}
+		if json.Unmarshal(data, &f) == nil {
+			if err := newer("HEAD", f.Format, nil, f.Writer); err != nil {
+				return Head{}, "", err
+			}
+		}
 		return Head{}, "", fmt.Errorf("checkpoint: decode HEAD: %w", err)
 	}
-	if h.Format > currentFormat {
-		return Head{}, "", errs.Wrap(errs.ConfigInvalid, fmt.Errorf("%w: it's format %d, and this version reads up to format %d; run this pipeline on the newer version", ErrNewerFormat, h.Format, currentFormat), "")
+	if err := h.check(); err != nil {
+		return Head{}, "", err
 	}
 	return h, v, nil
 }
@@ -641,18 +686,16 @@ func (l *Log) Restorable(ctx context.Context) (*Record, error) {
 	if !errors.Is(err, ErrUnreadable) {
 		return r, err
 	}
-	before, known := h.Before()
-	if !known {
-		return nil, err
-	}
+	before := h.Before()
 	if before == nil {
 		return nil, nil
 	}
 	return l.Record(ctx, *before)
 }
 
-// Record reads a record. One that's missing, can't be decoded or is of
-// another epoch or generation fails with ErrUnreadable.
+// Record reads a record. One that's missing, can't be decoded or isn't a
+// record of ref fails with ErrUnreadable; one this version can't read
+// without losing something with ErrNewerFormat.
 func (l *Log) Record(ctx context.Context, ref RecordRef) (*Record, error) {
 	data, _, err := l.store.Get(ctx, l.recordKey(ref))
 	if errors.Is(err, ErrNotFound) {
@@ -663,10 +706,22 @@ func (l *Log) Record(ctx context.Context, ref RecordRef) (*Record, error) {
 	}
 	var r Record
 	if err := json.Unmarshal(data, &r); err != nil {
+		// A later format may have changed what a field holds: that's no
+		// reason to step back from the record.
+		var f struct {
+			Format   uint32   `json:"format"`
+			Writer   string   `json:"writer"`
+			Requires []string `json:"requires"`
+		}
+		if json.Unmarshal(data, &f) == nil {
+			if err := newer(fmt.Sprintf("record %d-g%d", ref.Epoch, ref.Generation), f.Format, f.Requires, f.Writer); err != nil {
+				return nil, err
+			}
+		}
 		return nil, fmt.Errorf("%w: decode record %d-g%d: %w", ErrUnreadable, ref.Epoch, ref.Generation, err)
 	}
-	if r.Ref() != ref {
-		return nil, fmt.Errorf("%w: record %d-g%d holds %d-g%d", ErrUnreadable, ref.Epoch, ref.Generation, r.Epoch, r.Generation)
+	if err := r.check(ref); err != nil {
+		return nil, err
 	}
 	return &r, nil
 }
@@ -691,7 +746,7 @@ func (l *Log) Claim(ctx context.Context, owner string) (sess *Session, err error
 		default:
 			next = Head{Generation: cur.Generation + 1, Owner: owner, Record: cur.Record, Previous: cur.Previous, First: cur.First}
 		}
-		next.Format = currentFormat
+		next.Format, next.Writer = currentFormat, release()
 		data, err := json.Marshal(next)
 		if err != nil {
 			return nil, err
@@ -745,11 +800,20 @@ func (s *Session) Load(ctx context.Context) (*Record, error) {
 	return s.log.Record(ctx, *s.head.Record)
 }
 
-// Commit writes rec, setting its Generation and Previous, and moves HEAD to
-// it. On an error other than ErrFenced the outcome is unknown, and calling
-// Commit again with the same rec is safe.
+// Commit writes rec, setting its Format, Writer, Generation and Previous,
+// and moves HEAD to it. On an error other than ErrFenced the outcome is
+// unknown, and calling Commit again with the same rec is safe.
 func (s *Session) Commit(ctx context.Context, rec *Record) (err error) {
 	defer func(start time.Time) { recordWrite(ctx, "commit", start, err) }(time.Now())
+	if rec.KeyGroups <= 0 {
+		return fmt.Errorf("checkpoint: record %d has no key groups", rec.Epoch)
+	}
+	for _, r := range rec.Requires {
+		if !requirements[r] {
+			return fmt.Errorf("checkpoint: record %d requires %q, which this version doesn't know", rec.Epoch, r)
+		}
+	}
+	rec.Format, rec.Writer = currentFormat, release()
 	rec.Generation = s.head.Generation
 	rec.Previous = s.head.Record
 	data, err := json.Marshal(rec)
@@ -784,13 +848,6 @@ func (s *Session) Check(ctx context.Context) error {
 	return nil
 }
 
-// Rewind moves HEAD back to an earlier record, or to none. HEAD then
-// doesn't know the record before it, as RewindTo's does.
-func (s *Session) Rewind(ctx context.Context, to *RecordRef) (err error) {
-	defer func(start time.Time) { recordWrite(ctx, "rewind", start, err) }(time.Now())
-	return s.swapHead(ctx, Head{Generation: s.head.Generation, Owner: s.owner, Record: to})
-}
-
 // RewindTo moves HEAD back to an earlier record, or to none.
 func (s *Session) RewindTo(ctx context.Context, to *Record) (err error) {
 	defer func(start time.Time) { recordWrite(ctx, "rewind", start, err) }(time.Now())
@@ -803,7 +860,7 @@ func (s *Session) RewindTo(ctx context.Context, to *Record) (err error) {
 }
 
 func (s *Session) swapHead(ctx context.Context, next Head) error {
-	next.Format = currentFormat
+	next.Format, next.Writer = currentFormat, release()
 	data, err := json.Marshal(next)
 	if err != nil {
 		return err

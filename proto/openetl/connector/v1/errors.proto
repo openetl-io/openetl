@@ -35,6 +35,11 @@ enum ErrorCode {
   // The platform's own: the checkpoint the pipeline resumes from can't be
   // read. A connector never returns it.
   ERROR_CODE_CHECKPOINT_CORRUPT = 17;
+  // The platform's own: a newer version of OpenETL wrote the checkpoint the
+  // pipeline resumes from, with something this runner can't read without
+  // losing it. A runner of that version or later carries on. A connector
+  // never returns it.
+  ERROR_CODE_NEWER_VERSION = 18;
 }
 
 // Error is a classified failure. A failed RPC carries it in the

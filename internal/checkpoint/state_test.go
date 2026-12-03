@@ -45,7 +45,7 @@ func commitNaming(t *testing.T, s *checkpoint.Session, n uint64, named ...string
 		op, _, _ := strings.Cut(r, "/")
 		by[op] = append(by[op], r)
 	}
-	rec := &checkpoint.Record{Epoch: n, Streams: map[string]checkpoint.StreamState{"s": {State: []byte{byte(n)}}}}
+	rec := &checkpoint.Record{Epoch: n, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{"s": {Splits: []checkpoint.SplitState{{State: []byte{byte(n)}}}}}}
 	for op, rs := range by {
 		rec.Snapshots = append(rec.Snapshots, checkpoint.Snapshot{Operator: op, KeyGroups: checkpoint.KeyGroupRange{Last: 255}, Layout: 1, Data: []byte("R"), Runs: rs})
 	}
@@ -182,7 +182,7 @@ func TestPruneKeepsARunUntilNoKeptRecordNamesAnyOfIt(t *testing.T) {
 	// Two lanes restored from epoch 3: the low one's part of r3 is all
 	// that's left of r2 and r3.
 	r4 := run(t, store, "w/g2/e4/kg128-255.run")
-	four := &checkpoint.Record{Epoch: 4, Streams: map[string]checkpoint.StreamState{"s": {State: []byte{4}}}, Snapshots: []checkpoint.Snapshot{
+	four := &checkpoint.Record{Epoch: 4, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{"s": {Splits: []checkpoint.SplitState{{State: []byte{4}}}}}, Snapshots: []checkpoint.Snapshot{
 		{Operator: "w", KeyGroups: checkpoint.KeyGroupRange{Last: 127}, Layout: 1, Data: []byte("R"), Runs: []string{r3}},
 		{Operator: "w", KeyGroups: checkpoint.KeyGroupRange{First: 128, Last: 255}, Layout: 1, Data: []byte("R"), Runs: []string{r4}},
 	}}
@@ -300,7 +300,7 @@ func TestPendingSetsRideInTheRecordAndNameNoState(t *testing.T) {
 	r1 := run(t, store, lane("w", 1, 1))
 	commitNaming(t, a, 1, r1)
 	carrying := func(n uint64, pending string, named ...string) *checkpoint.Record {
-		return &checkpoint.Record{Epoch: n, Streams: map[string]checkpoint.StreamState{"s": {State: []byte{byte(n)}}}, Snapshots: []checkpoint.Snapshot{
+		return &checkpoint.Record{Epoch: n, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{"s": {Splits: []checkpoint.SplitState{{State: []byte{byte(n)}}}}}, Snapshots: []checkpoint.Snapshot{
 			{Operator: "w", KeyGroups: checkpoint.KeyGroupRange{Last: 255}, Layout: 1, Data: []byte("R"), Runs: named, Pending: []byte(pending)},
 		}}
 	}
@@ -337,14 +337,13 @@ func TestPendingSetsRideInTheRecordAndNameNoState(t *testing.T) {
 	}
 }
 
-// Retention keeps the runs of the versions a kept record names, which it
-// keeps apart from its other snapshots.
+// Retention keeps the runs of the versions a kept record names.
 func TestPruneKeepsTheVersionsARecordNames(t *testing.T) {
 	store := checkpoint.NewMemStore()
 	a := claim(t, newLog(store), "a")
 	kept, gone := run(t, store, lane("versions.s", 1, 1)), run(t, store, lane("versions.s", 1, 2))
-	rec := &checkpoint.Record{Epoch: 3, Streams: map[string]checkpoint.StreamState{"s": {State: []byte{3}}},
-		Versions: []checkpoint.Snapshot{{Operator: "versions.s", KeyGroups: checkpoint.KeyGroupRange{Last: 255}, Layout: 1, Data: []byte("R"), Runs: []string{kept}}}}
+	rec := &checkpoint.Record{Epoch: 3, KeyGroups: checkpoint.KeyGroups, Streams: map[string]checkpoint.StreamState{"s": {Splits: []checkpoint.SplitState{{State: []byte{3}}}}},
+		Snapshots: []checkpoint.Snapshot{{Operator: "versions.s", KeyGroups: checkpoint.KeyGroupRange{Last: 255}, Layout: 1, Data: []byte("R"), Runs: []string{kept}}}}
 	if err := a.Commit(t.Context(), rec); err != nil {
 		t.Fatal(err)
 	}

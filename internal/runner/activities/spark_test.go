@@ -115,7 +115,7 @@ func TestRunSpark(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Records name the sync by its workflow's run.
-		if err := sess.Commit(t.Context(), &checkpoint.Record{Epoch: 1, Sync: "run1", SyncStart: &checkpoint.RecordRef{}, SyncRows: map[string]uint64{"orders": 3}}); err != nil {
+		if err := sess.Commit(t.Context(), &checkpoint.Record{Epoch: 1, KeyGroups: checkpoint.KeyGroups, Sync: "run1", SyncStart: &checkpoint.RecordRef{}, SyncRows: map[string]uint64{"orders": 3}}); err != nil {
 			t.Fatal(err)
 		}
 		bin, dir, ui := fakeStandalone(t, states...)

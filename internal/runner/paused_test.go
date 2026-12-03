@@ -44,7 +44,7 @@ func TestPausedStreamsCarryTheirState(t *testing.T) {
 		}
 		attempt("s1", false)
 		before := records[len(records)-1].Streams["b"]
-		if string(before.State) != "2" || !before.Complete {
+		if len(before.Splits) != 1 || string(before.Splits[0].State) != "2" || !before.Complete {
 			t.Fatalf("after the first sync, b is %+v, want state 2 and complete", before)
 		}
 		attempt("s2", true)
@@ -56,7 +56,7 @@ func TestPausedStreamsCarryTheirState(t *testing.T) {
 			switch {
 			case !ok:
 				t.Fatalf("record %d has no b", rec.Epoch)
-			case got.Rows != 0 || !bytes.Equal(got.State, before.State) || got.Complete != before.Complete || !bytes.Equal(got.Schema, before.Schema):
+			case got.Rows != 0 || len(got.Splits) != 1 || !bytes.Equal(got.Splits[0].State, before.Splits[0].State) || got.Complete != before.Complete || !bytes.Equal(got.Schema, before.Schema):
 				t.Fatalf("record %d carries b as %+v, want %+v without rows", rec.Epoch, got, before)
 			}
 		}
@@ -64,8 +64,8 @@ func TestPausedStreamsCarryTheirState(t *testing.T) {
 		if read["b"] != 4 {
 			t.Fatalf("after b was resumed, read %d rows of it, want 4", read["b"])
 		}
-		if got := records[len(records)-1].Streams["b"]; string(got.State) != "4" {
-			t.Fatalf("after b was resumed, its state is %q, want 4", got.State)
+		if got := wholeState(records[len(records)-1], "b"); string(got) != "4" {
+			t.Fatalf("after b was resumed, its state is %q, want 4", got)
 		}
 	})
 }

@@ -278,8 +278,13 @@ func (l *Log) HeldFiles(ctx context.Context, stream string, epochs []HeldEpochs)
 
 // PruneHeld deletes the held files of earlier generations that no hold in
 // restored names: those of epochs that never committed, and those of holds
-// that ended. Like Prune, it stops at the first error.
+// that ended. It deletes none where restored's holds have keys this version
+// doesn't know, which may name others. Like Prune, it stops at the first
+// error.
 func (s *Session) PruneHeld(ctx context.Context, restored *Record) (deleted int, err error) {
+	if restored != nil && !restored.namesHeld() {
+		return 0, nil
+	}
 	files, err := s.log.heldFiles(ctx, s.log.root+HeldDir+"/")
 	if err != nil {
 		return 0, fmt.Errorf("checkpoint: prune held files: %w", err)
