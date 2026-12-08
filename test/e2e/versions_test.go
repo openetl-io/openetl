@@ -193,7 +193,7 @@ func TestPlan(t *testing.T) {
 	for _, s := range plan.GetStreams() {
 		got = append(got, fmt.Sprintf("%s %v %v", s.GetName(), s.GetLevel(), s.GetDedupe()))
 	}
-	if want := "users DELIVERY_LEVEL_EXACTLY_ONCE true, purchases DELIVERY_LEVEL_EXACTLY_ONCE true"; strings.Join(got, ", ") != want ||
+	if want := "users DELIVERY_LEVEL_EXACTLY_ONCE APPLY_DEDUPE_TARGET, purchases DELIVERY_LEVEL_EXACTLY_ONCE APPLY_DEDUPE_TARGET"; strings.Join(got, ", ") != want ||
 		len(plan.GetProblems())+len(plan.GetNotes())+len(plan.GetChanges()) != 0 {
 		t.Errorf("into Postgres: streams %v, want %s; plan %v", got, want, plan)
 	}
