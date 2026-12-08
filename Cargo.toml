@@ -49,7 +49,7 @@ prost-types = "0.14.4"
 # TLS between engines, with the provider object_store's client already has.
 rustls = { version = "0.23.46", default-features = false, features = ["std", "aws_lc_rs"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["preserve_order", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "arbitrary_precision"] }
 socket2 = "0.6.5"
 sqllogictest = "0.29.1"
 tempfile = "3.27.0"
