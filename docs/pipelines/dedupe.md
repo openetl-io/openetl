@@ -182,7 +182,7 @@ On [workers](./workers.md#group-windows-on-workers), a dedupe sends each row to 
 A dedupe keeps its state under an ID that the plan shows, in the `state` section of `transform.sql`:
 
 ```text
-    1:1  events_once  dedupe-811f1c1cde3a7c1a  new  dedupe first by created_at on event_id; remembers a key 24h0m0s of event time from its first row: exactly_once_within 24h0m0s of event time; starts empty
+    1:1  events_once  dedupe-83a2e426748b9647  new  dedupe first by created_at on event_id; remembers a key 24h0m0s of event time from its first row: exactly_once_within 24h0m0s of event time; starts empty
 ```
 
 Other names for columns, columns that pass through, filters after the dedupe and the retention keep the ID. Another `PARTITION BY`, order, event-time column or filter before the dedupe gives a new ID, and the new dedupe's state starts empty: a first-row dedupe writes each key's next row again. [Changing a dedupe](../reference/sql-over.md#changing-a-dedupe) lists the edits.

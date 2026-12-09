@@ -904,7 +904,8 @@ const (
 	// Unknown: the current version's statements weren't planned when it was
 	// applied.
 	OperatorChange_OPERATOR_CHANGE_UNSPECIFIED OperatorChange = 0
-	// The current version has it, so it keeps its state.
+	// The current version has it, as it is or under an earlier ID that is
+	// now its alias, so it keeps its state.
 	OperatorChange_OPERATOR_CHANGE_KEPT OperatorChange = 1
 	// The current version has no stateful operator writing its output. Its
 	// state starts empty.
@@ -1410,8 +1411,10 @@ type SqlPlan struct {
 	// The stateful operators' IDs, in the order of their statements.
 	Operators []string `protobuf:"bytes,2,rep,name=operators,proto3" json:"operators,omitempty"`
 	// The stateful operators of earlier versions that this one doesn't keep,
-	// changed or dropped by the version that applied it. A sync drops their
-	// state from the checkpoint it starts from.
+	// changed or dropped by the version that applied it, with their aliases.
+	// An operator's alias that this one keeps, as an operator or an alias,
+	// isn't dropped. A sync drops their state from the checkpoint it starts
+	// from.
 	Dropped       []string `protobuf:"bytes,3,rep,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1478,9 +1481,18 @@ type SqlOutput struct {
 	// with logical types.
 	ArrowSchema []byte `protobuf:"bytes,4,opt,name=arrow_schema,json=arrowSchema,proto3" json:"arrow_schema,omitempty"`
 	// Its statement's stateful operator's ID; empty for none.
-	Operator      string `protobuf:"bytes,5,opt,name=operator,proto3" json:"operator,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Operator string `protobuf:"bytes,5,opt,name=operator,proto3" json:"operator,omitempty"`
+	// The version of the rules the operator's description is written by; 0
+	// for none.
+	OperatorCanon uint32 `protobuf:"varint,6,opt,name=operator_canon,json=operatorCanon,proto3" json:"operator_canon,omitempty"`
+	// What the operator computes and keeps, which its ID hashes: a later
+	// release compares it to prove that another ID names the same operator.
+	OperatorDescription string `protobuf:"bytes,7,opt,name=operator_description,json=operatorDescription,proto3" json:"operator_description,omitempty"`
+	// The operator's earlier IDs, under other versions of the rules, whose
+	// state it adopts.
+	OperatorAliases []string `protobuf:"bytes,8,rep,name=operator_aliases,json=operatorAliases,proto3" json:"operator_aliases,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SqlOutput) Reset() {
@@ -1546,6 +1558,27 @@ func (x *SqlOutput) GetOperator() string {
 		return x.Operator
 	}
 	return ""
+}
+
+func (x *SqlOutput) GetOperatorCanon() uint32 {
+	if x != nil {
+		return x.OperatorCanon
+	}
+	return 0
+}
+
+func (x *SqlOutput) GetOperatorDescription() string {
+	if x != nil {
+		return x.OperatorDescription
+	}
+	return ""
+}
+
+func (x *SqlOutput) GetOperatorAliases() []string {
+	if x != nil {
+		return x.OperatorAliases
+	}
+	return nil
 }
 
 // PinnedConfig is a version of a source's or destination's config.
@@ -9134,14 +9167,17 @@ const file_openetl_api_v1_pipeline_proto_rawDesc = "" +
 	"\aSqlPlan\x123\n" +
 	"\aoutputs\x18\x01 \x03(\v2\x19.openetl.api.v1.SqlOutputR\aoutputs\x12\x1c\n" +
 	"\toperators\x18\x02 \x03(\tR\toperators\x12\x18\n" +
-	"\adropped\x18\x03 \x03(\tR\adropped\"\xb7\x01\n" +
+	"\adropped\x18\x03 \x03(\tR\adropped\"\xbc\x02\n" +
 	"\tSqlOutput\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x126\n" +
 	"\acolumns\x18\x02 \x03(\v2\x1c.openetl.api.v1.SchemaColumnR\acolumns\x12\x1f\n" +
 	"\vprimary_key\x18\x03 \x03(\tR\n" +
 	"primaryKey\x12!\n" +
 	"\farrow_schema\x18\x04 \x01(\fR\varrowSchema\x12\x1a\n" +
-	"\boperator\x18\x05 \x01(\tR\boperator\"\x8f\x01\n" +
+	"\boperator\x18\x05 \x01(\tR\boperator\x12%\n" +
+	"\x0eoperator_canon\x18\x06 \x01(\rR\roperatorCanon\x121\n" +
+	"\x14operator_description\x18\a \x01(\tR\x13operatorDescription\x12)\n" +
+	"\x10operator_aliases\x18\b \x03(\tR\x0foperatorAliases\"\x8f\x01\n" +
 	"\fPinnedConfig\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x123\n" +

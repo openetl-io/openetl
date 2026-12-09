@@ -63,6 +63,9 @@ struct Provider<'a> {
     catalog: &'a Catalog,
     views: &'a [(&'a str, &'a LogicalPlan)],
     options: ConfigOptions,
+    /// It binds the canonical text's plan, with the calls the canon's own
+    /// rewrites write ([`crate::canon::written`]).
+    canon: bool,
 }
 
 impl ContextProvider for Provider<'_> {
@@ -86,7 +89,10 @@ impl ContextProvider for Provider<'_> {
     }
 
     fn get_function_meta(&self, name: &str) -> Option<Arc<ScalarUDF>> {
-        FUNCTIONS.get(name).cloned()
+        match self.canon {
+            true => crate::canon::function(name).or_else(|| FUNCTIONS.get(name).cloned()),
+            false => FUNCTIONS.get(name).cloned(),
+        }
     }
 
     fn get_higher_order_meta(&self, _name: &str) -> Option<Arc<HigherOrderUDF>> {
@@ -142,6 +148,7 @@ pub(crate) fn plan(
         catalog,
         views,
         options: options(),
+        canon: false,
     };
     let bind = |e| Error::datafusion(ErrorKind::Bind, at, &e);
     let mut query = query.clone();
@@ -170,6 +177,34 @@ pub(crate) fn plan(
         .map_err(bind)?;
     zones(&plan, at, column)?;
     Ok(plan)
+}
+
+/// The query as it binds, before type coercion or any rewrite of
+/// DataFusion's, with the views it reads inlined as `views` gives them,
+/// which are bound likewise: what a stateful operator's canonical text is
+/// written from. It's spelled as [`plan`] spells it, but for the forms the
+/// canon writes from calls of its own ([`crate::canon::written`]). Its
+/// columns are cast to logical types where they aren't, as [`plan`]'s are,
+/// so a statement reading it as a view binds as it does to [`plan`]'s.
+pub(crate) fn bound(
+    query: &ast::Query,
+    catalog: &Catalog,
+    views: &[(&str, &LogicalPlan)],
+    at: Position,
+    column: &dyn Fn(&str) -> Position,
+) -> Result<LogicalPlan, Error> {
+    let p = Provider {
+        catalog,
+        views,
+        options: options(),
+        canon: true,
+    };
+    let mut query = query.clone();
+    crate::canon::written(&mut query, crate::surface::spell);
+    let plan = SqlToRel::new(&p)
+        .sql_statement_to_plan(ast::Statement::Query(Box::new(query)))
+        .map_err(|e| Error::datafusion(ErrorKind::Bind, at, &e))?;
+    logical(plan, at, column)
 }
 
 /// Refuses a time zone that simplifying folded to a constant that isn't

@@ -21,7 +21,6 @@ use datafusion_expr::{
     Expr as DfExpr, LogicalPlan, Operator as DfOperator, PartitionEvaluator, Signature, Volatility,
     WindowFrame, WindowFrameBound, WindowFrameUnits, WindowUDF, WindowUDFImpl, lit,
 };
-use twox_hash::XxHash3_64;
 
 use crate::plan::{
     Column, Dedupe, Frame, GroupKey, Keep, Operator, Over, OverFunction, OverKind, Projection,
@@ -48,14 +47,6 @@ pub(crate) const NAMED: &str =
 
 /// Why OVER over what another OVER computed is refused.
 pub(crate) const NESTED: &str = "OVER over the values of another OVER isn't supported: compute a statement's OVER over the stream's rows";
-
-/// The layout of an `OVER` operator's state, which its ID covers, and which
-/// the engine writes it in.
-pub const OVER_STATE: u8 = 1;
-
-/// The layout of a dedupe's state, which its ID covers, and which the
-/// engine writes it in.
-pub const DEDUPE_STATE: u8 = 1;
 
 /// `row_number`, `lag` and `first_value`, as binding types them. The
 /// aggregates are the group windows'.
@@ -154,9 +145,11 @@ fn only_input<'a>(node: &'a LogicalPlan, at: &At) -> Result<&'a LogicalPlan, Err
 /// Lowers a bound statement whose window functions are computed `OVER`: the
 /// row-wise steps that give the rows, the operator, then the steps after
 /// it. `None` where binding left no window function, as where nothing
-/// reads one.
+/// reads one. `bound` is the statement as it binds, before any rewrite,
+/// which the operator's identity is written from.
 pub(crate) fn lower(
     plan: &LogicalPlan,
+    bound: &LogicalPlan,
     catalog: &Catalog,
     at: &At,
     output: &str,
@@ -289,10 +282,9 @@ pub(crate) fn lower(
         .iter()
         .map(|k| (k.stream.as_str(), schema.field(k.column).data_type()))
         .collect();
-    let mut canon = crate::canon::Canon::default();
-    let before = canon
-        .rows(below)
-        .map_err(|e| internal(at.statement, &format!("{e} before OVER")))?;
+    let written = Written::of(bound, at)?;
+    let mut canon = crate::canon::Canon::new(at.statement);
+    let before = canon.rows(written.below)?;
     let kept = Kept {
         output,
         input: &input,
@@ -353,7 +345,7 @@ pub(crate) fn lower(
                 }
             }
         }
-        let id = dedupe_id(&kept, keep);
+        let identity = dedupe_identity(&kept, keep, canon.read(), at)?;
         return Ok(Some(Lowered {
             operator: Operator::Dedupe(Box::new(Dedupe {
                 passes: passes(&rows.operator, &steps),
@@ -365,7 +357,7 @@ pub(crate) fn lower(
                 keep,
                 steps,
                 need,
-                id,
+                identity,
                 at: at.over,
             })),
             schema: plan.schema().inner().clone(),
@@ -385,7 +377,8 @@ pub(crate) fn lower(
     let mut functions = Vec::with_capacity(calls.len());
     for (j, (call, q, f)) in calls.iter().enumerate() {
         let function = function(call, schema, f.data_type().clone(), per_micro, at)?;
-        let computes = computes(&mut canon, call, &function, below, at)?;
+        let bound_call = written.call(j, calls.len(), at)?;
+        let computes = computes(&mut canon, bound_call, &function, written.below, at)?;
         functions.push((j, function, computes, q.clone(), f.clone()));
     }
     // The operator takes its keys by the stream's names, and its functions
@@ -408,7 +401,7 @@ pub(crate) fn lower(
     let (steps, _) = after(&above, framed.clone(), None, at)?;
     let (functions, computes): (Vec<OverFunction>, Vec<String>) =
         functions.into_iter().map(|(_, f, c, ..)| (f, c)).unzip();
-    let id = over_id(&kept, &functions, &computes);
+    let identity = over_identity(&kept, &functions, &computes, canon.read(), at)?;
     Ok(Some(Lowered {
         key: crate::lower::follow(&rows.key, &steps),
         operator: Operator::Over(Box::new(Over {
@@ -423,11 +416,66 @@ pub(crate) fn lower(
             framed: framed.inner().clone(),
             steps,
             need,
-            id,
+            identity,
             at: at.over,
         })),
         schema: plan.schema().inner().clone(),
     }))
+}
+
+/// The windows of a statement as it binds, before any rewrite: each window
+/// function, in the order the statement's are, and the rows they're over.
+struct Written<'a> {
+    calls: Vec<&'a WindowFunction>,
+    below: &'a LogicalPlan,
+}
+
+impl<'a> Written<'a> {
+    fn of(bound: &'a LogicalPlan, at: &At) -> Result<Self, Error> {
+        let mut node = crate::canon::find(bound, at.statement, |n| match n {
+            LogicalPlan::Window(_) => Some(n),
+            _ => None,
+        })?;
+        let mut calls = Vec::new();
+        loop {
+            match node {
+                LogicalPlan::Window(w) => {
+                    for e in &w.window_expr {
+                        let mut e = e;
+                        while let DfExpr::Alias(a) = e {
+                            e = &a.expr;
+                        }
+                        if let DfExpr::WindowFunction(call) = e {
+                            calls.push(call.as_ref());
+                        }
+                    }
+                    node = &w.input;
+                }
+                LogicalPlan::Projection(p)
+                    if matches!(p.input.as_ref(), LogicalPlan::Window(_))
+                        && p.expr.iter().all(|e| matches!(e, DfExpr::Column(_))) =>
+                {
+                    node = &p.input
+                }
+                _ => break,
+            }
+        }
+        Ok(Written { calls, below: node })
+    }
+
+    /// The `j`th window function, of the statement's `n`. Both bindings
+    /// take them in the order they're written, and each once: the same
+    /// functions, but where two are one in one binding and two in the
+    /// other.
+    fn call(&self, j: usize, n: usize, at: &At) -> Result<&'a WindowFunction, Error> {
+        match (self.calls.len() == n, self.calls.get(j)) {
+            (true, Some(c)) => Ok(*c),
+            _ => Err(refused(
+                at.over,
+                "two of the statement's window functions are one as it runs, and two as it's written, or the other way: write each once",
+            )),
+        }
+    }
 }
 
 /// What a window function's `OVER` says: its keys and order.
@@ -935,8 +983,8 @@ fn passes(rows: &RowWise, steps: &[Step]) -> Vec<(String, String)> {
 }
 
 /// A function as the stream's columns compute it, with its frame, such as
-/// `sum(amount) rows unbounded` or `lag(amount, 1)`: `call` is over
-/// `below`'s output.
+/// `sum(amount) rows unbounded` or `lag(amount, 1)`: `call` is the function
+/// as it binds, over `below`'s output, and `f` as it's planned.
 fn computes(
     canon: &mut crate::canon::Canon,
     call: &WindowFunction,
@@ -945,11 +993,7 @@ fn computes(
     at: &At,
 ) -> Result<String, Error> {
     let p = &call.params;
-    let mut over = |e: &DfExpr| {
-        canon
-            .over(e, below)
-            .map_err(|m| internal(at.over, &format!("{m} under OVER")))
-    };
+    let mut over = |e: &DfExpr| canon.over(e, below);
     let arg = match (&f.arg, p.args.first()) {
         (Some(_), Some(x)) => over(x)?,
         _ => "*".to_owned(),
@@ -993,58 +1037,80 @@ struct Kept<'a> {
 }
 
 impl Kept<'_> {
-    fn description(&self, kind: &str, layout: u8) -> String {
-        use crate::canon::type_text;
-        let mut d = format!(
-            "{kind} {layout}\noutput {}\ninput {}\ntime {} {}\n",
-            crate::ident(self.output),
-            crate::ident(self.input),
-            crate::ident(self.time.0),
-            type_text(self.time.1)
-        );
+    /// Its lines but for the filters and unnests before it.
+    fn lines(&self, at: Position) -> Result<Vec<String>, Error> {
+        use crate::canon::{ident, type_text};
+        let mut lines = vec![
+            format!("output {}", ident(self.output)),
+            format!("input {}", ident(self.input)),
+            format!(
+                "time {} {}",
+                ident(self.time.0),
+                type_text(self.time.1, at)?
+            ),
+        ];
         for (name, t) in self.keys {
-            d.push_str(&format!("key {} {}\n", crate::ident(name), type_text(t)));
+            lines.push(format!("key {} {}", ident(name), type_text(t, at)?));
         }
-        d
+        Ok(lines)
+    }
+
+    /// The stream's columns its functions and the steps before it read,
+    /// as [`crate::canon::Canon::read`] gives them, then the filters and
+    /// unnests before it.
+    fn rest(&self, lines: &mut Vec<String>, read: Vec<String>) {
+        lines.extend(read);
+        for b in self.before {
+            lines.push(format!("before {b}"));
+        }
     }
 }
 
-/// A hash of what an `OVER` operator computes and keeps: the output it
-/// feeds, the stream it reads, its time and keys with their types, its
-/// functions over the stream's columns with their frames and types, the
-/// filters and unnests before it, and its state's layout.
-fn over_id(k: &Kept, functions: &[OverFunction], computes: &[String]) -> String {
+/// What an `OVER` operator computes and keeps: the output it feeds, the
+/// stream it reads, its time and keys with their types, its functions over
+/// the stream's columns with their frames and types, the types of the
+/// stream's columns those and the steps before it read, and the filters and
+/// unnests before it.
+fn over_identity(
+    k: &Kept,
+    functions: &[OverFunction],
+    computes: &[String],
+    read: Vec<String>,
+    at: &At,
+) -> Result<crate::Identity, Error> {
     use crate::canon::type_text;
-    let mut d = k.description("over", OVER_STATE);
+    let mut lines = k.lines(at.over)?;
     for (f, c) in functions.iter().zip(computes) {
-        let arg = f
-            .arg
-            .as_ref()
-            .map(|e| type_text(e.data_type()))
-            .unwrap_or_default();
-        d.push_str(&format!(
-            "function {c} of {arg} as {}\n",
-            type_text(&f.data_type)
+        let of = match &f.arg {
+            Some(e) => format!(" of {}", type_text(e.data_type(), at.over)?),
+            None => String::new(),
+        };
+        lines.push(format!(
+            "function {c}{of} as {}",
+            type_text(&f.data_type, at.over)?
         ));
     }
-    // Quoted, so no entry's text can read as two.
-    for b in k.before {
-        d.push_str(&format!("{b:?}\n"));
-    }
-    format!("over-{:016x}", XxHash3_64::oneshot(d.as_bytes()))
+    k.rest(&mut lines, read);
+    Ok(crate::canon::identity(crate::canon::Kind::Over, &lines))
 }
 
-/// A hash of what a dedupe keeps: the output it feeds, the stream it reads,
-/// its time and keys with their types, which row it keeps, the filters and
-/// unnests before it, and its state's layout.
-fn dedupe_id(k: &Kept, keep: Keep) -> String {
-    let mut d = k.description("dedupe", DEDUPE_STATE);
-    d.push_str(match keep {
-        Keep::First => "keep first\n",
-        Keep::Latest => "keep latest\n",
-    });
-    for b in k.before {
-        d.push_str(&format!("{b:?}\n"));
-    }
-    format!("dedupe-{:016x}", XxHash3_64::oneshot(d.as_bytes()))
+/// What a dedupe keeps: the output it feeds, the stream it reads, its time
+/// and keys with their types, which row it keeps, the types of the stream's
+/// columns the steps before it read, and the filters and unnests before it.
+fn dedupe_identity(
+    k: &Kept,
+    keep: Keep,
+    read: Vec<String>,
+    at: &At,
+) -> Result<crate::Identity, Error> {
+    let mut lines = k.lines(at.over)?;
+    lines.push(
+        match keep {
+            Keep::First => "keep first",
+            Keep::Latest => "keep latest",
+        }
+        .to_owned(),
+    );
+    k.rest(&mut lines, read);
+    Ok(crate::canon::identity(crate::canon::Kind::Dedupe, &lines))
 }

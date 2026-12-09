@@ -21,7 +21,6 @@ use datafusion_expr::{
 };
 use datafusion_sql::sqlparser::ast::{self, Spanned};
 use datafusion_sql::sqlparser::tokenizer::Span;
-use twox_hash::XxHash3_64;
 
 use crate::plan::{
     Aggregate, AggregateKind, Column, GroupKey, GroupWindow, Projection, RowWise, Step, Window,
@@ -52,10 +51,6 @@ pub(crate) const NAMED: &str =
 /// aggregate can't have these names.
 const START: &str = "__openetl_window_start";
 const END: &str = "__openetl_window_end";
-
-/// The layout of a group window's state, which its operator's ID covers,
-/// and which the engine writes it in.
-pub const WINDOW_STATE: u8 = 2;
 
 /// The most windows of a `hop` a row is in.
 const MAX_HOPS: i64 = 1000;
@@ -341,9 +336,12 @@ pub(crate) fn groupable(t: &DataType) -> bool {
 /// Lowers a bound statement whose SELECT groups by a window: the row-wise
 /// steps that give the rows grouped, the window, keys and aggregates, then
 /// the steps on the grouped rows. Its output's key is `window_start` and
-/// the group keys, which must all reach it.
+/// the group keys, which must all reach it. `bound` is the statement as it
+/// binds, before any rewrite, which the operator's identity is written
+/// from.
 pub(crate) fn lower(
     plan: &LogicalPlan,
+    bound: &LogicalPlan,
     catalog: &Catalog,
     at: &At,
     output: &str,
@@ -443,16 +441,25 @@ pub(crate) fn lower(
     let written: Vec<(usize, String)> = keys.iter().map(|(i, k)| (*i, k.stream.clone())).collect();
     keys.sort_by(|(i, a), (j, b)| a.stream.cmp(&b.stream).then(i.cmp(j)));
 
-    let mut canon = crate::canon::Canon::default();
+    let bound_agg = crate::canon::find(bound, at.statement, |n| match n {
+        LogicalPlan::Aggregate(a) => Some(a),
+        _ => None,
+    })?;
+    // Both bindings take the aggregates in the order they're written, and
+    // each once: the same aggregates, but where two are one in one binding
+    // and two in the other.
+    if bound_agg.aggr_expr.len() != agg.aggr_expr.len() {
+        return Err(refused(
+            at.statement,
+            "two of the statement's aggregates are one as it runs, and two as it's written, or the other way: write each aggregate once",
+        ));
+    }
+    let mut canon = crate::canon::Canon::new(at.statement);
     let mut aggregates = Vec::with_capacity(agg.aggr_expr.len());
-    for (j, e) in agg.aggr_expr.iter().enumerate() {
-        let data_type = agg
-            .schema
-            .field(agg.group_expr.len() + j)
-            .data_type()
-            .clone();
-        let a = aggregate(e, schema, data_type, at)?;
-        let computes = computes(&mut canon, e, &a, &agg.input, at)?;
+    for (j, (e, written)) in agg.aggr_expr.iter().zip(&bound_agg.aggr_expr).enumerate() {
+        let field = agg.schema.field(agg.group_expr.len() + j);
+        let a = aggregate(e, schema, field.data_type().clone(), at)?;
+        let computes = computes(&mut canon, written, &a, &bound_agg.input, at)?;
         aggregates.push((j, a, computes));
     }
     aggregates.sort_by(|(i, _, a), (j, _, b)| a.cmp(b).then(i.cmp(j)));
@@ -517,22 +524,24 @@ pub(crate) fn lower(
     let (aggregates, computes): (Vec<Aggregate>, Vec<String>) =
         aggregates.into_iter().map(|(_, a, c)| (a, c)).unzip();
     let event_time = stream.event_time.clone().unwrap_or_default();
-    let before = canon
-        .rows(&agg.input)
-        .map_err(|e| internal(at.statement, &format!("{e} before the window")))?;
-    let id = operator_id(&Kept {
-        output,
-        input: &input,
-        window: &window,
-        time: (&event_time, &time_type),
-        keys: &keys
-            .iter()
-            .map(|k| (k.stream.as_str(), schema.field(k.column).data_type()))
-            .collect::<Vec<_>>(),
-        aggregates: &aggregates,
-        computes: &computes,
-        before: &before,
-    });
+    let before = canon.rows(&bound_agg.input)?;
+    let identity = identity(
+        &Kept {
+            output,
+            input: &input,
+            window: &window,
+            time: (&event_time, &time_type),
+            keys: &keys
+                .iter()
+                .map(|k| (k.stream.as_str(), schema.field(k.column).data_type()))
+                .collect::<Vec<_>>(),
+            aggregates: &aggregates,
+            computes: &computes,
+            before: &before,
+            read: &canon.read(),
+        },
+        at.statement,
+    )?;
     Ok(Lowered {
         operator: GroupWindow {
             input: rows.operator,
@@ -547,7 +556,7 @@ pub(crate) fn lower(
             steps,
             need,
             passes,
-            id,
+            identity,
         },
         schema: plan.schema().inner().clone(),
         key,
@@ -971,52 +980,56 @@ struct Kept<'a> {
     /// What the steps before the window do to the rows: filters and
     /// unnests.
     before: &'a [String],
+    /// The stream's columns the aggregates and the steps before the window
+    /// read, with their types.
+    read: &'a [String],
 }
 
-/// A hash of what the operator computes and keeps: the output it feeds, the
-/// stream it reads, its window, its time and keys with their types, its
-/// aggregates over the stream's columns with their types, the filters and
-/// unnests before it, and its state's layout. A projection, a name, a
-/// view, the order of GROUP BY or of the aggregates, and HAVING or anything
-/// else after the window don't enter it.
-fn operator_id(k: &Kept) -> String {
-    use crate::canon::type_text;
+/// What the operator computes and keeps: the output it feeds, the stream it
+/// reads, its window, its time and keys with their types, its aggregates
+/// over the stream's columns with their types, the types of the stream's
+/// columns those and the steps before it read, and the filters and unnests
+/// before it. A projection, a name, a view, the order of GROUP BY or of the
+/// aggregates, and HAVING or anything else after the window don't enter it.
+fn identity(k: &Kept, at: Position) -> Result<crate::Identity, Error> {
+    use crate::canon::{ident, type_text};
     let window = match k.window {
         Window::Tumble { size } => format!("tumble size {size}"),
         Window::Hop { slide, size } => format!("hop slide {slide} size {size}"),
         Window::Session { gap } => format!("session gap {gap}"),
     };
-    let mut d = format!(
-        "group_window {WINDOW_STATE}\noutput {}\ninput {}\nwindow {window}\ntime {} {}\n",
-        crate::ident(k.output),
-        crate::ident(k.input),
-        crate::ident(k.time.0),
-        type_text(k.time.1)
-    );
+    let mut lines = vec![
+        format!("output {}", ident(k.output)),
+        format!("input {}", ident(k.input)),
+        format!("window {window}"),
+        format!("time {} {}", ident(k.time.0), type_text(k.time.1, at)?),
+    ];
     for (name, t) in k.keys {
-        d.push_str(&format!("key {} {}\n", crate::ident(name), type_text(t)));
+        lines.push(format!("key {} {}", ident(name), type_text(t, at)?));
     }
     for (a, c) in k.aggregates.iter().zip(k.computes) {
-        let arg = a
-            .arg
-            .as_ref()
-            .map(|e| type_text(e.data_type()))
-            .unwrap_or_default();
-        d.push_str(&format!(
-            "aggregate {c} of {arg} as {}\n",
-            type_text(&a.data_type)
+        let of = match &a.arg {
+            Some(e) => format!(" of {}", type_text(e.data_type(), at)?),
+            None => String::new(),
+        };
+        lines.push(format!(
+            "aggregate {c}{of} as {}",
+            type_text(&a.data_type, at)?
         ));
     }
-    // Quoted, so no entry's text can read as two.
+    lines.extend(k.read.iter().cloned());
     for b in k.before {
-        d.push_str(&format!("{b:?}\n"));
+        lines.push(format!("before {b}"));
     }
-    format!("window-{:016x}", XxHash3_64::oneshot(d.as_bytes()))
+    Ok(crate::canon::identity(
+        crate::canon::Kind::GroupWindow,
+        &lines,
+    ))
 }
 
 /// An aggregate as the stream's columns compute it, such as `sum(amount)`
-/// or `count(*) FILTER (WHERE (amount > …))`: `e` is over `input`'s
-/// output.
+/// or `count(*) FILTER (WHERE (amount > …))`: `e` is the aggregate as it
+/// binds, over `input`'s output, and `a` as it's planned.
 fn computes(
     canon: &mut crate::canon::Canon,
     e: &DfExpr,
@@ -1028,11 +1041,7 @@ fn computes(
     let DfExpr::AggregateFunction(f) = &inner else {
         return Err(internal(at.statement, &format!("an aggregate {e}")));
     };
-    let mut over = |e: &DfExpr| {
-        canon
-            .over(e, input)
-            .map_err(|m| internal(at.statement, &format!("{m} under an aggregate")))
-    };
+    let mut over = |e: &DfExpr| canon.over(e, input);
     let arg = match (&a.arg, f.params.args.first()) {
         (Some(_), Some(x)) => over(x)?,
         _ => "*".to_owned(),

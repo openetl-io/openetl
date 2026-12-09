@@ -96,7 +96,7 @@ A row waits until the stream's watermark passes its event time, so every row of 
 `OVER` keeps state by key group: the rows that wait for the watermark, and each partition's frame. `openetl plan` shows the statement's operator, which keeps the state:
 
 ```text
-    1:1  INSERT INTO running_revenue  over  key id  exchange by region  reads orders; keeps state as operator over-81fa38d0e7ba7bb2
+    1:1  INSERT INTO running_revenue  over  key id  exchange by region  reads orders; keeps state as operator over-749bdd341b67154c
 ```
 
 - The engine exchanges the stream's rows by the key groups of the `PARTITION BY` columns, so each partition's rows reach one lane. `OVER` without `PARTITION BY` runs on one lane.
@@ -111,7 +111,7 @@ A row waits until the stream's watermark passes its event time, so every row of 
 
 ### Changing an OVER statement
 
-The operator's ID is a hash of what it computes and keeps: the output's name, the stream, the event-time column and its type, the `PARTITION BY` columns and their types, each function with its argument, `FILTER`, frame and types (`lag` has no frame), the filters and `UNNEST` before it, and its state's layout. These edits keep the ID:
+The operator's ID is a hash of its description, what it computes and keeps, as [Changing a query](./sql-windows.md#changing-a-query) describes: the output's name, the stream, the event-time column and its type, the `PARTITION BY` columns and their types, each function with its argument, `FILTER`, frame and types (`lag` has no frame), and the filters and `UNNEST` before it. These edits keep the ID:
 
 - Formatting, comments, other names for columns, aliases and views that rename columns.
 - The order of the `PARTITION BY` columns and of the functions.
@@ -119,10 +119,10 @@ The operator's ID is a hash of what it computes and keeps: the output's name, th
 - `QUALIFY`, and filters and projections after `OVER`.
 - Other statements, and the order of the statements.
 
-Another output name, `PARTITION BY`, function, argument, `FILTER` or frame (but a frame written on `lag`, which `lag` ignores), a filter or `UNNEST` before `OVER`, and a change of type of the event-time column, a `PARTITION BY` column or a function's argument give a new ID. The new operator's state starts empty, and the plan shows it as [Changing a query](./sql-windows.md#changing-a-query) describes:
+Another output name, `PARTITION BY`, function, argument, `FILTER` or frame (but a frame written on `lag`, which `lag` ignores), a filter or `UNNEST` before `OVER`, and a change of type of the event-time column, a `PARTITION BY` column, a function's argument, or a column that a function or a filter before `OVER` reads give a new ID. The new operator's state starts empty, and the plan shows it as [Changing a query](./sql-windows.md#changing-a-query) describes:
 
 ```text
-    1:1  running_revenue  over-81fa38d0e7ba7bb2  new  over by created_at on region: lag(amount, 1), sum(amount) range unbounded; keeps each key's frame, and its rows until the watermark passes them; starts empty
+    1:1  running_revenue  over-749bdd341b67154c  new  over by created_at on region: lag(amount, 1), sum(amount) range unbounded; keeps each key's frame, and its rows until the watermark passes them; starts empty
 ```
 
 ## Dedupe
@@ -197,8 +197,8 @@ A dedupe that keeps each key's first row needs its stream's `source.streams[].de
 The engine exchanges the stream's rows by the key groups of the `PARTITION BY` columns, as for `OVER`. `openetl plan` shows the dedupe in the `state` section, with what it keeps and guarantees:
 
 ```text
-    1:1  events_once      dedupe-811f1c1cde3a7c1a  new  dedupe first by created_at on event_id; remembers a key 24h0m0s of event time from its first row: exactly_once_within 24h0m0s of event time; starts empty
-    6:1  latest_profiles  dedupe-efcfcbf11e9e099f  new  dedupe latest by updated_at on customer_id; keeps each key's latest row's time, and writes it as an upsert: exactly_once, and its state grows with the number of keys; starts empty
+    1:1  events_once      dedupe-83a2e426748b9647  new  dedupe first by created_at on event_id; remembers a key 24h0m0s of event time from its first row: exactly_once_within 24h0m0s of event time; starts empty
+    6:1  latest_profiles  dedupe-3eef36e8dd372bf9  new  dedupe latest by updated_at on customer_id; keeps each key's latest row's time, and writes it as an upsert: exactly_once, and its state grows with the number of keys; starts empty
 ```
 
 - A first-row dedupe keeps each kept key with its first row's time, and each row of a key not kept until the watermark passes it, with all of its columns. With a retention, the state of a key is dropped once the key is forgotten.
@@ -208,7 +208,7 @@ The engine exchanges the stream's rows by the key groups of the `PARTITION BY` c
 
 ### Changing a dedupe
 
-The dedupe's ID is a hash of the output's name, the stream, the event-time column and its type, the `PARTITION BY` columns and their types, which row it keeps, the filters and `UNNEST` before it, and its state's layout. These edits keep the ID and the state:
+The dedupe's ID is a hash of its description: the output's name, the stream, the event-time column and its type, the `PARTITION BY` columns and their types, which row it keeps, and the filters and `UNNEST` before it. These edits keep the ID and the state:
 
 - Formatting, comments, other names for columns, aliases and views that rename columns.
 - Columns that pass through, added or removed.
@@ -216,7 +216,7 @@ The dedupe's ID is a hash of the output's name, the stream, the event-time colum
 - The stream's `dedupe.retention`.
 - Other statements, and the order of the statements.
 
-Another `PARTITION BY`, order, output name, filter or `UNNEST` before the dedupe, or a change of type of the event-time column or a `PARTITION BY` column, gives a new ID, whose state starts empty.
+Another `PARTITION BY`, order, output name, filter or `UNNEST` before the dedupe, or a change of type of the event-time column, a `PARTITION BY` column or a column that a filter before the dedupe reads, gives a new ID, whose state starts empty.
 
 A changed `dedupe.retention` applies to every key that the dedupe keeps: a longer one keeps them longer, and a shorter one forgets those it has passed. A key that a retention forgot stays forgotten. Keys kept with `unbounded` stay kept after a change to a duration. To start the state again, reset the streams that the statement reads.
 

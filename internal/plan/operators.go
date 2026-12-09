@@ -23,9 +23,12 @@ import (
 // warnings say what applying does to state, and the notes which state it
 // drops.
 func Operators(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, a *sqlplan.Answer, applied *apiv1.SqlPlan, read, held map[string]bool) ([]*apiv1.OperatorPlan, []*apiv1.PlanWarning, []string) {
-	holds := func(op *apiv1.OperatorPlan) {
+	holds := func(op *apiv1.OperatorPlan, names ...string) {
 		if held != nil {
-			h := held[op.GetId()]
+			h := false
+			for _, id := range append([]string{op.GetId()}, names...) {
+				h = h || held[id]
+			}
 			op.Held = &h
 			op.Earlier = op.GetEarlier() && h
 		}
@@ -57,20 +60,20 @@ func Operators(spec *apiv1.PipelineSpec, cat *apiv1.Catalog, a *sqlplan.Answer, 
 			}
 		}
 		keeps(op, st.State, ps)
-		switch {
+		switch was := adopted(st, applied); {
 		case applied == nil:
-		case slices.Contains(applied.GetOperators(), st.Operator):
+		case was != "":
 			op.Change = apiv1.OperatorChange_OPERATOR_CHANGE_KEPT
-			taken[st.Operator] = true
+			taken[was] = true
 		case before[st.Output] != "":
 			op.Change, op.Replaces = apiv1.OperatorChange_OPERATOR_CHANGE_CHANGED, before[st.Output]
-			op.Earlier = slices.Contains(applied.GetDropped(), st.Operator)
+			op.Earlier = slices.ContainsFunc(append([]string{st.Operator}, st.OperatorAliases...), func(id string) bool { return slices.Contains(applied.GetDropped(), id) })
 			taken[op.Replaces] = true
 		default:
 			op.Change = apiv1.OperatorChange_OPERATOR_CHANGE_NEW
-			op.Earlier = slices.Contains(applied.GetDropped(), st.Operator)
+			op.Earlier = slices.ContainsFunc(append([]string{st.Operator}, st.OperatorAliases...), func(id string) bool { return slices.Contains(applied.GetDropped(), id) })
 		}
-		holds(op)
+		holds(op, st.OperatorAliases...)
 		fresh := op.Change == apiv1.OperatorChange_OPERATOR_CHANGE_NEW || op.Change == apiv1.OperatorChange_OPERATOR_CHANGE_CHANGED
 		restores := op.GetEarlier() && op.GetHeld()
 		if fresh && !restores && op.Input != "" && read[op.Input] && !full {

@@ -51,17 +51,7 @@ fn operator(sql: &str, lateness: i64) -> Operator {
     let Planned::GroupWindow(g) = st.operator else {
         panic!("{sql}: not a group window");
     };
-    let id = g.id.clone();
-    Operator::new(
-        &id,
-        st.at,
-        Arc::new(*g),
-        &st.output,
-        st.schema,
-        lateness,
-        GROUPS,
-    )
-    .unwrap()
+    Operator::new(st.at, Arc::new(*g), &st.output, st.schema, lateness, GROUPS).unwrap()
 }
 
 pub(crate) type Row = (&'static str, i64, i64);

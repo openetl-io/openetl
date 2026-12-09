@@ -95,7 +95,7 @@ A group window over a stream read another way is a problem in the plan:
 A group window keeps each window's aggregates as state, by key group, until its row is written and its lateness has passed. `openetl plan` shows the statement's operator, which keeps the state:
 
 ```text
-    1:1  INSERT INTO revenue_by_minute  group_window  key window_start, region  exchange by region  reads orders; keeps state as operator window-29faae33810aefa5
+    1:1  INSERT INTO revenue_by_minute  group_window  key window_start, region  exchange by region  reads orders; keeps state as operator window-071a2b582785a35f
 ```
 
 - The engine exchanges the stream's rows by the key groups of the group keys, so each key's rows reach one lane. The output reaches its writer with no second exchange.
@@ -123,7 +123,7 @@ A group window keeps each window's aggregates as state, by key group, until its 
 
 ### Changing a query
 
-The operator's ID is a hash of what the operator computes and keeps. The engine writes it over the stream's own columns, so the names of columns, aliases and views, and the shape of the SQL, do not change it. The output's name is part of the ID: an output of another name is another operator, which does not keep the state. Each checkpoint names the state by the ID.
+The operator's ID is a hash of its description: what the operator computes and keeps, which OpenETL writes over the stream's own columns by rules of its own. The names of columns, aliases and views, and the shape of the SQL, do not change it. The description follows the SQL as written, before the engine rewrites anything, so `amount > 0` and `amount > 0.0` give two IDs. The output's name is part of the ID: an output of another name is another operator, which does not keep the state. Each checkpoint names the state by the ID. The description's first line is the version of the rules that wrote it, and the pipeline's version keeps each operator's description and rules' version beside its ID, in its `sql_plan`.
 
 These edits keep the ID, and with it the state:
 
@@ -140,7 +140,7 @@ These edits give the operator a new ID:
 - The window's kind, size, or a hop's slide.
 - A key, an aggregate or an aggregate's argument, added, removed or changed, and an aggregate's `FILTER`.
 - A filter or an `UNNEST` before the window.
-- A change of type of the event-time column, a key or an aggregate's argument, also when the source changes the column's type.
+- A change of type of the event-time column, a key, an aggregate's argument, or a column that an aggregate or a filter before the window reads, also when the source changes the column's type.
 
 `watermark.lateness` is not part of the ID. A changed lateness keeps the state, and applies from the next run:
 
@@ -155,8 +155,8 @@ These edits give the operator a new ID:
 
 ```text
   state:
-    1:1  revenue_by_minute  window-29faae33810aefa5  kept     tumble 1m0s by created_at on region: count(*), sum(amount); keeps a window's state 2m0s of event time (lateness 1m0s)
-    6:1  orders_by_hour     window-d110a4b5535848da  changed  tumble 30m0s by created_at: count(*); keeps a window's state 31m0s of event time (lateness 1m0s); starts empty, in place of window-c627132d9872ae49; a backfill reads again orders
+    1:1  revenue_by_minute  window-071a2b582785a35f  kept     tumble 1m0s by created_at on region: count(*), sum(amount); keeps a window's state 2m0s of event time (lateness 1m0s)
+    6:1  orders_by_hour     window-e45fe07d83a582a7  changed  tumble 30m0s by created_at: count(*); keeps a window's state 31m0s of event time (lateness 1m0s); starts empty, in place of window-ef309fa89249c311; a backfill reads again orders
 ```
 
 The plan's warnings say the same for `orders_by_hour`, with the command for the backfill.
@@ -182,6 +182,11 @@ To build the state from the stream's start, read the stream again after you appl
 openetl reset --stream orders NAME
 ```
 
-A version without `transform.sql` drops every operator of the version before it. The next attempt drops the state of each operator that the version dropped or replaced, so the records after it stop naming that state, and retention deletes its files once no record it keeps names them. If an operator's ID changes without a new version, because the source changed the type of a column that it keeps, the version did not drop the old operator. The next attempt then fails with `CONFIG_INVALID`, and its message names the operator and the command to run. Reset the streams that the window reads to build the state again.
+A version without `transform.sql` drops every operator of the version before it. The next attempt drops the state of each operator that the version dropped or replaced, so the records after it stop naming that state, and retention deletes its files once no record it keeps names them.
+
+An operator's ID can also change without a new version, because the source changed the type of a column that it keeps. Each attempt plans the statements again, and the version did not drop the old operator, so its state is no operator's. The next attempt then fails with `CONFIG_INVALID`, and its message names the old ID and the command to run. Applying the same pipeline again makes no new version, so it doesn't help. Choose one of these:
+
+- Reset the streams that the window reads to build the state again: `openetl reset --stream STREAM NAME`.
+- Apply a changed pipeline. Its plan shows the operator as `changed`, its state starts empty, as above, and the next sync drops the old state.
 
 An operator has no name of its own in the SQL. Its ID is the only name.

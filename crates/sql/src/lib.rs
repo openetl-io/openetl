@@ -34,15 +34,14 @@ mod types;
 mod window;
 mod zone;
 
+pub use canon::CANON_VERSION;
 pub use catalog::{Catalog, Stream};
 pub use error::{Error, ErrorKind, Errors, Note, Position};
 pub use expr::Expr;
-pub use over::{DEDUPE_STATE, OVER_STATE};
 pub use plan::{
-    Aggregate, AggregateKind, Class, Column, Dedupe, Frame, GroupKey, GroupWindow, Keep, Operator,
-    Over, OverFunction, OverKind, Plan, Projection, RowWise, Statement, Step, Unnest, Unnested,
-    View, Window,
+    Aggregate, AggregateKind, Class, Column, Dedupe, Frame, GroupKey, GroupWindow, Identity, Keep,
+    Operator, Over, OverFunction, OverKind, Plan, Projection, RowWise, Statement, Step, Unnest,
+    Unnested, View, Window,
 };
 pub use sql::{Sql, VIEW_DEPTH, plan};
 pub use types::{cast_type, ident};
-pub use window::WINDOW_STATE;

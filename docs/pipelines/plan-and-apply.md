@@ -211,7 +211,7 @@ edab40da6d76c1aba235c7cd81c5618db8af2206c759539c5baea80a584560b3           2026-
 A pipeline version with `transform.sql` also stores its SQL plan. The plan records:
 
 - Each output's columns and primary key.
-- The ID of each statement that keeps state.
+- The ID of each statement that keeps state, the description of what it keeps that the ID is a hash of, and the version of the rules that wrote the description.
 - The IDs of earlier statements whose state this version drops.
 
 The API returns this information in the version's `sql_plan`.

@@ -2160,6 +2160,26 @@ struct RedoOf {
     steps: Vec<openetl_proto::engine::v1::WindowSteps>,
     /// The job's memory, in bytes; 0 for no limit.
     memory: u64,
+    /// The record and the steps name the window by [`ALIAS`], an ID an
+    /// engine of another release gave it, which the job names as its alias.
+    aliased: bool,
+}
+
+/// An earlier ID of the window's operator.
+const ALIAS: &str = "window-00000000000000a1";
+
+/// Copies the directory `from`, and what it holds, to `to`.
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        match e.file_type().unwrap().is_dir() {
+            true => copy_dir(&e.path(), &to.join(e.file_name())),
+            false => {
+                std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+            }
+        }
+    }
 }
 
 /// Each lane's frames of a live run of a case, which reads it to the end.
@@ -2290,6 +2310,26 @@ async fn run_frames(
                 memory_bytes: r.memory,
                 ..Default::default()
             });
+            if r.aliased {
+                let t = req.transform.as_mut().unwrap();
+                let id = t.operators[0].clone();
+                let (own, alias) = (crate::state::dir(&id), crate::state::dir(ALIAS));
+                let state = dir.join("state");
+                if state.join(&own).exists() {
+                    copy_dir(&state.join(&own), &state.join(&alias));
+                }
+                t.operator_aliases = vec![openetl_proto::engine::v1::OperatorAliases {
+                    operator: id.clone(),
+                    aliases: vec![ALIAS.into()],
+                }];
+                for s in &mut req.restored_snapshots {
+                    s.operator = ALIAS.into();
+                    s.runs = s.runs.iter().map(|r| r.replacen(&own, &alias, 1)).collect();
+                }
+                for w in &mut req.window_steps {
+                    w.operator = ALIAS.into();
+                }
+            }
         }
     }
     let mut h = start_lanes(req);
@@ -2429,6 +2469,8 @@ struct RedoTally {
     other_lanes: usize,
     rows: usize,
     late: usize,
+    /// Redos of state and steps named by the window's alias.
+    aliased: usize,
     /// Epochs whose redo without the steps gives other rows, or
     /// quarantines others.
     unstepped_differ: usize,
@@ -2480,6 +2522,7 @@ async fn a_redo_of_each_epoch_is_the_live_epoch() {
                     closes_at: r.window_watermarks["a"],
                     steps,
                     memory: 0,
+                    aliased: false,
                 };
                 let lanes = 1 + rng.below(2);
                 let frames = redo_frames(&case, n, lanes, rng.next());
@@ -2514,6 +2557,28 @@ async fn a_redo_of_each_epoch_is_the_live_epoch() {
                 tally.other_lanes += usize::from(lanes != case.lanes.len());
                 tally.rows += live.len();
                 tally.late += live_late.len();
+                // The same redo of an epoch an engine of another release
+                // wrote, which named the window by an ID that is now its
+                // alias: it reads that state, and replays those steps.
+                if seed % 4 == 0 && !redo.steps.is_empty() {
+                    redo.aliased = true;
+                    let (aliased_outs, aliased_ready) =
+                        run_frames(dir.path(), &case, frames.clone(), order, Some(&redo))
+                            .await
+                            .unwrap();
+                    assert_eq!(
+                        given_in(&aliased_outs, n, n),
+                        live,
+                        "{name}: epoch {n}'s window rows, under an alias"
+                    );
+                    assert_eq!(
+                        quarantined_ids(&aliased_ready[0]),
+                        live_late,
+                        "{name}: epoch {n}'s late rows, under an alias"
+                    );
+                    redo.aliased = false;
+                    tally.aliased += 1;
+                }
                 // The same redo without the steps.
                 redo.steps.clear();
                 let (bare_outs, bare_ready) =
@@ -2533,6 +2598,7 @@ async fn a_redo_of_each_epoch_is_the_live_epoch() {
     assert!(tally.rows >= 1_500, "{tally:?}");
     assert!(tally.late >= 250, "{tally:?}");
     assert!(tally.unstepped_differ >= 40, "{tally:?}");
+    assert!(tally.aliased >= 20, "{tally:?}");
 }
 
 /// A redo holds the rows that wait for its barrier within half the job's
@@ -2588,6 +2654,7 @@ async fn a_redo_holds_the_rows_for_its_barrier_within_half_the_jobs_memory() {
             })
             .collect(),
         memory,
+        aliased: false,
     };
     let within = redo(1 << 30);
     let (redo_outs, redo_ready) = run_frames(
